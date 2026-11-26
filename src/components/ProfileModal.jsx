@@ -238,8 +238,6 @@ export default function ProfileModal({
     };
   }, [mode, isGuestOnboarding, targetHandle, isOwner, previewAudience]);
 
-  if (!mode) return null;
-
   const displayedActivity = useMemo(() => {
     if (!profile) return null;
     if (isOwner) {
@@ -263,6 +261,8 @@ export default function ProfileModal({
     if (libFilter === 'all') return libs;
     return libs.filter((l) => (l.visibility || 'public') === libFilter);
   }, [profile, libFilter]);
+
+  if (!mode) return null;
 
   const lockedLibraries = Array.isArray(profile?.lockedLibraries) ? profile.lockedLibraries : [];
 
