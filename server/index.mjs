@@ -1275,11 +1275,15 @@ export function createRequestHandler({
       // Study rooms: read the latest shared copy before handling, and make sure
       // every change is stored before replying (see server/room-persistence.mjs).
       const roomScopedMatch = pathname.match(/^\/api\/rooms\/([^/]+)/);
+      const roomWritesThisRequest = [];
       if (roomScopedMatch && roomManager.docStore) {
         try {
           const scopedRoomId = decodeURIComponent(roomScopedMatch[1]);
           await roomManager.hydrate(scopedRoomId);
-          if (method !== 'GET') roomManager.beginWrite(scopedRoomId);
+          if (method !== 'GET') {
+            roomManager.beginWrite(scopedRoomId);
+            roomWritesThisRequest.push(scopedRoomId);
+          }
         } catch {
           return send(res, 503, { error: 'Study room storage is unreachable right now. Retrying…', code: 'ROOM_STORAGE_UNAVAILABLE' });
         }
@@ -1289,6 +1293,8 @@ export function createRequestHandler({
           await roomManager.settle();
         } catch {
           return send(res, 503, { error: 'Your change could not be saved. Retrying…', code: 'ROOM_SAVE_FAILED' });
+        } finally {
+          for (const rid of roomWritesThisRequest.splice(0)) roomManager.endWrite(rid);
         }
         return send(...args);
       };
@@ -1304,6 +1310,7 @@ export function createRequestHandler({
           guestName: body.guestName,
           actor,
         });
+        roomWritesThisRequest.push(created.room.id);
         ensureProfile(created.member.handle, {
           displayName: created.member.displayName,
           role: 'Study Room Host',

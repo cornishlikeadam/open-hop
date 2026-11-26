@@ -185,10 +185,11 @@ export class StudyRoomManager {
     this.docStore = persist ? docStore : null;
     this.lastSynced = new Map(); // roomId -> JSON last loaded from or written to docStore
     this.pendingSync = Promise.resolve();
-    // Only rooms a write request is allowed to change are pushed to the shared store.
+    // Only rooms an in-flight write request is changing are pushed to the shared store.
     // Reads also touch rooms (lastSeenAt), and an instance's copy of a room it only
     // read can be stale; saving it would overwrite newer writes from other instances.
-    this.writableRooms = new Set();
+    // Counted per room so overlapping requests on one instance don't release each other.
+    this.writableRooms = new Map(); // roomId -> number of in-flight write requests
     this.aiRateLimitMax = aiRateLimitMax;
     this.aiRateLimitWindowMs = aiRateLimitWindowMs;
     this.rateBuckets = new Map(); // key -> number[] timestamps
@@ -227,7 +228,14 @@ export class StudyRoomManager {
 
   /** Called by the router before a write request on this room. */
   beginWrite(roomId) {
-    if (roomId) this.writableRooms.add(roomId);
+    if (roomId) this.writableRooms.set(roomId, (this.writableRooms.get(roomId) || 0) + 1);
+  }
+
+  /** Called by the router once a write request's changes are stored. */
+  endWrite(roomId) {
+    const n = (this.writableRooms.get(roomId) || 0) - 1;
+    if (n > 0) this.writableRooms.set(roomId, n);
+    else this.writableRooms.delete(roomId);
   }
 
   /** Resolves once every change made so far has reached the shared store. */
@@ -238,7 +246,7 @@ export class StudyRoomManager {
   #queueRemoteSync() {
     if (!this.docStore) return;
     const changed = [];
-    for (const roomId of this.writableRooms) {
+    for (const roomId of this.writableRooms.keys()) {
       const room = this.rooms.get(roomId);
       if (!room) continue;
       const json = JSON.stringify(room);
@@ -247,7 +255,6 @@ export class StudyRoomManager {
         changed.push(room);
       }
     }
-    this.writableRooms.clear();
     if (!changed.length) return;
     const prev = this.pendingSync;
     this.pendingSync = prev

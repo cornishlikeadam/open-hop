@@ -69,11 +69,34 @@ test('A room another instance only read is never saved over newer writes', async
   await b.settle();
 
   // Instance A then handles a write to a different room. Its stale copy of X must not be saved.
+  a.endWrite(x.room.id);
   const y = a.createRoom({ guestName: 'other' });
   await a.settle();
   assert.ok(y.room.id);
   const stored = JSON.parse(store.objects.get(x.room.id));
   assert.ok(stored.nodes.some((n) => n.title === 'Pinned on B'), 'the pin from B survives');
+});
+
+test('Another save on the same instance mid-request does not drop the pending write', async () => {
+  const store = sharedDocStore();
+  const a = new StudyRoomManager({ filePath: tmpFile('mid.json'), docStore: store });
+  const x = a.createRoom({ guestName: 'host' });
+  await a.settle();
+  a.endWrite(x.room.id);
+
+  // A pin request starts on room X...
+  await a.hydrate(x.room.id);
+  a.beginWrite(x.room.id);
+  // ...and while it reads its body, another request on this instance saves room Y.
+  const y = a.createRoom({ guestName: 'other' });
+  await a.settle();
+  a.endWrite(y.room.id);
+  // Now the pin is applied and stored.
+  a.addNode(x.room.id, x.memberToken, { kind: 'source', title: 'Pinned mid-request', body: '' });
+  await a.settle();
+  a.endWrite(x.room.id);
+  const stored = JSON.parse(store.objects.get(x.room.id));
+  assert.ok(stored.nodes.some((n) => n.title === 'Pinned mid-request'));
 });
 
 test('Joining again with the member token you already hold does not add a member', async () => {
