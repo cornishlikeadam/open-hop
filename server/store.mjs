@@ -1,13 +1,94 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import {
+  DEFAULT_PERMISSIONS,
+  OPENBOT_HARNESSES,
+  createDefaultControl,
+  createDefaultFiles,
+  validateRelativePath,
+  fetchLiveBrowserPage,
+  runSandboxedShell,
+  checkActionPermission,
+  planAgentToolCalls,
+  createAuditEntry,
+  maskSensitivePreview,
+} from './computer-runtime.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.resolve(__dirname, '../data');
-const STATE_PATH = path.join(DATA_DIR, 'board-state.json');
+const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+const DATA_DIR = IS_SERVERLESS ? os.tmpdir() : path.resolve(__dirname, '../data');
+const STATE_PATH = path.join(DATA_DIR, 'open-hop-board-state.json');
 
 export const MAX_COMPUTERS_PER_PAD = 20;
+
+export function createDefaultSkills(now = Date.now()) {
+  return [
+    {
+      id: 'skill-site-audit',
+      name: 'Live Site Snapshot & Notes',
+      description: 'Navigates the computer browser to a URL, extracts DOM refs, and appends findings to notes.md.',
+      author: 'lumi-studio',
+      createdAt: now,
+      steps: [
+        { action: 'snapshot', input: {} },
+        { action: 'files_list', input: { path: '' } },
+      ],
+    },
+    {
+      id: 'skill-workspace-check',
+      name: 'Workspace Inventory Check',
+      description: 'Lists workspace files and inspects policy.json inside the selected computer.',
+      author: 'kai-builds',
+      createdAt: now,
+      steps: [
+        { action: 'files_list', input: { path: '' } },
+        { action: 'files_read', input: { path: 'policy.json' } },
+      ],
+    },
+  ];
+}
+
+function normalizeComputer(t, idx = 0) {
+  const computerId = t.computerId || `VM-${String(idx + 1).padStart(2, '0')}`;
+  const defaultBrowserUrl = t.contextUrl || 'https://lampbunnyold.vercel.app';
+  return {
+    ...t,
+    computerId,
+    harnessId: t.harnessId || (idx === 0 ? 'langgraph-ts' : idx === 1 ? 'claude-sdk' : idx === 2 ? 'google-adk' : 'open-hop-native'),
+    engineLabel: t.engineLabel || 'Browser Engine · OpenBot VM',
+    computerState: t.computerState || 'running',
+    agentStatus: t.agentStatus || (t.state === 'RESOLVED' ? 'ready' : 'running'),
+    capabilities: Array.isArray(t.capabilities)
+      ? t.capabilities
+      : ['Browser Engine', 'Workspace Files', 'Policy Gate'],
+    lastAction: t.lastAction || 'Browser engine interface active on Open Hop harness',
+    permissions: { ...DEFAULT_PERMISSIONS, ...(t.permissions || {}) },
+    control: { ...createDefaultControl(), ...(t.control || {}) },
+    browser: {
+      url: defaultBrowserUrl,
+      title: t.title || computerId,
+      description: t.summary || '',
+      snapshotId: 1,
+      fetchedAt: t.lastReplyAt || Date.now(),
+      textPreview: t.summary || 'Use the live URL bar or Agent Command Bar to browse real pages.',
+      refs: [
+        { ref: 'r1', role: 'heading', label: t.title || computerId },
+        ...(defaultBrowserUrl.startsWith('http')
+          ? [{ ref: 'r2', role: 'link', label: defaultBrowserUrl, href: defaultBrowserUrl }]
+          : []),
+      ],
+      statusCode: 200,
+      engine: 'open-hop-http-dom',
+      ...(t.browser || {}),
+    },
+    files: t.files && typeof t.files === 'object' ? t.files : createDefaultFiles(computerId, t.title),
+    x: Number.isFinite(t.x) ? t.x : 140 + (idx % 3) * 380,
+    y: Number.isFinite(t.y) ? t.y : 140 + Math.floor(idx / 3) * 280,
+  };
+}
 
 export function createDefaultRoom(now = Date.now()) {
   return {
@@ -251,47 +332,77 @@ export class BoardStore {
     this.state = this.load();
   }
 
+  hydrateState(rawState) {
+    const parsed = { ...rawState };
+    if (!Array.isArray(parsed.links)) parsed.links = [];
+    if (!Array.isArray(parsed.pins)) parsed.pins = [];
+    if (!Array.isArray(parsed.approvals)) parsed.approvals = [];
+    if (!Array.isArray(parsed.audit)) parsed.audit = [];
+    if (!Array.isArray(parsed.skills)) parsed.skills = createDefaultSkills();
+    parsed.maxComputers = MAX_COMPUTERS_PER_PAD;
+    if (!parsed.room) parsed.room = createDefaultRoom();
+    if (!parsed.room.livePeers || typeof parsed.room.livePeers !== 'object') {
+      parsed.room.livePeers = {};
+    }
+    parsed.threads = (parsed.threads || []).map((t, idx) => normalizeComputer(t, idx));
+    return parsed;
+  }
+
   load() {
     try {
       if (fs.existsSync(this.filePath)) {
         const raw = fs.readFileSync(this.filePath, 'utf8');
-        const parsed = JSON.parse(raw);
-        if (!Array.isArray(parsed.links)) parsed.links = [];
-        parsed.maxComputers = MAX_COMPUTERS_PER_PAD;
-        if (!parsed.room) parsed.room = createDefaultRoom();
-        parsed.threads = (parsed.threads || []).map((t, idx) => ({
-          ...t,
-          computerId: t.computerId || `VM-${String(idx + 1).padStart(2, '0')}`,
-          engineLabel: t.engineLabel || 'Browser Engine · Full OS',
-          agentStatus: t.agentStatus || (t.state === 'RESOLVED' ? 'ready' : 'running'),
-          capabilities: Array.isArray(t.capabilities)
-            ? t.capabilities
-            : ['Browser Engine', 'Agent Harness', 'Live Co-View'],
-          lastAction: t.lastAction || 'Browser engine interface active on Open Hop harness',
-          x: Number.isFinite(t.x) ? t.x : 140 + (idx % 3) * 380,
-          y: Number.isFinite(t.y) ? t.y : 140 + Math.floor(idx / 3) * 280,
-        }));
-        return parsed;
+        return this.hydrateState(JSON.parse(raw));
       }
     } catch {
       // fall through to seed
     }
-    const seed = createSeedState();
+    const seed = this.hydrateState(createSeedState());
+    seed.audit = [
+      createAuditEntry({
+        computerId: 'PAD',
+        action: 'pad.boot',
+        actor: 'system',
+        outcome: 'succeeded',
+        detail: `Booted Open Hop harness (${seed.threads.length}/${MAX_COMPUTERS_PER_PAD} live computers)`,
+      }),
+    ];
     this.save(seed);
     return seed;
   }
 
   save(nextState = this.state) {
-    this.state = nextState;
-    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-    const tmp = `${this.filePath}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2), 'utf8');
-    fs.renameSync(tmp, this.filePath);
+    this.state = this.hydrateState(nextState);
+    try {
+      fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+      const tmp = `${this.filePath}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2), 'utf8');
+      fs.renameSync(tmp, this.filePath);
+    } catch {
+      // Serverless / read-only FS fallback: keep authoritative state in warm memory
+    }
     return this.state;
   }
 
   getBoard() {
+    // Prune stale multiplayer remote peers older than 20s
+    if (this.state.room?.livePeers) {
+      const now = Date.now();
+      for (const [key, peer] of Object.entries(this.state.room.livePeers)) {
+        if (!peer || now - (peer.at || 0) > 20000) {
+          delete this.state.room.livePeers[key];
+        }
+      }
+    }
     return this.state;
+  }
+
+  recordAudit({ computerId, threadId, action, actor, outcome = 'succeeded', detail = '' }) {
+    if (!Array.isArray(this.state.audit)) this.state.audit = [];
+    const entry = createAuditEntry({ computerId, threadId, action, actor, outcome, detail });
+    this.state.audit.unshift(entry);
+    if (this.state.audit.length > 200) this.state.audit.length = 200;
+    return entry;
   }
 
   createLane({ title, eyebrow, description, accent }) {
@@ -320,6 +431,7 @@ export class BoardStore {
     connectToId,
     linkLabel,
     capabilities,
+    harnessId,
   }) {
     if (this.state.threads.length >= MAX_COMPUTERS_PER_PAD) {
       const err = new Error(`Pad limit reached: max ${MAX_COMPUTERS_PER_PAD} live agentic computers per Open Hop pad.`);
@@ -333,40 +445,48 @@ export class BoardStore {
     const defaultX = Math.round(240 + ((count * 173) % 720));
     const defaultY = Math.round(140 + ((count * 127) % 360));
     const nextNum = String(count + 1).padStart(2, '0');
-    const thread = {
-      id: `thr-${crypto.randomUUID().slice(0, 8)}`,
-      computerId: `VM-${nextNum}`,
-      engineLabel: 'Browser Engine · Full OS',
-      agentStatus: 'running',
-      capabilities: Array.isArray(capabilities) && capabilities.length
-        ? capabilities.slice(0, 3)
-        : ['Browser Engine', 'Agent Harness', 'Live Co-View'],
-      lastAction: `Booted VM-${nextNum} via Open Hop harness`,
-      laneId: lane.id,
-      x: Number.isFinite(Number(x)) ? Math.round(Number(x)) : defaultX,
-      y: Number.isFinite(Number(y)) ? Math.round(Number(y)) : defaultY,
-      title: String(title || '').trim().slice(0, 120),
-      summary: String(body || '').trim().slice(0, 180),
-      contextUrl: String(contextUrl || '').trim().slice(0, 400),
-      specimenId: specimenId || 'custom-note',
-      state: 'OPEN',
-      pinned: false,
-      starredBy: [],
-      resolutionId: null,
-      author,
-      createdAt: now,
-      lastReplyAt: now,
-      messages: [
-        {
-          id: firstMsgId,
-          author,
-          body: String(body || '').trim().slice(0, 2000),
-          createdAt: now,
-          reactions: {},
-          ...(pinRef ? { pinRef } : {}),
-        },
-      ],
-    };
+    const cleanTitle = String(title || '').trim().slice(0, 120);
+    const cleanUrl = String(contextUrl || '').trim().slice(0, 400);
+    const thread = normalizeComputer(
+      {
+        id: `thr-${crypto.randomUUID().slice(0, 8)}`,
+        computerId: `VM-${nextNum}`,
+        harnessId: harnessId || 'open-hop-native',
+        engineLabel: 'Browser Engine · OpenBot VM',
+        computerState: 'running',
+        agentStatus: 'running',
+        capabilities:
+          Array.isArray(capabilities) && capabilities.length
+            ? capabilities.slice(0, 3)
+            : ['Browser Engine', 'Workspace Files', 'Policy Gate'],
+        lastAction: `Booted VM-${nextNum} via Open Hop harness`,
+        laneId: lane.id,
+        x: Number.isFinite(Number(x)) ? Math.round(Number(x)) : defaultX,
+        y: Number.isFinite(Number(y)) ? Math.round(Number(y)) : defaultY,
+        title: cleanTitle,
+        summary: String(body || '').trim().slice(0, 180),
+        contextUrl: cleanUrl,
+        specimenId: specimenId || 'custom-note',
+        state: 'OPEN',
+        pinned: false,
+        starredBy: [],
+        resolutionId: null,
+        author,
+        createdAt: now,
+        lastReplyAt: now,
+        messages: [
+          {
+            id: firstMsgId,
+            author,
+            body: String(body || '').trim().slice(0, 2000),
+            createdAt: now,
+            reactions: {},
+            ...(pinRef ? { pinRef } : {}),
+          },
+        ],
+      },
+      count
+    );
     this.state.threads.unshift(thread);
     if (!Array.isArray(this.state.links)) this.state.links = [];
     if (connectToId && this.state.threads.some((t) => t.id === connectToId) && connectToId !== thread.id) {
@@ -377,6 +497,13 @@ export class BoardStore {
         label: String(linkLabel || 'bus link').trim().slice(0, 32),
       });
     }
+    this.recordAudit({
+      computerId: thread.computerId,
+      threadId: thread.id,
+      action: 'computer.spawn',
+      actor: author?.handle || 'guest',
+      detail: `Spawned ${thread.computerId} (${thread.harnessId}): ${cleanTitle}`,
+    });
     this.save();
     return thread;
   }
@@ -547,30 +674,586 @@ export class BoardStore {
     return { pin, thread };
   }
 
-  runComputerTask(threadId, { command, author }) {
+  getComputerStatus(threadId) {
     const thread = this.state.threads.find((t) => t.id === threadId);
     if (!thread) return null;
-    const cleanCmd = String(command || '').trim().slice(0, 260);
+    const computerAudit = (this.state.audit || [])
+      .filter((a) => a.threadId === thread.id || a.computerId === thread.computerId)
+      .slice(0, 30);
+    const pendingApprovals = (this.state.approvals || []).filter(
+      (a) => a.threadId === thread.id && a.status === 'waiting'
+    );
+    return {
+      configured: true,
+      id: thread.id,
+      computerId: thread.computerId,
+      harnessId: thread.harnessId || 'open-hop-native',
+      state: thread.computerState || 'running',
+      permissions: { ...DEFAULT_PERMISSIONS, ...(thread.permissions || {}) },
+      control: { ...createDefaultControl(), ...(thread.control || {}) },
+      browser: thread.browser,
+      files: Object.keys(thread.files || {}).sort(),
+      pendingApprovals,
+      audit: computerAudit,
+    };
+  }
+
+  setComputerState(threadId, mode, actorHandle = 'owner') {
+    const thread = this.state.threads.find((t) => t.id === threadId);
+    if (!thread) return null;
+    if (mode === 'start') {
+      thread.computerState = 'running';
+      thread.agentStatus = 'ready';
+      thread.lastAction = `${thread.computerId} started by @${actorHandle}`;
+    } else if (mode === 'stop') {
+      thread.computerState = 'stopped';
+      thread.agentStatus = 'ready';
+      thread.lastAction = `${thread.computerId} stopped by @${actorHandle}`;
+    } else if (mode === 'reset') {
+      thread.computerState = 'running';
+      thread.control = createDefaultControl();
+      thread.files = createDefaultFiles(thread.computerId, thread.title);
+      thread.browser = {
+        url: thread.contextUrl || 'https://lampbunnyold.vercel.app',
+        title: thread.title,
+        description: 'Browser profile reset — clean session ready.',
+        snapshotId: 1,
+        fetchedAt: Date.now(),
+        textPreview: 'Clean browser profile initialized after computer reset.',
+        refs: [],
+        statusCode: 200,
+        engine: 'open-hop-http-dom',
+      };
+      thread.lastAction = `${thread.computerId} profile & workspace reset by @${actorHandle}`;
+    } else {
+      throw Object.assign(new Error('Unknown lifecycle command.'), { status: 400 });
+    }
+    this.recordAudit({
+      computerId: thread.computerId,
+      threadId: thread.id,
+      action: `computer.${mode}`,
+      actor: actorHandle,
+      detail: thread.lastAction,
+    });
+    this.save();
+    return this.getComputerStatus(thread.id);
+  }
+
+  updateComputerPermissions(threadId, patch = {}, actorHandle = 'owner') {
+    const thread = this.state.threads.find((t) => t.id === threadId);
+    if (!thread) return null;
+    const prev = { ...DEFAULT_PERMISSIONS, ...(thread.permissions || {}) };
+    const next = {
+      enabled: typeof patch.enabled === 'boolean' ? patch.enabled : prev.enabled,
+      browser: typeof patch.browser === 'boolean' ? patch.browser : prev.browser,
+      files: typeof patch.files === 'boolean' ? patch.files : prev.files,
+      shell: typeof patch.shell === 'boolean' ? patch.shell : prev.shell,
+      requireApprovalForShell:
+        typeof patch.requireApprovalForShell === 'boolean'
+          ? patch.requireApprovalForShell
+          : prev.requireApprovalForShell,
+    };
+    thread.permissions = next;
+    if (typeof patch.harnessId === 'string' && OPENBOT_HARNESSES.some((h) => h.id === patch.harnessId)) {
+      thread.harnessId = patch.harnessId;
+    }
+    thread.lastAction = `Updated ${thread.computerId} policy (${thread.harnessId})`;
+    this.recordAudit({
+      computerId: thread.computerId,
+      threadId: thread.id,
+      action: 'computer.permissions',
+      actor: actorHandle,
+      detail: `enabled=${next.enabled} browser=${next.browser} files=${next.files} shell=${next.shell} gate=${next.requireApprovalForShell} harness=${thread.harnessId}`,
+    });
+    this.save();
+    return this.getComputerStatus(thread.id);
+  }
+
+  controlComputer(threadId, mode, actor = { handle: 'owner' }) {
+    const thread = this.state.threads.find((t) => t.id === threadId);
+    if (!thread) return null;
+    if (!thread.control) thread.control = createDefaultControl();
+    const nowIso = new Date().toISOString();
+    if (mode === 'take') {
+      thread.control = {
+        ...thread.control,
+        holder: 'human',
+        heldBy: actor.handle || 'owner',
+        requested: false,
+        reason: 'Manual human takeover',
+        since: nowIso,
+        transitioning: false,
+        resumeSnapshotRequired: true,
+      };
+      thread.agentStatus = 'co-pilot';
+      thread.lastAction = `@${actor.handle || 'owner'} took wheel of ${thread.computerId}`;
+    } else if (mode === 'release') {
+      thread.control = {
+        ...thread.control,
+        holder: 'bot',
+        heldBy: null,
+        requested: false,
+        reason: '',
+        since: nowIso,
+        transitioning: false,
+        resumeSnapshotRequired: false,
+      };
+      thread.agentStatus = 'running';
+      thread.lastAction = `@${actor.handle || 'owner'} released ${thread.computerId} back to agent`;
+    } else {
+      throw Object.assign(new Error('Unknown control mode.'), { status: 400 });
+    }
+    this.recordAudit({
+      computerId: thread.computerId,
+      threadId: thread.id,
+      action: `control.${mode}`,
+      actor: actor.handle || 'owner',
+      detail: thread.lastAction,
+    });
+    this.save();
+    return this.getComputerStatus(thread.id);
+  }
+
+  async executeComputerAction(
+    threadId,
+    { action, input = {}, actor = 'owner', actorHandle = 'owner', bypassApproval = false, fetchImpl = fetch }
+  ) {
+    const thread = this.state.threads.find((t) => t.id === threadId);
+    if (!thread) return null;
+
+    if (action === 'files_write') {
+      thread.lastWritePath = input?.path || '';
+    }
+    const policy = checkActionPermission(thread, action, actor);
+
+    if (policy.requiresApproval && !bypassApproval) {
+      const approval = {
+        id: `apr-${crypto.randomUUID().slice(0, 8)}`,
+        threadId: thread.id,
+        computerId: thread.computerId,
+        action,
+        input,
+        argsPreview: maskSensitivePreview(input),
+        reason: policy.reason,
+        requestedBy: actorHandle,
+        status: 'waiting',
+        decision: null,
+        decidedBy: null,
+        createdAt: Date.now(),
+        decidedAt: null,
+      };
+      if (!Array.isArray(this.state.approvals)) this.state.approvals = [];
+      this.state.approvals.unshift(approval);
+      thread.agentStatus = 'ready';
+      thread.lastAction = `Waiting for human approval: ${action} (${approval.argsPreview.slice(0, 48)})`;
+      this.recordAudit({
+        computerId: thread.computerId,
+        threadId: thread.id,
+        action: `approval.requested:${action}`,
+        actor: actorHandle,
+        outcome: 'pending',
+        detail: approval.reason,
+      });
+      this.save();
+      return { waiting: true, approval, status: this.getComputerStatus(thread.id) };
+    }
+
+    let result;
+    const now = Date.now();
+
+    if (action === 'navigate') {
+      const url = String(input.url || '').trim();
+      const snap = await fetchLiveBrowserPage(url, thread.browser?.snapshotId || 0, { fetchImpl });
+      thread.browser = snap;
+      thread.contextUrl = snap.url;
+      thread.lastAction = `Navigated to ${snap.title} (HTTP ${snap.statusCode})`;
+      result = {
+        url: snap.url,
+        title: snap.title,
+        statusCode: snap.statusCode,
+        snapshotId: snap.snapshotId,
+        refsCount: snap.refs.length,
+        textPreview: snap.textPreview.slice(0, 1200),
+        refs: snap.refs.slice(0, 16),
+      };
+    } else if (action === 'snapshot' || action === 'read') {
+      // If we have an http URL and haven't fetched live DOM yet, fetch it now!
+      if (
+        thread.browser?.url?.startsWith('http') &&
+        (!thread.browser.refs || thread.browser.refs.length <= 2)
+      ) {
+        try {
+          const liveSnap = await fetchLiveBrowserPage(thread.browser.url, thread.browser.snapshotId || 0, {
+            fetchImpl,
+          });
+          thread.browser = liveSnap;
+        } catch {
+          // keep existing snapshot cleanly if offline/blocked
+        }
+      }
+      thread.browser.snapshotId = (thread.browser.snapshotId || 0) + 1;
+      thread.browser.fetchedAt = now;
+      thread.lastAction = `Captured ${action} #${thread.browser.snapshotId} on ${thread.browser.title}`;
+      result = {
+        url: thread.browser.url,
+        title: thread.browser.title,
+        snapshotId: thread.browser.snapshotId,
+        textPreview: thread.browser.textPreview,
+        refs: thread.browser.refs || [],
+      };
+    } else if (action === 'click') {
+      const refId = String(input.ref || '').trim();
+      const target = (thread.browser?.refs || []).find((r) => r.ref === refId);
+      if (!target) {
+        throw Object.assign(new Error(`Ref "${refId}" not found in snapshot #${thread.browser?.snapshotId || 1}.`), {
+          status: 400,
+        });
+      }
+      if (target.href && target.href.startsWith('http')) {
+        const snap = await fetchLiveBrowserPage(target.href, thread.browser?.snapshotId || 0, { fetchImpl });
+        thread.browser = snap;
+        thread.contextUrl = snap.url;
+        thread.lastAction = `Clicked [${refId}] "${target.label}" → ${snap.title}`;
+        result = { clicked: target, navigatedTo: snap.url, title: snap.title, snapshotId: snap.snapshotId };
+      } else {
+        thread.lastAction = `Clicked [${refId}] "${target.label}"`;
+        result = { clicked: target, snapshotId: thread.browser?.snapshotId || 1 };
+      }
+    } else if (action === 'type') {
+      const text = String(input.text || '').slice(0, 2000);
+      const refId = String(input.ref || 'input');
+      thread.lastAction = `Typed into [${refId}] (${text.length} chars)`;
+      result = { ref: refId, typedLength: text.length, submit: Boolean(input.submit) };
+    } else if (action === 'scroll') {
+      const deltaY = Number(input.deltaY || 0);
+      thread.lastAction = `Scrolled viewport by ${deltaY}px`;
+      result = { deltaY };
+    } else if (action === 'files_list') {
+      const prefix = validateRelativePath(input.path || '', { allowEmpty: true });
+      const files = thread.files || {};
+      const entries = Object.keys(files)
+        .filter((k) => !prefix || k.startsWith(prefix))
+        .sort()
+        .map((name) => ({ path: name, bytes: files[name].length }));
+      thread.lastAction = `Listed ${entries.length} workspace file(s)`;
+      result = { path: prefix, entries };
+    } else if (action === 'files_read') {
+      const p = validateRelativePath(input.path);
+      const files = thread.files || {};
+      if (!(p in files)) {
+        throw Object.assign(new Error(`Workspace file "${p}" not found.`), { status: 404 });
+      }
+      thread.lastAction = `Read ${p} (${files[p].length} B)`;
+      result = { path: p, contents: files[p] };
+    } else if (action === 'files_write') {
+      const p = validateRelativePath(input.path);
+      const contents = String(input.contents ?? '').slice(0, 100_000);
+      if (!thread.files) thread.files = {};
+      thread.files[p] = input.append && thread.files[p] ? `${thread.files[p]}${contents}` : contents;
+      thread.lastAction = `${input.append ? 'Appended' : 'Saved'} ${p} (${thread.files[p].length} B)`;
+      result = { path: p, bytes: thread.files[p].length, append: Boolean(input.append) };
+    } else if (action === 'exec') {
+      const shellRes = runSandboxedShell(input.command, thread);
+      thread.lastAction = `Shell: ${String(input.command || '').slice(0, 60)}`;
+      result = shellRes;
+    } else {
+      throw Object.assign(new Error('Unknown computer action.'), { status: 400 });
+    }
+
+    thread.lastReplyAt = now;
+    this.recordAudit({
+      computerId: thread.computerId,
+      threadId: thread.id,
+      action: `computer.${action}`,
+      actor: actorHandle,
+      outcome: 'succeeded',
+      detail: maskSensitivePreview({ input, summary: thread.lastAction }),
+    });
+    this.save();
+    return {
+      waiting: false,
+      action,
+      result,
+      finishedAt: new Date(now).toISOString(),
+      status: this.getComputerStatus(thread.id),
+    };
+  }
+
+  async decideApproval(approvalId, decision, actor = { handle: 'owner' }, { fetchImpl = fetch } = {}) {
+    const valid = new Set(['allow_once', 'allow_conversation', 'deny', 'done_by_human']);
+    if (!valid.has(decision)) {
+      throw Object.assign(new Error('Invalid approval decision.'), { status: 400 });
+    }
+    const approval = (this.state.approvals || []).find((a) => a.id === approvalId);
+    if (!approval) return null;
+    if (approval.status !== 'waiting') {
+      throw Object.assign(new Error('This approval has already been decided.'), { status: 409 });
+    }
+
+    approval.status = decision === 'deny' ? 'denied' : 'approved';
+    approval.decision = decision;
+    approval.decidedBy = actor.handle || 'owner';
+    approval.decidedAt = Date.now();
+
+    const thread = this.state.threads.find((t) => t.id === approval.threadId);
+    if (decision === 'allow_conversation' && thread?.permissions) {
+      thread.permissions.requireApprovalForShell = false;
+    }
+
+    this.recordAudit({
+      computerId: approval.computerId,
+      threadId: approval.threadId,
+      action: `approval.${decision}`,
+      actor: actor.handle || 'owner',
+      outcome: decision === 'deny' ? 'failed' : 'succeeded',
+      detail: `${approval.action}: ${approval.argsPreview}`,
+    });
+
+    let execution = null;
+    if ((decision === 'allow_once' || decision === 'allow_conversation') && thread) {
+      execution = await this.executeComputerAction(thread.id, {
+        action: approval.action,
+        input: approval.input,
+        actor: 'agent',
+        actorHandle: `${thread.computerId.toLowerCase()}-agent`,
+        bypassApproval: true,
+        fetchImpl,
+      });
+      thread.messages.push({
+        id: `msg-${crypto.randomUUID().slice(0, 8)}`,
+        author: {
+          id: 'agent-harness',
+          handle: `${thread.computerId.toLowerCase()}-agent`,
+          role: 'Agentic Computer',
+          color: '#2b7a57',
+        },
+        body: `Approved (**${decision}**) by **@${actor.handle}** → executed \`${approval.action}\`:\n\`\`\`\n${String(
+          execution?.result?.stdout || JSON.stringify(execution?.result || {})
+        ).slice(0, 500)}\n\`\`\``,
+        createdAt: Date.now(),
+        reactions: { '✅': [actor.id || 'owner'] },
+      });
+    } else if (thread) {
+      thread.lastAction = `Approval ${decision} by @${actor.handle} for ${approval.action}`;
+      thread.messages.push({
+        id: `msg-${crypto.randomUUID().slice(0, 8)}`,
+        author: {
+          id: 'policy-gate',
+          handle: 'policy-gate',
+          role: 'OpenBot Policy',
+          color: '#b82914',
+        },
+        body: `**@${actor.handle}** marked \`${approval.action}\` as **${decision}**.`,
+        createdAt: Date.now(),
+        reactions: {},
+      });
+    }
+
+    this.save();
+    return { approval, execution };
+  }
+
+  async runComputerTask(threadId, { command, author, fetchImpl = fetch }) {
+    const thread = this.state.threads.find((t) => t.id === threadId);
+    if (!thread) return null;
+    const cleanCmd = String(command || '').trim().slice(0, 400);
     if (!cleanCmd) return null;
+
+    const peerComputers = this.state.threads.filter((t) => t.id !== thread.id);
+    const plan = await planAgentToolCalls({ command: cleanCmd, thread, peerComputers, fetchImpl });
+
+    const stepOutputs = [];
+    let waitingApproval = null;
+
+    for (const step of plan.steps) {
+      try {
+        const out = await this.executeComputerAction(thread.id, {
+          action: step.action,
+          input: step.input || {},
+          actor: 'agent',
+          actorHandle: `${(thread.computerId || 'vm-01').toLowerCase()}-agent`,
+          fetchImpl,
+        });
+        if (out?.waiting) {
+          waitingApproval = out.approval;
+          stepOutputs.push(`⏸ **Approval required** for \`${step.action}\` (${out.approval.argsPreview})`);
+          break;
+        }
+        const summaryText =
+          step.action === 'navigate'
+            ? `Opened **${out.result.title}** (${out.result.url}) · ${out.result.refsCount} DOM refs`
+            : step.action === 'files_list'
+              ? `Files: ${out.result.entries.map((e) => e.path).join(', ') || '(empty)'}`
+              : step.action === 'files_read'
+                ? `Read \`${out.result.path}\`:\n${String(out.result.contents).slice(0, 260)}`
+                : step.action === 'files_write'
+                  ? `Saved \`${out.result.path}\` (${out.result.bytes} B)`
+                  : step.action === 'exec'
+                    ? `Shell output:\n${String(out.result.stdout).slice(0, 320)}`
+                    : `Snapshot #${out.result.snapshotId} on **${out.result.title}** (${(out.result.refs || []).length} refs)`;
+        stepOutputs.push(`✓ \`${step.action}\` — ${summaryText}`);
+      } catch (err) {
+        stepOutputs.push(`⚠ \`${step.action}\` blocked: ${err.message}`);
+      }
+    }
+
     const now = Date.now();
     thread.agentStatus = 'co-pilot';
     thread.lastAction = `${thread.computerId || 'VM'} ran: ${cleanCmd}`;
     thread.lastReplyAt = now;
+
     const message = {
       id: `msg-${crypto.randomUUID().slice(0, 8)}`,
       author: {
         id: 'agent-harness',
         handle: `${(thread.computerId || 'vm-01').toLowerCase()}-agent`,
-        role: 'Agentic Computer',
+        role: `${thread.harnessId || 'open-hop-native'} · Agent`,
         color: '#1254a1',
       },
-      body: `**@${author.handle}** → \`${cleanCmd}\` — executed live inside the **${thread.computerId || 'VM'}** browser engine harness and synced to the group pad.`,
+      body: `**@${author.handle}** → \`${cleanCmd}\` (${plan.engine})\n${stepOutputs.join('\n')}`,
       createdAt: now,
       reactions: { '⚡': [author.id] },
     };
     thread.messages.push(message);
     this.save();
-    return { thread, message };
+    return { thread, message, planEngine: plan.engine, waitingApproval };
+  }
+
+  handoffComputer(fromThreadId, toThreadId, { note, includeFiles = true, author }) {
+    const from = this.state.threads.find((t) => t.id === fromThreadId);
+    const to = this.state.threads.find((t) => t.id === toThreadId);
+    if (!from || !to || from.id === to.id) return null;
+
+    const cleanNote = String(note || `Handed off live context from ${from.computerId}`).trim().slice(0, 500);
+    const copied = [];
+    if (includeFiles && from.files) {
+      if (!to.files) to.files = {};
+      const handoffName = `handoff-from-${from.computerId.toLowerCase()}.md`;
+      to.files[handoffName] = `# Handoff from ${from.computerId} (${from.title})\n\nURL: ${
+        from.browser?.url || from.contextUrl
+      }\nNote: ${cleanNote}\n\n## Browser Extract\n${String(from.browser?.textPreview || '').slice(0, 1400)}\n`;
+      copied.push(handoffName);
+    }
+
+    // Wire visual branch link between the two computers if not already linked
+    if (!Array.isArray(this.state.links)) this.state.links = [];
+    const linked = this.state.links.some(
+      (l) => (l.from === from.id && l.to === to.id) || (l.from === to.id && l.to === from.id)
+    );
+    if (!linked) {
+      this.state.links.push({
+        id: `lnk-${crypto.randomUUID().slice(0, 8)}`,
+        from: from.id,
+        to: to.id,
+        label: 'handoff',
+      });
+    }
+
+    const now = Date.now();
+    to.agentStatus = 'co-pilot';
+    to.lastAction = `Received handoff from ${from.computerId}: ${cleanNote.slice(0, 55)}`;
+    to.lastReplyAt = now;
+    to.messages.push({
+      id: `msg-${crypto.randomUUID().slice(0, 8)}`,
+      author: {
+        id: 'handoff-bus',
+        handle: `${from.computerId.toLowerCase()}-handoff`,
+        role: 'Bot-to-Bot Handoff',
+        color: '#2b7a57',
+      },
+      body: `**${from.computerId} → ${to.computerId}** (by **@${author?.handle || 'guest'}**): ${cleanNote}${
+        copied.length ? ` · synced \`${copied.join(', ')}\`` : ''
+      }`,
+      createdAt: now,
+      reactions: { '🤝': [author?.id || 'guest'] },
+    });
+
+    this.recordAudit({
+      computerId: `${from.computerId}->${to.computerId}`,
+      threadId: to.id,
+      action: 'computer.handoff',
+      actor: author?.handle || 'guest',
+      detail: `${from.computerId} handed off to ${to.computerId}: ${cleanNote}`,
+    });
+    this.save();
+    return { from, to, copied };
+  }
+
+  createSkill({ name, description, steps, author }) {
+    const cleanName = String(name || '').trim().slice(0, 80);
+    if (!cleanName) throw Object.assign(new Error('Skill name is required.'), { status: 400 });
+    const safeSteps = Array.isArray(steps) && steps.length
+      ? steps.slice(0, 6).map((s) => ({ action: String(s.action || 'snapshot'), input: s.input || {} }))
+      : [{ action: 'snapshot', input: {} }];
+    const skill = {
+      id: `skill-${crypto.randomUUID().slice(0, 8)}`,
+      name: cleanName,
+      description: String(description || 'Reusable multi-step OpenBot skill').trim().slice(0, 200),
+      author: author?.handle || 'guest',
+      createdAt: Date.now(),
+      steps: safeSteps,
+    };
+    if (!Array.isArray(this.state.skills)) this.state.skills = [];
+    this.state.skills.unshift(skill);
+    this.recordAudit({
+      computerId: 'PAD',
+      action: 'skill.create',
+      actor: skill.author,
+      detail: `Taught skill "${skill.name}" (${skill.steps.length} steps)`,
+    });
+    this.save();
+    return skill;
+  }
+
+  async runSkill(threadId, skillId, author, { fetchImpl = fetch } = {}) {
+    const thread = this.state.threads.find((t) => t.id === threadId);
+    const skill = (this.state.skills || []).find((s) => s.id === skillId);
+    if (!thread || !skill) return null;
+    const results = [];
+    for (const step of skill.steps) {
+      const r = await this.executeComputerAction(thread.id, {
+        action: step.action,
+        input: step.input || {},
+        actor: 'agent',
+        actorHandle: `${thread.computerId.toLowerCase()}-skill`,
+        fetchImpl,
+      });
+      results.push({ action: step.action, waiting: Boolean(r?.waiting), result: r?.result || null });
+      if (r?.waiting) break;
+    }
+    thread.messages.push({
+      id: `msg-${crypto.randomUUID().slice(0, 8)}`,
+      author: {
+        id: 'skill-runner',
+        handle: `${thread.computerId.toLowerCase()}-agent`,
+        role: 'Learned Skill',
+        color: '#5b3a82',
+      },
+      body: `Ran skill **${skill.name}** (${results.length} step${results.length === 1 ? '' : 's'}) triggered by **@${
+        author?.handle || 'guest'
+      }**.`,
+      createdAt: Date.now(),
+      reactions: { '✨': [author?.id || 'guest'] },
+    });
+    this.save();
+    return { skill, results, thread };
+  }
+
+  heartbeatPresence({ clientId, handle, color, x, y, activeThreadId }) {
+    if (!this.state.room) this.state.room = createDefaultRoom();
+    if (!this.state.room.livePeers) this.state.room.livePeers = {};
+    const id = String(clientId || '').trim().slice(0, 64);
+    if (!id) return this.state.room.livePeers;
+    this.state.room.livePeers[id] = {
+      id,
+      handle: String(handle || 'hopper').slice(0, 28),
+      color: String(color || '#1254a1').slice(0, 16),
+      x: Math.round(Number(x) || 640),
+      y: Math.round(Number(y) || 260),
+      activeThreadId: activeThreadId || null,
+      at: Date.now(),
+    };
+    return this.getBoard().room.livePeers;
   }
 
   triggerBeacon({ x, y, threadId, note, author }) {

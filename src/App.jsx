@@ -11,12 +11,15 @@ import {
   Sparkles,
   Info,
   ShieldCheck,
+  ShieldAlert,
 } from 'lucide-react';
 import {
   fetchSession,
   signInHandle,
   signOutHandle,
   fetchBoard,
+  fetchHealth,
+  fetchHarnesses,
   createThread,
   updateThread,
   postMessage,
@@ -27,6 +30,15 @@ import {
   deleteLink,
   applyTemplate,
   runComputerTask,
+  controlComputerLifecycle,
+  updateComputerPermissions,
+  controlComputerWheel,
+  runComputerAction,
+  handoffComputer,
+  decideApproval,
+  createSkill,
+  runComputerSkill,
+  sendPresence,
   triggerRoomBeacon,
   voteRoomPoll,
   broadcastCursor,
@@ -56,14 +68,20 @@ export default function App() {
     threads: [],
     links: [],
     pins: [],
+    approvals: [],
+    audit: [],
+    skills: [],
   });
+  const [health, setHealth] = useState(null);
+  const [harnesses, setHarnesses] = useState([]);
   const [notice, setNotice] = useState('');
   const [activeThreadId, setActiveThreadId] = useState(null);
 
-  // Multiplayer group cursor visibility & multi-tab BroadcastChannel cursors
+  // Multiplayer group cursor visibility & multi-tab/cross-device cursors
   const [showGroupCursors, setShowGroupCursors] = useState(true);
   const [remoteCursors, setRemoteCursors] = useState({});
   const clientIdRef = useRef(`tab-${Math.random().toString(36).slice(2, 9)}`);
+  const lastPointerRef = useRef({ x: 640, y: 280 });
 
   // Lamp Bunny Mini Extra Effects state
   const [bunnyEffects, setBunnyEffects] = useState({
@@ -93,11 +111,49 @@ export default function App() {
     setEarPulseTick((t) => t + 1);
   }, []);
 
-  const loadAll = useCallback(async () => {
-    const [sess, b] = await Promise.all([fetchSession(), fetchBoard()]);
-    setUser(sess.user);
-    setBoard({ maxComputers: 20, room: null, lanes: [], threads: [], links: [], pins: [], ...b });
+  const mergeLivePeers = useCallback((livePeers) => {
+    if (!livePeers || typeof livePeers !== 'object') return;
+    setRemoteCursors((prev) => {
+      const next = { ...prev };
+      for (const [id, peer] of Object.entries(livePeers)) {
+        if (!id || id === clientIdRef.current) continue;
+        next[id] = {
+          id,
+          handle: peer.handle || 'teammate',
+          color: peer.color || '#1254a1',
+          x: peer.x ?? 640,
+          y: peer.y ?? 280,
+          at: peer.at || Date.now(),
+        };
+      }
+      return next;
+    });
   }, []);
+
+  const loadAll = useCallback(async () => {
+    const [sess, b, h, hReg] = await Promise.all([
+      fetchSession(),
+      fetchBoard(),
+      fetchHealth().catch(() => null),
+      fetchHarnesses().catch(() => null),
+    ]);
+    setUser(sess.user);
+    setBoard({
+      maxComputers: 20,
+      room: null,
+      lanes: [],
+      threads: [],
+      links: [],
+      pins: [],
+      approvals: [],
+      audit: [],
+      skills: [],
+      ...b,
+    });
+    if (h) setHealth(h);
+    if (hReg?.harnesses) setHarnesses(hReg.harnesses);
+    mergeLivePeers(b?.room?.livePeers);
+  }, [mergeLivePeers]);
 
   useEffect(() => {
     loadAll().catch((e) => setNotice(e.message));
@@ -124,17 +180,39 @@ export default function App() {
         const next = {};
         let changed = false;
         for (const [k, v] of Object.entries(prev)) {
-          if (now - v.at < 6000) next[k] = v;
+          if (now - v.at < 18000) next[k] = v;
           else changed = true;
         }
         return changed ? next : prev;
       });
-    }, 2000);
+    }, 3000);
     return () => {
       unsub();
       clearInterval(prune);
     };
   }, [loadAll]);
+
+  // Lightweight cross-device presence & board sync (for multi-user live sessions on Vercel)
+  useEffect(() => {
+    const syncTick = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      try {
+        const p = await sendPresence({
+          clientId: clientIdRef.current,
+          handle: user?.handle || 'guest',
+          color: user?.color || '#1254a1',
+          x: lastPointerRef.current.x,
+          y: lastPointerRef.current.y,
+          activeThreadId,
+        });
+        if (p?.livePeers) mergeLivePeers(p.livePeers);
+      } catch {
+        // ignore transient network glitches
+      }
+    };
+    const timer = setInterval(syncTick, 4500);
+    return () => clearInterval(timer);
+  }, [user, activeThreadId, mergeLivePeers]);
 
   // Reset scroll to top when switching between scrollable tabs
   useEffect(() => {
@@ -144,13 +222,18 @@ export default function App() {
   // Auto-fade quiet status toasts
   useEffect(() => {
     if (!notice) return;
-    const t = setTimeout(() => setNotice(''), 3600);
+    const t = setTimeout(() => setNotice(''), 3800);
     return () => clearTimeout(t);
   }, [notice]);
 
   const activeThread = useMemo(
     () => board.threads.find((t) => t.id === activeThreadId) || null,
     [board.threads, activeThreadId]
+  );
+
+  const waitingApprovals = useMemo(
+    () => (board.approvals || []).filter((a) => a.status === 'waiting'),
+    [board.approvals]
   );
 
   const toggleBunnyEffect = (key) => {
@@ -337,6 +420,7 @@ export default function App() {
 
   const handlePointerWorldMove = useCallback(
     (x, y) => {
+      lastPointerRef.current = { x, y };
       broadcastCursor({
         clientId: clientIdRef.current,
         handle: user?.handle || 'guest',
@@ -378,7 +462,112 @@ export default function App() {
       const res = await runComputerTask(threadId, command);
       setBoard((prev) => ({ ...prev, ...res.board }));
       triggerEarCue();
-      setNotice(`${res.thread?.computerId || 'VM'} executed: ${command.slice(0, 48)}`);
+      if (res.waitingApproval) {
+        setNotice(
+          `${res.thread?.computerId || 'VM'} paused — approval required for ${res.waitingApproval.action}`
+        );
+      } else {
+        setNotice(`${res.thread?.computerId || 'VM'} executed: ${command.slice(0, 48)}`);
+      }
+      return res;
+    } catch (err) {
+      setNotice(err.message);
+      return null;
+    }
+  };
+
+  const handleComputerLifecycle = async (threadId, mode) => {
+    try {
+      const res = await controlComputerLifecycle(threadId, mode);
+      setBoard((prev) => ({ ...prev, ...res.board }));
+      triggerEarCue();
+      setNotice(`${res.status?.computerId || 'VM'} ${mode} complete`);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handleUpdatePermissions = async (threadId, patch) => {
+    try {
+      const res = await updateComputerPermissions(threadId, patch);
+      setBoard((prev) => ({ ...prev, ...res.board }));
+      setNotice(`Updated ${res.status?.computerId || 'VM'} policy & harness`);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handleComputerControl = async (threadId, mode) => {
+    try {
+      const res = await controlComputerWheel(threadId, mode);
+      setBoard((prev) => ({ ...prev, ...res.board }));
+      triggerEarCue();
+      setNotice(
+        mode === 'take'
+          ? `You took the wheel of ${res.status?.computerId || 'VM'}`
+          : `Released ${res.status?.computerId || 'VM'} back to bot`
+      );
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handleComputerAction = async (threadId, action, input = {}, actor = 'owner') => {
+    try {
+      const res = await runComputerAction(threadId, action, input, actor);
+      setBoard((prev) => ({ ...prev, ...res.board }));
+      triggerEarCue();
+      if (res.waiting) {
+        setNotice(`Approval gate paused ${action} on ${res.status?.computerId || 'VM'}`);
+      } else {
+        setNotice(`${res.status?.computerId || 'VM'} ran ${action}`);
+      }
+      return res;
+    } catch (err) {
+      setNotice(err.message);
+      return null;
+    }
+  };
+
+  const handleHandoffComputer = async (fromThreadId, payload) => {
+    try {
+      const res = await handoffComputer(fromThreadId, payload);
+      setBoard((prev) => ({ ...prev, ...res.board }));
+      triggerEarCue();
+      setNotice(`Handed off ${res.from?.computerId} → ${res.to?.computerId}`);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handleDecideApproval = async (approvalId, decision) => {
+    try {
+      const res = await decideApproval(approvalId, decision);
+      setBoard((prev) => ({ ...prev, ...res.board }));
+      triggerEarCue();
+      setNotice(`Approval ${decision.replace('_', ' ')} applied`);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handleCreateSkill = async (payload) => {
+    try {
+      const res = await createSkill(payload);
+      setBoard((prev) => ({ ...prev, ...res.board }));
+      triggerEarCue();
+      setNotice(`Taught new skill "${res.skill?.name}"`);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handleRunSkill = async (threadId, skillId) => {
+    try {
+      const res = await runComputerSkill(threadId, skillId);
+      setBoard((prev) => ({ ...prev, ...res.board }));
+      triggerEarCue();
+      setNotice(`Ran skill "${res.skill?.name}" on ${res.thread?.computerId || 'VM'}`);
     } catch (err) {
       setNotice(err.message);
     }
@@ -483,8 +672,24 @@ export default function App() {
             })}
           </nav>
 
-          {/* Compact Right Controls: Consent / Lamp Bunny Mini indicator + Handle Pill */}
+          {/* Compact Right Controls: Approvals Alert + Lamp Bunny Mini indicator + Handle Pill */}
           <div className="pad-right-group">
+            {waitingApprovals.length > 0 && (
+              <button
+                type="button"
+                className="approvals-chip"
+                onClick={() => {
+                  const first = waitingApprovals[0];
+                  if (first?.threadId) setActiveThreadId(first.threadId);
+                  else setActiveTab('lab');
+                }}
+                title="Pending OpenBot approvals awaiting human review"
+              >
+                <ShieldAlert size={13} />
+                <span>{waitingApprovals.length} Approval{waitingApprovals.length === 1 ? '' : 's'}</span>
+              </button>
+            )}
+
             {bunnyEffects.consentGuard && (
               <button
                 type="button"
@@ -697,17 +902,29 @@ export default function App() {
           />
         )}
 
-        {/* TAB 2: HOP LAB (20-SLOT COMPUTE RACK, GROUP PAD TEMPLATES, LAMP BUNNY MINI BRIDGE) */}
+        {/* TAB 2: HOP LAB (20-SLOT COMPUTE RACK, APPROVALS, SKILLS, AUDIT, LAMP BUNNY MINI BRIDGE) */}
         {activeTab === 'lab' && (
           <HopLabView
             computerCount={board.threads.length}
             maxComputers={board.maxComputers || 20}
+            threads={board.threads}
             room={board.room}
+            health={health}
+            approvals={board.approvals || []}
+            audit={board.audit || []}
+            skills={board.skills || []}
             showGroupCursors={showGroupCursors}
             onToggleGroupCursors={() => setShowGroupCursors((v) => !v)}
             bunnyEffects={bunnyEffects}
             onToggleEffect={toggleBunnyEffect}
             onLoadTemplate={handleLoadTemplate}
+            onDecideApproval={handleDecideApproval}
+            onCreateSkill={handleCreateSkill}
+            onRunSkill={handleRunSkill}
+            onOpenComputer={(id) => {
+              setActiveTab('pad');
+              setActiveThreadId(id);
+            }}
             onGoPad={() => setActiveTab('pad')}
           />
         )}
@@ -722,11 +939,16 @@ export default function App() {
           />
         )}
 
-        {/* Side-by-Side Split Sheet (Live Browser Engine + Agent Harness + Group Thread) */}
+        {/* Side-by-Side Split Sheet (OpenBot Computer Workbench + Group Thread) */}
         <ThreadSplitModal
           thread={activeThread}
+          allThreads={board.threads}
           lanes={board.lanes}
           pins={board.pins}
+          harnesses={harnesses}
+          approvals={board.approvals || []}
+          audit={board.audit || []}
+          skills={board.skills || []}
           user={user}
           onClose={() => setActiveThreadId(null)}
           onMoveLane={async (threadId, laneId) => {
@@ -755,6 +977,13 @@ export default function App() {
             triggerEarCue();
           }}
           onRunComputer={handleRunComputer}
+          onComputerLifecycle={handleComputerLifecycle}
+          onUpdatePermissions={handleUpdatePermissions}
+          onComputerControl={handleComputerControl}
+          onComputerAction={handleComputerAction}
+          onHandoffComputer={handleHandoffComputer}
+          onDecideApproval={handleDecideApproval}
+          onRunSkill={handleRunSkill}
           onDeleteMessage={async (threadId, msgId) => {
             const res = await deleteMessage(threadId, msgId);
             setBoard(res.board);

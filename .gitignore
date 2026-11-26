@@ -5,4 +5,4 @@ dist/
 data/
 preview-*.png
 .DS_Store
-
+.vercel/

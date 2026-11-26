@@ -325,3 +325,213 @@ test('AI Overlay Generator: live provider path auto-heals low-contrast CTA and f
   assert.equal(fallbackResult.variants.length, 3);
   assert.ok(fallbackResult.variants.every((v) => v.audit.wcagAA === true));
 });
+
+test('OpenBot/OpenDots Computer Backend: health, harnesses, lifecycle, permissions, takeover, SSRF-safe browser, files, approval gate, handoff, skills & presence', async () => {
+  const tmpFile = path.join(os.tmpdir(), `open-hop-openbot-test-${Date.now()}.json`);
+  const store = new BoardStore(tmpFile);
+  const mockFetch = async (url) => ({
+    status: 200,
+    url: String(url),
+    headers: new Map([['content-type', 'text/html; charset=utf-8']]),
+    text: async () =>
+      `<html><head><title>Example Live Docs</title><meta name="description" content="OpenBot live DOM test page"/></head><body><h1>Robotic Discipline</h1><p>Open Hop agentic computer live extract.</p><a href="https://example.com/guide">Read Guide</a><button>Run Task</button></body></html>`,
+  });
+  const server = createAppServer({ store, secret: 'test-secret-openbot', fetchImpl: mockFetch });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  const base = `http://127.0.0.1:${port}`;
+  const jar = {};
+
+  try {
+    // 1. Health & harnesses registry
+    const healthRes = await fetch(`${base}/api/health`);
+    assert.equal(healthRes.status, 200);
+    const health = await healthRes.json();
+    assert.equal(health.ok, true);
+    assert.equal(health.backendProtocol, 'openbot-opendots-v1');
+    assert.ok(health.harnesses >= 9);
+
+    const harnessesRes = await fetch(`${base}/api/harnesses`);
+    assert.equal(harnessesRes.status, 200);
+    const { harnesses } = await harnessesRes.json();
+    assert.ok(harnesses.some((h) => h.id === 'langgraph-ts'));
+
+    // Bootstrap CSRF token (no sign-in needed for computer controls!)
+    const s0 = await fetch(`${base}/api/session`);
+    Object.assign(jar, extractCookies(s0.headers.getSetCookie()));
+    const { csrfToken } = await s0.json();
+    const hdrs = {
+      'Content-Type': 'application/json',
+      Cookie: cookieHeader(jar),
+      'X-CSRF-Token': csrfToken,
+    };
+
+    const board = await (await fetch(`${base}/api/board`)).json();
+    const vm1 = board.threads[0];
+    const vm2 = board.threads[1];
+    assert.ok(vm1 && vm2);
+
+    // 2. Lifecycle: stop blocks actions (409), start restores
+    const stopRes = await fetch(`${base}/api/computers/${vm1.id}/stop`, { method: 'POST', headers: hdrs, body: '{}' });
+    assert.equal(stopRes.status, 200);
+    const blockedWhileStopped = await fetch(`${base}/api/computers/${vm1.id}/actions`, {
+      method: 'POST',
+      headers: hdrs,
+      body: JSON.stringify({ action: 'files_list' }),
+    });
+    assert.equal(blockedWhileStopped.status, 409);
+
+    const startRes = await fetch(`${base}/api/computers/${vm1.id}/start`, { method: 'POST', headers: hdrs, body: '{}' });
+    assert.equal(startRes.status, 200);
+
+    // 3. Per-computer permissions & harness switch
+    const permOff = await fetch(`${base}/api/computers/${vm1.id}/permissions`, {
+      method: 'PATCH',
+      headers: hdrs,
+      body: JSON.stringify({ files: false, harnessId: 'langgraph-ts' }),
+    });
+    assert.equal(permOff.status, 200);
+    const permOffJson = await permOff.json();
+    assert.equal(permOffJson.status.harnessId, 'langgraph-ts');
+
+    const deniedFiles = await fetch(`${base}/api/computers/${vm1.id}/actions`, {
+      method: 'POST',
+      headers: hdrs,
+      body: JSON.stringify({ action: 'files_list' }),
+    });
+    assert.equal(deniedFiles.status, 403);
+
+    await fetch(`${base}/api/computers/${vm1.id}/permissions`, {
+      method: 'PATCH',
+      headers: hdrs,
+      body: JSON.stringify({ files: true }),
+    });
+
+    // 4. Sandboxed workspace files (write, read, list, path traversal blocked)
+    const writeRes = await fetch(`${base}/api/computers/${vm1.id}/actions`, {
+      method: 'POST',
+      headers: hdrs,
+      body: JSON.stringify({ action: 'files_write', input: { path: 'notes/demo.md', contents: 'Hello Open Hop!' } }),
+    });
+    assert.equal(writeRes.status, 200);
+
+    const readRes = await fetch(`${base}/api/computers/${vm1.id}/actions`, {
+      method: 'POST',
+      headers: hdrs,
+      body: JSON.stringify({ action: 'files_read', input: { path: 'notes/demo.md' } }),
+    });
+    assert.equal(readRes.status, 200);
+    const readJson = await readRes.json();
+    assert.equal(readJson.result.contents, 'Hello Open Hop!');
+
+    const traversalRes = await fetch(`${base}/api/computers/${vm1.id}/actions`, {
+      method: 'POST',
+      headers: hdrs,
+      body: JSON.stringify({ action: 'files_read', input: { path: '../etc/passwd' } }),
+    });
+    assert.equal(traversalRes.status, 400);
+
+    // 5. Live browser navigate (mocked fetchImpl) + SSRF private IP block
+    const navRes = await fetch(`${base}/api/computers/${vm1.id}/actions`, {
+      method: 'POST',
+      headers: hdrs,
+      body: JSON.stringify({ action: 'navigate', input: { url: 'https://example.com' } }),
+    });
+    assert.equal(navRes.status, 200);
+    const navJson = await navRes.json();
+    assert.equal(navJson.result.title, 'Example Live Docs');
+    assert.ok(navJson.result.refs.some((r) => r.label === 'Read Guide'));
+
+    const ssrfRes = await fetch(`${base}/api/computers/${vm1.id}/actions`, {
+      method: 'POST',
+      headers: hdrs,
+      body: JSON.stringify({ action: 'navigate', input: { url: 'http://127.0.0.1:8789/api/health' } }),
+    });
+    assert.equal(ssrfRes.status, 403);
+
+    // 6. Human <-> Bot Takeover blocks agent actions (409) until released
+    const takeRes = await fetch(`${base}/api/computers/${vm1.id}/take`, { method: 'POST', headers: hdrs, body: '{}' });
+    assert.equal(takeRes.status, 200);
+    const agentBlocked = await fetch(`${base}/api/computers/${vm1.id}/actions`, {
+      method: 'POST',
+      headers: hdrs,
+      body: JSON.stringify({ action: 'snapshot', actor: 'agent' }),
+    });
+    assert.equal(agentBlocked.status, 409);
+
+    const releaseRes = await fetch(`${base}/api/computers/${vm1.id}/release`, { method: 'POST', headers: hdrs, body: '{}' });
+    assert.equal(releaseRes.status, 200);
+
+    // 7. Fail-closed Approval Policy Gate: agent exec -> 202 waiting -> allow_once executes!
+    const execWaitRes = await fetch(`${base}/api/computers/${vm1.id}/actions`, {
+      method: 'POST',
+      headers: hdrs,
+      body: JSON.stringify({ action: 'exec', input: { command: 'ls' }, actor: 'agent' }),
+    });
+    assert.equal(execWaitRes.status, 202);
+    const execWaitJson = await execWaitRes.json();
+    assert.equal(execWaitJson.waiting, true);
+    assert.ok(execWaitJson.approval.id);
+
+    const decideRes = await fetch(`${base}/api/approvals/${execWaitJson.approval.id}/decide`, {
+      method: 'POST',
+      headers: hdrs,
+      body: JSON.stringify({ decision: 'allow_once' }),
+    });
+    assert.equal(decideRes.status, 200);
+    const decideJson = await decideRes.json();
+    assert.equal(decideJson.approval.status, 'approved');
+    assert.match(decideJson.execution.result.stdout, /notes\/demo\.md/);
+
+    // 8. Bot-to-Bot Handoff copies context file & wires branch link
+    const handoffRes = await fetch(`${base}/api/computers/${vm1.id}/handoff`, {
+      method: 'POST',
+      headers: hdrs,
+      body: JSON.stringify({ toThreadId: vm2.id, note: 'Continue docs review on VM-02' }),
+    });
+    assert.equal(handoffRes.status, 201);
+    const handoffJson = await handoffRes.json();
+    assert.ok(handoffJson.copied.length >= 1);
+
+    // 9. Reusable Skill creation & replay
+    const skillCreate = await fetch(`${base}/api/skills`, {
+      method: 'POST',
+      headers: hdrs,
+      body: JSON.stringify({
+        name: 'Quick Workspace Audit',
+        description: 'Lists files and snapshots browser',
+        steps: [{ action: 'files_list' }, { action: 'snapshot' }],
+      }),
+    });
+    assert.equal(skillCreate.status, 201);
+    const { skill } = await skillCreate.json();
+
+    const skillRun = await fetch(`${base}/api/computers/${vm2.id}/skills/${skill.id}/run`, {
+      method: 'POST',
+      headers: hdrs,
+      body: '{}',
+    });
+    assert.equal(skillRun.status, 200);
+    const skillRunJson = await skillRun.json();
+    assert.equal(skillRunJson.results.length, 2);
+
+    // 10. Cross-device multiplayer presence & audit trail
+    const presRes = await fetch(`${base}/api/room/presence`, {
+      method: 'POST',
+      headers: hdrs,
+      body: JSON.stringify({ clientId: 'peer-alpha', handle: 'kai', color: '#2b7a57', x: 420, y: 210 }),
+    });
+    assert.equal(presRes.status, 200);
+    const presJson = await presRes.json();
+    assert.equal(presJson.livePeers['peer-alpha'].handle, 'kai');
+
+    const auditRes = await fetch(`${base}/api/audit`);
+    assert.equal(auditRes.status, 200);
+    const { audit } = await auditRes.json();
+    assert.ok(audit.length >= 5);
+  } finally {
+    server.close();
+    if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+  }
+});

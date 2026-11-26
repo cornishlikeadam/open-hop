@@ -157,6 +157,106 @@ export async function runComputerTask(threadId, command) {
   return data;
 }
 
+export async function fetchHealth() {
+  return request('/api/health');
+}
+
+export async function fetchHarnesses() {
+  return request('/api/harnesses');
+}
+
+export async function controlComputerLifecycle(threadId, mode) {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request(`/api/computers/${encodeURIComponent(threadId)}/${mode}`, {
+    method: 'POST',
+    body: {},
+  });
+  broadcastSync('board');
+  return data;
+}
+
+export async function updateComputerPermissions(threadId, patch) {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request(`/api/computers/${encodeURIComponent(threadId)}/permissions`, {
+    method: 'PATCH',
+    body: patch,
+  });
+  broadcastSync('board');
+  return data;
+}
+
+export async function controlComputerWheel(threadId, mode) {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request(`/api/computers/${encodeURIComponent(threadId)}/${mode}`, {
+    method: 'POST',
+    body: {},
+  });
+  broadcastSync('board');
+  return data;
+}
+
+export async function runComputerAction(threadId, action, input = {}, actor = 'owner') {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request(`/api/computers/${encodeURIComponent(threadId)}/actions`, {
+    method: 'POST',
+    body: { action, input, actor },
+  });
+  broadcastSync('board');
+  return data;
+}
+
+export async function handoffComputer(fromThreadId, payload) {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request(`/api/computers/${encodeURIComponent(fromThreadId)}/handoff`, {
+    method: 'POST',
+    body: payload,
+  });
+  broadcastSync('board');
+  return data;
+}
+
+export async function decideApproval(approvalId, decision) {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request(`/api/approvals/${encodeURIComponent(approvalId)}/decide`, {
+    method: 'POST',
+    body: { decision },
+  });
+  broadcastSync('board');
+  return data;
+}
+
+export async function createSkill(payload) {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request('/api/skills', {
+    method: 'POST',
+    body: payload,
+  });
+  broadcastSync('board');
+  return data;
+}
+
+export async function runComputerSkill(threadId, skillId) {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request(
+    `/api/computers/${encodeURIComponent(threadId)}/skills/${encodeURIComponent(skillId)}/run`,
+    { method: 'POST', body: {} }
+  );
+  broadcastSync('board');
+  return data;
+}
+
+export async function sendPresence(payload) {
+  if (!cachedCsrf) return null;
+  try {
+    return await request('/api/room/presence', {
+      method: 'POST',
+      body: payload,
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function triggerRoomBeacon(payload) {
   if (!cachedCsrf) await fetchSession();
   const data = await request('/api/room/beacon', {

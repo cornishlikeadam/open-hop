@@ -14,12 +14,23 @@ import {
 import { BoardStore } from './store.mjs';
 import { generateDesignVariants } from './generator.mjs';
 import { loadLocalEnv, detectConfiguredProvider } from './env.mjs';
+import { OPENBOT_HARNESSES } from './computer-runtime.mjs';
 
 loadLocalEnv();
 
 const AVATAR_COLORS = ['#b82914', '#1254a1', '#2b7a57', '#7c3f1c', '#5b3a82'];
 
-function readJson(req, limit = 128 * 1024) {
+function readJson(req, limit = 256 * 1024) {
+  if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
+    return Promise.resolve(req.body);
+  }
+  if (typeof req.body === 'string') {
+    try {
+      return Promise.resolve(req.body.trim() ? JSON.parse(req.body) : {});
+    } catch {
+      return Promise.reject(Object.assign(new Error('Invalid JSON body'), { status: 400 }));
+    }
+  }
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
@@ -61,19 +72,37 @@ function sameOriginOk(req) {
   if (!origin) return true; // same-origin non-CORS or curl/test
   try {
     const o = new URL(origin);
-    const host = (req.headers.host || '').split(':')[0];
-    return o.hostname === host || o.hostname === 'localhost' || o.hostname === '127.0.0.1';
+    const forwardedHost = String(req.headers['x-forwarded-host'] || '').split(',')[0].trim();
+    const host = (forwardedHost || req.headers.host || '').split(':')[0];
+    return (
+      o.hostname === host ||
+      o.hostname === 'localhost' ||
+      o.hostname === '127.0.0.1' ||
+      o.hostname.endsWith('.vercel.app')
+    );
   } catch {
     return false;
   }
 }
 
-export function createAppServer({ store = new BoardStore(), secret = process.env.OPENLANE_SECRET || 'dev-lamp-bunny-openlane-secret-change-in-prod' } = {}) {
-  const isProd = process.env.NODE_ENV === 'production';
+export function createRequestHandler({
+  store = new BoardStore(),
+  secret = process.env.OPENLANE_SECRET || process.env.OPENHOP_SECRET || 'dev-lamp-bunny-openlane-secret-change-in-prod',
+  fetchImpl = fetch,
+} = {}) {
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
 
   function getSession(req) {
     const cookies = parseCookies(req.headers.cookie);
     return verifySession(cookies[SESSION_COOKIE], secret);
+  }
+
+  function actorFromReq(req) {
+    const session = getSession(req);
+    if (session) {
+      return { id: session.uid, handle: session.handle, role: session.role, color: session.color, signedIn: true };
+    }
+    return { id: 'guest-hopper', handle: 'guest-hopper', role: 'Guest', color: '#1254a1', signedIn: false };
   }
 
   function ensureCsrfCookie(req) {
@@ -102,12 +131,35 @@ export function createAppServer({ store = new BoardStore(), secret = process.env
     return { ok: true };
   }
 
-  return http.createServer(async (req, res) => {
+  return async (req, res) => {
     const url = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
-    const pathname = url.pathname;
+    const routeParam = url.searchParams.get('__route');
+    const pathname = routeParam ? `/api/${routeParam.replace(/^\/+/, '')}` : url.pathname;
     const method = req.method || 'GET';
 
     try {
+      // GET /api/health -> OpenBot-compatible runtime & harness status
+      if (method === 'GET' && pathname === '/api/health') {
+        const cfg = detectConfiguredProvider(process.env);
+        const b = store.getBoard();
+        return send(res, 200, {
+          ok: true,
+          product: 'Open Hop by Robotic Discipline',
+          backendProtocol: 'openbot-opendots-v1',
+          deployment: process.env.VERCEL ? 'vercel-serverless' : 'local-node',
+          computers: { active: b.threads.length, max: b.maxComputers || 20 },
+          approvalsWaiting: (b.approvals || []).filter((a) => a.status === 'waiting').length,
+          aiProvider: cfg ? { provider: cfg.provider, model: cfg.model } : null,
+          upstreamComputerSupervisor: Boolean(process.env.COMPUTER_SUPERVISOR_URL || process.env.OPENBOT_URL),
+          harnesses: OPENBOT_HARNESSES.length,
+        });
+      }
+
+      // GET /api/harnesses -> OpenBot harness registry
+      if (method === 'GET' && pathname === '/api/harnesses') {
+        return send(res, 200, { harnesses: OPENBOT_HARNESSES });
+      }
+
       // GET /api/session -> returns current signed-cookie session + CSRF token
       if (method === 'GET' && pathname === '/api/session') {
         const session = getSession(req);
@@ -312,36 +364,182 @@ export function createAppServer({ store = new BoardStore(), secret = process.env
         return send(res, 200, { ok: true, board: store.getBoard() });
       }
 
-      // POST /api/computers/:id/run -> run an agentic task on a pad computer
+      // GET /api/computers/:id/status -> OpenBot/OpenDots computer status, permissions, control & audit
+      const compStatusMatch = pathname.match(/^\/api\/computers\/([^/]+)\/status$/);
+      if (method === 'GET' && compStatusMatch) {
+        const status = store.getComputerStatus(decodeURIComponent(compStatusMatch[1]));
+        if (!status) return send(res, 404, { error: 'Agentic computer not found.' });
+        return send(res, 200, status);
+      }
+
+      // POST /api/computers/:id/(start|stop|reset) -> lifecycle controls
+      const compLifeMatch = pathname.match(/^\/api\/computers\/([^/]+)\/(start|stop|reset)$/);
+      if (method === 'POST' && compLifeMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const actor = actorFromReq(req);
+        const status = store.setComputerState(decodeURIComponent(compLifeMatch[1]), compLifeMatch[2], actor.handle);
+        if (!status) return send(res, 404, { error: 'Agentic computer not found.' });
+        return send(res, 200, { status, board: store.getBoard() });
+      }
+
+      // PATCH /api/computers/:id/permissions -> per-computer permissions & harness selection
+      const compPermMatch = pathname.match(/^\/api\/computers\/([^/]+)\/permissions$/);
+      if (method === 'PATCH' && compPermMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const actor = actorFromReq(req);
+        const body = await readJson(req);
+        const status = store.updateComputerPermissions(decodeURIComponent(compPermMatch[1]), body, actor.handle);
+        if (!status) return send(res, 404, { error: 'Agentic computer not found.' });
+        return send(res, 200, { status, board: store.getBoard() });
+      }
+
+      // POST /api/computers/:id/(take|release) -> OpenBot human <-> bot takeover handoff
+      const compCtrlMatch = pathname.match(/^\/api\/computers\/([^/]+)\/(take|release)$/);
+      if (method === 'POST' && compCtrlMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const actor = actorFromReq(req);
+        const status = store.controlComputer(decodeURIComponent(compCtrlMatch[1]), compCtrlMatch[2], actor);
+        if (!status) return send(res, 404, { error: 'Agentic computer not found.' });
+        return send(res, 200, { status, board: store.getBoard() });
+      }
+
+      // POST /api/computers/:id/actions -> direct OpenDots/OpenBot computer actions (navigate, snapshot, files_*, exec)
+      const compActMatch = pathname.match(/^\/api\/computers\/([^/]+)\/actions$/);
+      if (method === 'POST' && compActMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const actor = actorFromReq(req);
+        const body = await readJson(req);
+        if (!String(body.action || '').trim()) {
+          return send(res, 400, { error: 'action is required.' });
+        }
+        const out = await store.executeComputerAction(decodeURIComponent(compActMatch[1]), {
+          action: String(body.action),
+          input: body.input || {},
+          actor: body.actor === 'agent' ? 'agent' : 'owner',
+          actorHandle: actor.handle,
+          fetchImpl,
+        });
+        if (!out) return send(res, 404, { error: 'Agentic computer not found.' });
+        return send(res, out.waiting ? 202 : 200, { ...out, board: store.getBoard() });
+      }
+
+      // POST /api/computers/:id/run -> run a real agentic prompt on a pad computer
       const compRunMatch = pathname.match(/^\/api\/computers\/([^/]+)\/run$/);
       if (method === 'POST' && compRunMatch) {
         const guard = verifyWriteGuard(req);
         if (!guard.ok) return send(res, guard.status, { error: guard.error });
-        const session = getSession(req);
-        if (!session) return send(res, 401, { error: 'Pick a handle first to run agentic tasks.' });
+        const actor = actorFromReq(req);
         const body = await readJson(req);
         if (!String(body.command || '').trim()) {
           return send(res, 400, { error: 'Command or agent prompt is required.' });
         }
-        const author = { id: session.uid, handle: session.handle, role: session.role, color: session.color };
-        const result = store.runComputerTask(decodeURIComponent(compRunMatch[1]), {
+        const result = await store.runComputerTask(decodeURIComponent(compRunMatch[1]), {
           command: body.command,
-          author,
+          author: actor,
+          fetchImpl,
         });
         if (!result) return send(res, 404, { error: 'Agentic computer not found.' });
         return send(res, 201, { ...result, board: store.getBoard() });
+      }
+
+      // POST /api/computers/:id/handoff -> real Bot-to-Bot / Computer-to-Computer handoff
+      const compHandoffMatch = pathname.match(/^\/api\/computers\/([^/]+)\/handoff$/);
+      if (method === 'POST' && compHandoffMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const actor = actorFromReq(req);
+        const body = await readJson(req);
+        if (!body.toThreadId) return send(res, 400, { error: 'toThreadId is required.' });
+        const out = store.handoffComputer(decodeURIComponent(compHandoffMatch[1]), String(body.toThreadId), {
+          note: body.note,
+          includeFiles: body.includeFiles !== false,
+          author: actor,
+        });
+        if (!out) return send(res, 400, { error: 'Choose two different computers on this pad.' });
+        return send(res, 201, { ...out, board: store.getBoard() });
+      }
+
+      // POST /api/computers/:id/skills/:skillId/run -> replay a learned skill on a computer
+      const compSkillMatch = pathname.match(/^\/api\/computers\/([^/]+)\/skills\/([^/]+)\/run$/);
+      if (method === 'POST' && compSkillMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const actor = actorFromReq(req);
+        const out = await store.runSkill(
+          decodeURIComponent(compSkillMatch[1]),
+          decodeURIComponent(compSkillMatch[2]),
+          actor,
+          { fetchImpl }
+        );
+        if (!out) return send(res, 404, { error: 'Computer or skill not found.' });
+        return send(res, 200, { ...out, board: store.getBoard() });
+      }
+
+      // GET /api/approvals -> list waiting and recent OpenBot approvals
+      if (method === 'GET' && pathname === '/api/approvals') {
+        return send(res, 200, { approvals: store.getBoard().approvals || [] });
+      }
+
+      // POST /api/approvals/:id/decide -> allow_once | allow_conversation | deny | done_by_human
+      const aprMatch = pathname.match(/^\/api\/approvals\/([^/]+)\/decide$/);
+      if (method === 'POST' && aprMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const actor = actorFromReq(req);
+        const body = await readJson(req);
+        const out = await store.decideApproval(decodeURIComponent(aprMatch[1]), String(body.decision || ''), actor, {
+          fetchImpl,
+        });
+        if (!out) return send(res, 404, { error: 'Approval request not found.' });
+        return send(res, 200, { ...out, board: store.getBoard() });
+      }
+
+      // GET /api/audit -> append-only OpenBot audit trail
+      if (method === 'GET' && pathname === '/api/audit') {
+        return send(res, 200, { audit: store.getBoard().audit || [] });
+      }
+
+      // GET/POST /api/skills -> reusable "Teach a Bot" skills
+      if (method === 'GET' && pathname === '/api/skills') {
+        return send(res, 200, { skills: store.getBoard().skills || [] });
+      }
+      if (method === 'POST' && pathname === '/api/skills') {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const actor = actorFromReq(req);
+        const body = await readJson(req);
+        const skill = store.createSkill({ ...body, author: actor });
+        return send(res, 201, { skill, board: store.getBoard() });
+      }
+
+      // POST /api/room/presence -> cross-device live multiplayer cursor & active-computer presence
+      if (method === 'POST' && pathname === '/api/room/presence') {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const actor = actorFromReq(req);
+        const body = await readJson(req);
+        const livePeers = store.heartbeatPresence({
+          clientId: body.clientId,
+          handle: actor.signedIn ? actor.handle : body.handle || actor.handle,
+          color: actor.signedIn ? actor.color : body.color || actor.color,
+          x: body.x,
+          y: body.y,
+          activeThreadId: body.activeThreadId,
+        });
+        return send(res, 200, { livePeers });
       }
 
       // POST /api/room/beacon -> broadcast a live multiplayer "Hop Here" sync beacon
       if (method === 'POST' && pathname === '/api/room/beacon') {
         const guard = verifyWriteGuard(req);
         if (!guard.ok) return send(res, guard.status, { error: guard.error });
-        const session = getSession(req);
+        const actor = actorFromReq(req);
         const body = await readJson(req);
-        const author = session
-          ? { id: session.uid, handle: session.handle, color: session.color }
-          : { id: 'guest', handle: 'guest-hopper', color: '#1254a1' };
-        const beacon = store.triggerBeacon({ ...body, author });
+        const beacon = store.triggerBeacon({ ...body, author: actor });
         return send(res, 201, { beacon, board: store.getBoard() });
       }
 
@@ -388,9 +586,13 @@ export function createAppServer({ store = new BoardStore(), secret = process.env
 
       return send(res, 404, { error: 'Endpoint not found.' });
     } catch (err) {
-      return send(res, err.status || 500, { error: err.message || 'Server error.' });
+      return send(res, err.status || err.statusCode || 500, { error: err.message || 'Server error.' });
     }
-  });
+  };
+}
+
+export function createAppServer(opts = {}) {
+  return http.createServer(createRequestHandler(opts));
 }
 
 // Run standalone if invoked directly
@@ -398,6 +600,6 @@ if (process.argv[1] && process.argv[1].endsWith('server/index.mjs')) {
   const port = Number(process.env.PORT || 8789);
   const server = createAppServer();
   server.listen(port, '127.0.0.1', () => {
-    console.log(`[open-lane-api] listening on http://127.0.0.1:${port}`);
+    console.log(`[open-hop-api] listening on http://127.0.0.1:${port}`);
   });
 }
