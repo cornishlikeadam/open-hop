@@ -67,14 +67,29 @@ import AboutView from './components/AboutView';
 import ThreadSplitModal from './components/ThreadSplitModal';
 import ProfileModal from './components/ProfileModal';
 import StrangerModePanel from './components/StrangerModePanel';
+import StudyRoomWorkspace from './components/StudyRoomWorkspace';
 import DesignOverlay, { clearTokensFromRoot } from './components/DesignOverlay';
 
 const SITE_TABS = [
   { id: 'pad', label: 'Pad', icon: Compass },
+  { id: 'study', label: 'Study Room', icon: BookOpen },
   { id: 'profiles', label: 'Profiles', icon: Users },
   { id: 'lab', label: 'Lab', icon: Sparkles },
   { id: 'about', label: 'About', icon: Info },
 ];
+
+function readUrlStudyParams() {
+  if (typeof window === 'undefined') return { active: false, roomId: '', inviteToken: '' };
+  try {
+    const sp = new URLSearchParams(window.location.search);
+    const roomId = sp.get('room') || '';
+    const inviteToken = sp.get('invite') || '';
+    const isStudyPath = window.location.pathname.startsWith('/study') || Boolean(roomId);
+    return { active: isStudyPath, roomId, inviteToken };
+  } catch {
+    return { active: false, roomId: '', inviteToken: '' };
+  }
+}
 
 const PREPARED_DEMOS = [
   {
@@ -172,7 +187,13 @@ function readSavedByok() {
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState('pad'); // 'pad' | 'lab' | 'about'
+  const initialStudyUrl = useMemo(() => readUrlStudyParams(), []);
+  const [activeTab, setActiveTab] = useState(() => (initialStudyUrl.active ? 'study' : 'pad')); // 'pad' | 'study' | 'profiles' | 'lab' | 'about'
+  const [studyRoomParams, setStudyRoomParams] = useState(() => ({
+    roomId: initialStudyUrl.roomId,
+    inviteToken: initialStudyUrl.inviteToken,
+  }));
+  const [studyRoomMembers, setStudyRoomMembers] = useState([]);
   const [theme, setTheme] = useState(readSavedTheme); // 'light' (Direction A Clay) | 'dark' (Direction B Arcade CRT)
   const [user, setUser] = useState(null);
   const [byok, setByok] = useState(readSavedByok);
@@ -205,6 +226,9 @@ export default function App() {
   const [voiceMuted, setVoiceMuted] = useState(false);
   const [voiceSpeaking, setVoiceSpeaking] = useState(false);
   const [voicePeers, setVoicePeers] = useState([]);
+  const [voiceError, setVoiceError] = useState('');
+  // Set when a teammate pings: the Pad pans to this world point ("hop here").
+  const [pingFocus, setPingFocus] = useState(null);
 
   // Stranger Mode (max 3 boards per person = 6 visible together)
   const [strangerActive, setStrangerActive] = useState(false);
@@ -238,6 +262,43 @@ export default function App() {
 
   const triggerEarCue = useCallback(() => {
     setEarPulseTick((t) => t + 1);
+  }, []);
+
+  // Sync browser back/forward navigation with Study Room URL params
+  useEffect(() => {
+    const onPopState = () => {
+      const next = readUrlStudyParams();
+      setStudyRoomParams({ roomId: next.roomId, inviteToken: next.inviteToken });
+      if (next.active) setActiveTab('study');
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const handleOpenTryStudyRoom = useCallback((roomId = '', inviteToken = '') => {
+    const rid = roomId || studyRoomParams.roomId || '';
+    setStudyRoomParams({ roomId: rid, inviteToken: inviteToken || '' });
+    setActiveTab('study');
+    try {
+      const nextUrl = rid
+        ? `/?room=${encodeURIComponent(rid)}${inviteToken ? `&invite=${encodeURIComponent(inviteToken)}` : ''}`
+        : '/study';
+      window.history.pushState({}, '', nextUrl);
+    } catch {
+      // ignore history errors
+    }
+  }, [studyRoomParams.roomId]);
+
+  const handleStudyRoomUrlChange = useCallback((roomId, inviteToken = '') => {
+    setStudyRoomParams({ roomId: roomId || '', inviteToken: inviteToken || '' });
+    try {
+      const nextUrl = roomId
+        ? `/?room=${encodeURIComponent(roomId)}${inviteToken ? `&invite=${encodeURIComponent(inviteToken)}` : ''}`
+        : '/study';
+      window.history.replaceState({}, '', nextUrl);
+    } catch {
+      // ignore history errors
+    }
   }, []);
 
   const mergeLivePeers = useCallback((livePeers) => {
@@ -413,9 +474,13 @@ export default function App() {
       onPing: (beacon) => {
         setBoard((prev) => ({
           ...prev,
-          room: prev.room ? { ...prev.room, activeBeacon: beacon } : prev.room,
+          room: prev.room
+            ? { ...prev.room, activeBeacon: beacon }
+            : { id: 'open-hop-main', name: 'Open Hop Pad', activeBeacon: beacon, members: [] },
         }));
+        setPingFocus({ x: beacon.x, y: beacon.y, nonce: beacon.packetId || Date.now() });
         triggerEarCue();
+        setNotice(`@${beacon.by || 'teammate'} pinged you — hopped to their spot on the Pad`);
       },
       onPoll: (poll) => {
         setBoard((prev) => ({
@@ -628,8 +693,9 @@ export default function App() {
     setProfileModal({ mode: 'view', handle: String(handle).replace(/^@+/, '') });
   };
 
-  // Free WebRTC Spatial Voice toggle
+  // Free WebRTC Spatial Voice toggle (strictly opt-in; surfaces denied-mic recovery)
   const handleToggleVoice = async () => {
+    setVoiceError('');
     if (voiceOn) {
       voiceRef.current?.stop();
       voiceRef.current = null;
@@ -657,7 +723,9 @@ export default function App() {
       setNotice('Free WebRTC spatial voice live · teammates in this room can hear you');
     } catch (err) {
       voiceRef.current = null;
-      setNotice(err.message || 'Microphone permission denied.');
+      const msg = err.message || 'Microphone permission denied.';
+      setVoiceError(msg);
+      setNotice(msg);
     }
   };
 
@@ -679,7 +747,50 @@ export default function App() {
       vibe: user?.vibe || 'Browsing live on Open Hop',
       boards: buildMySharedBoards(),
     });
-    setNotice('Stranger Mode active · looking for another live pad (open a 2nd tab to test instant match!)');
+    setNotice('Stranger Mode active · searching live pads (or click Match Study Buddy (SAMPLE) to preview 3+3 now)');
+  };
+
+  const handleMatchSampleBuddy = () => {
+    setStrangerActive(true);
+    setStrangerStatus('matched');
+    setStrangerPeer({
+      clientId: 'sample-buddy-maya',
+      handle: 'maya',
+      color: '#2563eb',
+      vibe: 'Sample Study Partner · Active Recall & Bio',
+      isSample: true,
+      boards: [
+        {
+          id: 'sample-b1',
+          computerId: 'SAMPLE-01',
+          title: 'Cellular Respiration · ATP Synthase Notes',
+          contextUrl: 'https://en.wikipedia.org/wiki/Adenosine_triphosphate',
+          specimenId: 'study-coach',
+          summary: 'Sample study card: proton gradient drives ATP synthesis across inner mitochondrial membrane.',
+          lastAction: 'SAMPLE · Shared study card',
+        },
+        {
+          id: 'sample-b2',
+          computerId: 'SAMPLE-02',
+          title: 'YouTube · CrashCourse ATP & Respiration (CC)',
+          contextUrl: 'https://www.youtube.com/watch?v=00jbG_cfGuQ',
+          specimenId: 'youtube-live',
+          summary: 'Sample captioned lecture video for group study.',
+          lastAction: 'SAMPLE · Captioned video',
+        },
+        {
+          id: 'sample-b3',
+          computerId: 'SAMPLE-03',
+          title: 'Testing Effect · Flashcard Self-Quiz',
+          contextUrl: 'https://en.wikipedia.org/wiki/Testing_effect',
+          specimenId: 'custom-note',
+          summary: 'Sample active-recall deck: retrieval practice beats passive rereading.',
+          lastAction: 'SAMPLE · Flashcard deck',
+        },
+      ],
+    });
+    triggerEarCue();
+    setNotice('Matched with @maya (SAMPLE Study Buddy) — sharing 3+3 boards!');
   };
 
   const handleToggleStranger = () => {
@@ -715,6 +826,26 @@ export default function App() {
       }
       return [...prev, threadId];
     });
+  };
+
+  const handleQuickPost = async ({ title, body }) => {
+    const hubId = activeThreadId || board.threads[0]?.id;
+    const extraCount = Math.max(0, board.threads.length - 6);
+    const res = await createThread({
+      laneId: 'lane-open',
+      title,
+      body: body || `Posted note: ${title}`,
+      contextUrl: 'hop://quick-post',
+      specimenId: 'custom-note',
+      x: 92 + (extraCount % 3) * 352,
+      y: 650 + Math.floor(extraCount / 3) * 292,
+      connectToId: hubId,
+      linkLabel: 'note',
+    });
+    setBoard(res.board);
+    triggerEarCue();
+    setNotice(`Posted "${res.thread?.title || title}" onto the Pad!`);
+    return res;
   };
 
   const spawnPresetOrUrl = async ({ title, contextUrl, body, specimenId = 'ai-orchestrator', linkLabel = 'demo box' }) => {
@@ -831,7 +962,6 @@ export default function App() {
       ...prev,
       threads: prev.threads.map((t) => (t.id === threadId ? { ...t, x, y } : t)),
     }));
-    if (!user) return;
     try {
       const res = await updateThread(threadId, { x, y });
       setBoard(res.board);
@@ -841,23 +971,17 @@ export default function App() {
   };
 
   const handleCreateLink = async (from, to) => {
-    if (!user) {
-      setProfileModal({ mode: 'onboarding', handle: null });
-      setNotice('Pick a quick handle first to save mind-map branches.');
-      return;
-    }
     try {
       const res = await createLink({ from, to, label: 'linked' });
       setBoard(res.board);
       triggerEarCue();
-      setNotice('Connected browser cards');
+      setNotice('Connected mind-map cards');
     } catch (err) {
       setNotice(err.message);
     }
   };
 
   const handleDeleteLink = async (linkId) => {
-    if (!user) return;
     try {
       const res = await deleteLink(linkId);
       setBoard(res.board);
@@ -1148,7 +1272,20 @@ export default function App() {
                   type="button"
                   className={`hop-nav__tab ${active ? 'hop-nav__tab--active' : ''}`}
                   aria-current={active ? 'page' : undefined}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => {
+                    if (tab.id === 'study') {
+                      handleOpenTryStudyRoom();
+                    } else {
+                      setActiveTab(tab.id);
+                      try {
+                        if (window.location.pathname.startsWith('/study') || window.location.search.includes('room=')) {
+                          window.history.pushState({}, '', '/');
+                        }
+                      } catch {
+                        // ignore
+                      }
+                    }
+                  }}
                 >
                   {active && (
                     <motion.span
@@ -1165,8 +1302,20 @@ export default function App() {
             })}
           </nav>
 
-          {/* Unmistakable Teen-Friendly Action Bar: Free Voice · Stranger 3+3 · FaceTime Pro · Profile & Libraries · Dark/Light */}
+          {/* Unmistakable Action Bar: Try a Study Room · Free Voice · Stranger 3+3 · FaceTime Pro · Profile · Dark/Light */}
           <div className="pad-right-group">
+            {activeTab !== 'study' && (
+              <button
+                type="button"
+                className="top-mode-pill top-study-cta"
+                onClick={() => handleOpenTryStudyRoom()}
+                title="Open a live shared Study Room immediately — no account required"
+              >
+                <BookOpen size={13} />
+                <span>Try a Study Room</span>
+              </button>
+            )}
+
             {waitingApprovals.length > 0 && (
               <button
                 type="button"
@@ -1276,6 +1425,7 @@ export default function App() {
             voiceSpeaking={voiceSpeaking}
             voicePeersCount={voicePeers.length}
             onStartStranger={startStrangerSearch}
+            onMatchSampleBuddy={handleMatchSampleBuddy}
             onSkipStranger={handleSkipStranger}
             onAddStrangerToGroup={handleAddStrangerToGroup}
             onLeaveStranger={handleToggleStranger}
@@ -1287,7 +1437,7 @@ export default function App() {
           />
         )}
 
-        {/* Prominent Search + Spawn Arcade Omnibar + 8 Prepared Working Demos (Pad tab) */}
+        {/* Prominent Search + Spawn Arcade Omnibar + Self-Guided Study Room Entry + 8 Prepared Demos (Pad tab) */}
         {isPadMode && (
           <div className="pad-omnibar-dock" data-overlay-ui="true">
             <form className="pad-omnibar" onSubmit={handleOmniSubmit} data-inspect="pad-omnibar">
@@ -1347,8 +1497,16 @@ export default function App() {
               )}
             </form>
 
-            {/* 1-Click Prepared Working Demo Boxes (Zero blank pages!) */}
-            <div className="quick-spawn-strip" aria-label="Add prepared demo boxes">
+            {/* 1-Click Public Study Room + Prepared Working Demo Boxes */}
+            <div className="quick-spawn-strip" aria-label="Try a Study Room or add prepared demo boxes">
+              <button
+                type="button"
+                className="arcade-pill arcade-pill--study-cta"
+                onClick={() => handleOpenTryStudyRoom()}
+                title="Open a live shared Study Room right now — no account needed"
+              >
+                <BookOpen size={12} /> Try a Study Room (Free · No Login)
+              </button>
               {QUICK_SPAWN_PRESETS.map((preset) => {
                 const Icon = preset.icon;
                 return (
@@ -1413,8 +1571,11 @@ export default function App() {
             strangerPeer={strangerPeer}
             voiceOn={voiceOn}
             voiceSpeaking={voiceSpeaking}
+            voiceError={voiceError}
+            onClearVoiceError={() => setVoiceError('')}
             onToggleVoice={handleToggleVoice}
             onToggleStranger={handleToggleStranger}
+            onQuickPost={handleQuickPost}
             onSelectHandle={handleSelectHandle}
             onPointerWorldMove={handlePointerWorldMove}
             onOpenThread={(id) => setActiveThreadId(id)}
@@ -1422,6 +1583,7 @@ export default function App() {
             onCreateLink={handleCreateLink}
             onDeleteLink={handleDeleteLink}
             onPingGroup={handlePingGroup}
+            pingFocus={pingFocus}
             onVotePoll={handleVotePoll}
             onDoubleClickPaper={(x, y) => {
               if (board.threads.length >= (board.maxComputers || 20)) {
@@ -1429,6 +1591,27 @@ export default function App() {
                 return;
               }
               setDropPrompt({ x, y });
+            }}
+          />
+        )}
+
+        {/* TAB 1B: PUBLIC SELF-GUIDED SHARED STUDY ROOM WORKSPACE */}
+        {activeTab === 'study' && (
+          <StudyRoomWorkspace
+            initialRoomId={studyRoomParams.roomId}
+            initialInviteToken={studyRoomParams.inviteToken}
+            user={user}
+            byok={byok}
+            onRoomUrlChange={handleStudyRoomUrlChange}
+            onOpenMemberProfile={(h) => handleSelectHandle(h)}
+            onRoomMembersChange={setStudyRoomMembers}
+            onExitToPad={() => {
+              setActiveTab('pad');
+              try {
+                window.history.pushState({}, '', '/');
+              } catch {
+                // ignore
+              }
             }}
           />
         )}
@@ -1442,6 +1625,7 @@ export default function App() {
             user={user}
             byok={byok}
             threads={board.threads}
+            roomMembers={studyRoomMembers}
             liveActivity={liveActivity}
             onSaveByok={handleSaveByok}
             onSignIn={handleSignIn}
@@ -1595,6 +1779,7 @@ export default function App() {
           user={user}
           byok={byok}
           threads={board.threads}
+          roomMembers={studyRoomMembers}
           liveActivity={liveActivity}
           onSaveByok={handleSaveByok}
           onSignIn={handleSignIn}

@@ -22,6 +22,11 @@ import {
   Shuffle,
   Play,
   Terminal,
+  ListTree,
+  Send,
+  AlertTriangle,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
 import RichText from './RichText';
 
@@ -331,8 +336,13 @@ export default function PadCanvas({
   strangerPeer = null,
   voiceOn = false,
   voiceSpeaking = false,
+  voiceError = '',
+  onClearVoiceError,
   onToggleVoice,
   onToggleStranger,
+  onQuickPost,
+  onReorderThread,
+  embeddedMode = false,
   onSelectHandle,
   onPointerWorldMove,
   onOpenThread,
@@ -341,6 +351,7 @@ export default function PadCanvas({
   onDeleteLink,
   onDoubleClickPaper,
   onPingGroup,
+  pingFocus = null,
   onVotePoll,
 }) {
   const stageRef = useRef(null);
@@ -353,10 +364,38 @@ export default function PadCanvas({
   const [cursorWorld, setCursorWorld] = useState(null);
   const [hoveredId, setHoveredId] = useState(null);
   const [showPulse, setShowPulse] = useState(false);
+  const [showPostBox, setShowPostBox] = useState(false);
+  const [showVoiceConsent, setShowVoiceConsent] = useState(false);
+  const [showOutline, setShowOutline] = useState(false);
+  const [postTitle, setPostTitle] = useState(() => {
+    try {
+      return window.localStorage.getItem('openhop_quick_post_title') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [postBody, setPostBody] = useState(() => {
+    try {
+      return window.localStorage.getItem('openhop_quick_post_body') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [postBusy, setPostBusy] = useState(false);
+  const [postError, setPostError] = useState('');
 
   const dragRef = useRef(null);
   const panRef = useRef(null);
   const lastBroadcastRef = useRef(0);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('openhop_quick_post_title', postTitle);
+      window.localStorage.setItem('openhop_quick_post_body', postBody);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [postTitle, postBody]);
 
   // Clear stale drag overrides when thread set changes (e.g., template reload)
   const threadSignature = useMemo(() => threads.map((t) => t.id).join(','), [threads]);
@@ -427,8 +466,15 @@ export default function PadCanvas({
     };
   };
 
+  const isInteractiveOverlayTarget = (target) =>
+    Boolean(
+      target?.closest?.(
+        '.pad-card, .pad-edge-pill, .pad-controls, .group-pulse-popover, .group-beacon, .group-cursor, [data-overlay-ui="true"], button, a, input, textarea, select'
+      )
+    );
+
   const handleStagePointerDown = (e) => {
-    if (e.target.closest('.pad-card') || e.target.closest('.pad-edge-pill')) return;
+    if (isInteractiveOverlayTarget(e.target)) return;
     if (connectFromId) {
       setConnectFromId(null);
       setCursorWorld(null);
@@ -502,9 +548,89 @@ export default function PadCanvas({
   };
 
   const handleStageDoubleClick = (e) => {
-    if (e.target.closest('.pad-card') || e.target.closest('.pad-edge-pill')) return;
+    if (isInteractiveOverlayTarget(e.target)) return;
     const pt = toWorld(e.clientX, e.clientY);
-    onDoubleClickPaper(Math.round(pt.x - CARD_W / 2), Math.round(pt.y - 80));
+    onDoubleClickPaper?.(Math.round(pt.x - CARD_W / 2), Math.round(pt.y - 80));
+  };
+
+  const handleStageKeyDown = (e) => {
+    if (e.target !== e.currentTarget) return;
+    const step = e.shiftKey ? 96 : 44;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      setPan((p) => ({ ...p, x: p.x + step }));
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      setPan((p) => ({ ...p, x: p.x - step }));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setPan((p) => ({ ...p, y: p.y + step }));
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setPan((p) => ({ ...p, y: p.y - step }));
+    } else if (e.key === '+' || e.key === '=') {
+      e.preventDefault();
+      setZoom((z) => Math.min(1.5, Number((z + 0.1).toFixed(2))));
+    } else if (e.key === '-') {
+      e.preventDefault();
+      setZoom((z) => Math.max(0.55, Number((z - 0.1).toFixed(2))));
+    } else if (e.key === '0') {
+      e.preventDefault();
+      fitMap();
+    } else if (e.key === 'Escape' && connectFromId) {
+      setConnectFromId(null);
+      setCursorWorld(null);
+    }
+  };
+
+  const focusNodeInView = (thread) => {
+    if (!thread || !stageRef.current) return;
+    const rect = stageRef.current.getBoundingClientRect();
+    setPan({
+      x: Math.round(rect.width / 2 - (thread.x + CARD_W / 2) * zoom),
+      y: Math.round(rect.height / 2 - (thread.y + CARD_H / 2) * zoom),
+    });
+  };
+
+  // A teammate's ping pans this Pad so the beacon sits in the middle of the view.
+  useEffect(() => {
+    if (!pingFocus || !stageRef.current) return;
+    const rect = stageRef.current.getBoundingClientRect();
+    setPan({
+      x: Math.round(rect.width / 2 - pingFocus.x * zoom),
+      y: Math.round(rect.height / 2 - pingFocus.y * zoom),
+    });
+    // zoom intentionally omitted: only a new ping should move the view
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pingFocus?.nonce]);
+
+  const handleSubmitQuickPost = async (e) => {
+    e.preventDefault();
+    const cleanTitle = postTitle.trim() || postBody.trim().slice(0, 48);
+    const cleanBody = postBody.trim() || postTitle.trim();
+    if (!cleanTitle || !onQuickPost) return;
+    setPostBusy(true);
+    setPostError('');
+    try {
+      const rect = stageRef.current?.getBoundingClientRect();
+      const center = rect
+        ? toWorld(rect.left + rect.width / 2, rect.top + rect.height / 2)
+        : { x: 460, y: 280 };
+      await onQuickPost({
+        title: cleanTitle,
+        body: cleanBody,
+        x: Math.round(center.x - CARD_W / 2),
+        y: Math.round(center.y - 80),
+        parentId: activeThreadId || positionedThreads[0]?.id || null,
+      });
+      setPostTitle('');
+      setPostBody('');
+      setShowPostBox(false);
+    } catch (err) {
+      setPostError(err.message || 'Save failed — your draft is kept safely here so you can retry.');
+    } finally {
+      setPostBusy(false);
+    }
   };
 
   const startCardDrag = (e, thread) => {
@@ -547,11 +673,11 @@ export default function PadCanvas({
       maxX = Math.max(maxX, t.x + CARD_W);
       maxY = Math.max(maxY, t.y + CARD_H);
     }
-    const padMargin = 88;
+    const padMargin = embeddedMode ? 44 : 88;
     const mapW = Math.max(400, maxX - minX);
     const mapH = Math.max(300, maxY - minY);
     const nextZoom = Math.max(
-      0.62,
+      0.55,
       Math.min(1.04, Math.min((rect.width - padMargin * 2) / mapW, (rect.height - padMargin * 2) / mapH))
     );
     const cx = (minX + maxX) / 2;
@@ -568,13 +694,16 @@ export default function PadCanvas({
   return (
     <div
       ref={stageRef}
-      className={`pad-stage ${panning ? 'pad-stage--panning' : ''} ${connectFromId ? 'pad-stage--linking' : ''}`}
+      tabIndex={0}
+      role="region"
+      className={`pad-stage ${embeddedMode ? 'pad-stage--embedded' : ''} ${panning ? 'pad-stage--panning' : ''} ${connectFromId ? 'pad-stage--linking' : ''}`}
       onPointerDown={handleStagePointerDown}
       onPointerMove={handleStagePointerMove}
       onPointerUp={handleStagePointerUp}
       onWheel={handleStageWheel}
       onDoubleClick={handleStageDoubleClick}
-      aria-label="Visual Mind-Map Browser Pad"
+      onKeyDown={handleStageKeyDown}
+      aria-label="Visual Mind-Map Browser Pad (Use Arrow keys to pan, + or - to zoom, 0 to fit)"
     >
       <div
         className="pad-world"
@@ -854,8 +983,14 @@ export default function PadCanvas({
 
       {/* Linking Mode Banner */}
       {connectFromId && (
-        <div className="pad-toast" role="status">
-          Click another computer card to wire a branch ·{' '}
+        <div
+          className="pad-toast"
+          role="status"
+          aria-live="polite"
+          data-overlay-ui="true"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          Select another mind-map card to wire a branch from <strong>{connectSource?.title || 'node'}</strong> ·{' '}
           <button
             type="button"
             className="pad-toast__cancel"
@@ -869,9 +1004,244 @@ export default function PadCanvas({
         </div>
       )}
 
+      {/* Synchronized Keyboard-Accessible Mind-Map Outline Drawer */}
+      {showOutline && (
+        <aside
+          className="pad-outline-drawer"
+          data-overlay-ui="true"
+          aria-label="Synchronized Mind-Map Outline"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="group-pulse__head">
+            <span className="mono-tag mono-tag--cobalt">
+              <ListTree size={11} /> MIND-MAP OUTLINE ({positionedThreads.length})
+            </span>
+            <button
+              type="button"
+              className="pad-icon-close"
+              aria-label="Close mind-map outline"
+              onClick={() => setShowOutline(false)}
+            >
+              <X size={13} />
+            </button>
+          </div>
+          <p style={{ margin: '0.25rem 0 0.5rem', fontSize: '0.75rem', color: 'var(--color-ink-2)' }}>
+            Keyboard-synchronized view of every card &amp; linked note on this pad.
+          </p>
+          <ul className="pad-outline-list">
+            {positionedThreads.map((t, idx) => {
+              const linkedCount = (links || []).filter((l) => l.from === t.id || l.to === t.id).length;
+              return (
+                <li
+                  key={t.id}
+                  className={`pad-outline-item ${activeThreadId === t.id ? 'pad-outline-item--active' : ''}`}
+                >
+                  <div className="pad-outline-item__main">
+                    <button
+                      type="button"
+                      className="pad-outline-item__title"
+                      onClick={() => {
+                        focusNodeInView(t);
+                        onOpenThread?.(t.id);
+                      }}
+                    >
+                      <span className="mono-tag">{t.computerId || `#${idx + 1}`}</span>
+                      <span>{t.title}</span>
+                    </button>
+                    <span className="pad-outline-item__meta">{linkedCount} link{linkedCount === 1 ? '' : 's'}</span>
+                  </div>
+                  <div className="pad-outline-item__actions">
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => focusNodeInView(t)}
+                      title="Center this card on the Pad"
+                    >
+                      Center
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        if (connectFromId && connectFromId !== t.id) {
+                          onCreateLink?.(connectFromId, t.id);
+                          setConnectFromId(null);
+                        } else {
+                          setConnectFromId(t.id);
+                        }
+                      }}
+                    >
+                      <Link2 size={11} /> {connectFromId === t.id ? 'Linking…' : connectFromId ? 'Connect Here' : 'Link'}
+                    </button>
+                    {onReorderThread && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={idx === 0}
+                          aria-label={`Move ${t.title} up in outline`}
+                          onClick={() => onReorderThread(t.id, 'up')}
+                        >
+                          <ArrowUp size={11} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={idx === positionedThreads.length - 1}
+                          aria-label={`Move ${t.title} down in outline`}
+                          onClick={() => onReorderThread(t.id, 'down')}
+                        >
+                          <ArrowDown size={11} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </aside>
+      )}
+
+      {/* Quick Post Note / Source Composer (Right Above Bottom Bar) */}
+      {showPostBox && (
+        <form
+          className="group-pulse-popover pad-quick-post-popover"
+          data-overlay-ui="true"
+          aria-label="Post a note or card to the Pad"
+          onPointerDown={(e) => e.stopPropagation()}
+          onSubmit={handleSubmitQuickPost}
+        >
+          <div className="group-pulse__head">
+            <span className="mono-tag mono-tag--cobalt">
+              <Send size={11} /> QUICK POST TO PAD
+            </span>
+            <button
+              type="button"
+              className="pad-icon-close"
+              aria-label="Close quick post composer"
+              onClick={() => setShowPostBox(false)}
+            >
+              <X size={13} />
+            </button>
+          </div>
+          <label className="field-label" htmlFor="pad-quick-post-title" style={{ marginTop: '0.35rem' }}>
+            Card or note title
+          </label>
+          <input
+            id="pad-quick-post-title"
+            className="field-input"
+            placeholder="e.g., Key takeaway on ATP hydrolysis"
+            value={postTitle}
+            onChange={(e) => setPostTitle(e.target.value)}
+            required
+          />
+          <label className="field-label" htmlFor="pad-quick-post-body" style={{ marginTop: '0.4rem' }}>
+            Note details (auto-saved locally while typing)
+          </label>
+          <textarea
+            id="pad-quick-post-body"
+            className="field-textarea"
+            style={{ minHeight: 68 }}
+            placeholder="Write a note, paste a link, or jot a study takeaway…"
+            value={postBody}
+            onChange={(e) => setPostBody(e.target.value)}
+          />
+          {postError && (
+            <div className="recovery-banner recovery-banner--error" role="alert">
+              <AlertTriangle size={13} />
+              <span>{postError}</span>
+            </div>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.4rem', marginTop: '0.5rem' }}>
+            <button type="button" className="btn btn-sm" onClick={() => setShowPostBox(false)}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={postBusy}>
+              <Send size={12} /> {postBusy ? 'Posting…' : postError ? 'Retry Post' : 'Post to Pad'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Explicit Voice Opt-In & Denied Microphone Recovery Popover */}
+      {(showVoiceConsent || voiceError) && (
+        <div
+          className="group-pulse-popover pad-voice-popover"
+          data-overlay-ui="true"
+          role="dialog"
+          aria-label="Spatial Voice Controls and Recovery"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
+          <div className="group-pulse__head">
+            <span className="mono-tag mono-tag--cobalt">
+              <Mic size={11} /> FREE SPATIAL VOICE · LIVE WEBRTC
+            </span>
+            <button
+              type="button"
+              className="pad-icon-close"
+              aria-label="Close voice panel"
+              onClick={() => {
+                setShowVoiceConsent(false);
+                onClearVoiceError?.();
+              }}
+            >
+              <X size={13} />
+            </button>
+          </div>
+          {voiceError ? (
+            <div className="recovery-banner recovery-banner--error" role="alert" style={{ marginTop: '0.4rem' }}>
+              <AlertTriangle size={14} />
+              <div>
+                <strong>Microphone unavailable or permission denied:</strong> {voiceError}
+                <p style={{ margin: '0.25rem 0 0', fontSize: '0.75rem' }}>
+                  Recovery: allow Microphone in your browser address bar settings, then click Retry Mic—or use text Post / Study Room Chat without audio.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p style={{ margin: '0.35rem 0 0.55rem', fontSize: '0.8rem', color: 'var(--color-ink-2)', lineHeight: 1.45 }}>
+              Open Hop only requests microphone access after you click <strong>Connect Mic</strong> below. Everyone in this room hears live spatial audio.
+            </p>
+          )}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.45rem', marginTop: '0.5rem' }}>
+            {voiceError && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setShowVoiceConsent(false);
+                  onClearVoiceError?.();
+                  setShowPostBox(true);
+                }}
+              >
+                Use Text Post Instead
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={async () => {
+                setShowVoiceConsent(false);
+                onClearVoiceError?.();
+                await onToggleVoice?.();
+              }}
+            >
+              <Mic size={12} /> {voiceError ? 'Retry Mic' : 'Connect Mic'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Compact Multiplayer Group Pulse Popover */}
       {showPulse && room?.activePoll && (
-        <div className="group-pulse-popover" data-overlay-ui="true" role="dialog" aria-label="Multiplayer Group Pulse">
+        <div
+          className="group-pulse-popover"
+          data-overlay-ui="true"
+          role="dialog"
+          aria-label="Multiplayer Group Pulse"
+          onPointerDown={(e) => e.stopPropagation()}
+        >
           <div className="group-pulse__head">
             <span className="mono-tag mono-tag--cobalt">
               <Sparkles size={11} /> GROUP PULSE
@@ -916,8 +1286,14 @@ export default function PadCanvas({
         </div>
       )}
 
-      {/* Tactile Bottom-Left Pad Controls + Free Voice + Stranger Mode */}
-      <div className="pad-controls" data-overlay-ui="true" aria-label="Pad view controls">
+      {/* Tactile Bottom-Left Pad Controls: Zoom · Fit · Outline · Ping · Post · Pulse · Voice · Stranger */}
+      <div
+        className={`pad-controls ${embeddedMode ? 'pad-controls--embedded' : ''}`}
+        data-overlay-ui="true"
+        aria-label="Pad view and collaboration controls"
+        onPointerDown={(e) => e.stopPropagation()}
+        onDoubleClick={(e) => e.stopPropagation()}
+      >
         <button
           type="button"
           className="pad-ctrl-btn"
@@ -936,57 +1312,100 @@ export default function PadCanvas({
           <Plus size={13} />
         </button>
         <span className="pad-ctrl-sep" aria-hidden="true" />
-        <button type="button" className="pad-ctrl-btn pad-ctrl-btn--text" onClick={fitMap} title="Fit all computers in view">
+        <button type="button" className="pad-ctrl-btn pad-ctrl-btn--text" onClick={fitMap} title="Fit all cards in view">
           <Maximize2 size={12} /> Fit
         </button>
-        <span className="pad-ctrl-sep" aria-hidden="true" />
-        <span
-          className="pad-vm-meter"
-          title={`${threads.length} of ${maxComputers} live agentic computers`}
-        >
-          <Cpu size={12} /> {threads.length}/{maxComputers}
-        </span>
-        <span className="pad-ctrl-sep" aria-hidden="true" />
         <button
           type="button"
-          className="pad-ctrl-btn pad-ctrl-btn--text"
-          title="Ping everyone in this group pad to hop to your center view"
-          onClick={() => {
-            const rect = stageRef.current?.getBoundingClientRect();
-            const center = rect
-              ? toWorld(rect.left + rect.width / 2, rect.top + rect.height / 2)
-              : { x: 640, y: 320 };
-            onPingGroup?.(Math.round(center.x), Math.round(center.y));
-          }}
+          className={`pad-ctrl-btn pad-ctrl-btn--text ${showOutline ? 'pad-ctrl-btn--active' : ''}`}
+          aria-expanded={showOutline}
+          onClick={() => setShowOutline((v) => !v)}
+          title="Open keyboard-accessible Mind-Map Outline"
         >
-          <Radio size={12} /> Ping
+          <ListTree size={12} /> Outline
         </button>
-        <button
-          type="button"
-          className={`pad-ctrl-btn pad-ctrl-btn--text ${showPulse ? 'pad-ctrl-btn--active' : ''}`}
-          title="Live multiplayer Group Pulse poll"
-          onClick={() => setShowPulse((v) => !v)}
-        >
-          <Sparkles size={12} /> Pulse
-        </button>
-        <span className="pad-ctrl-sep" aria-hidden="true" />
-        <button
-          type="button"
-          className={`pad-ctrl-btn pad-ctrl-btn--text ${voiceOn ? 'pad-ctrl-btn--voice' : ''}`}
-          title="Free live WebRTC spatial voice"
-          onClick={() => onToggleVoice?.()}
-        >
-          {voiceOn ? <Mic size={12} /> : <MicOff size={12} />}{' '}
-          {voiceOn ? (voiceSpeaking ? 'Live' : 'Voice ON') : 'Voice'}
-        </button>
-        <button
-          type="button"
-          className={`pad-ctrl-btn pad-ctrl-btn--text ${strangerActive ? 'pad-ctrl-btn--active' : ''}`}
-          title="Stranger Mode: match with another pad (max 3+3 boards)"
-          onClick={() => onToggleStranger?.()}
-        >
-          <Shuffle size={12} /> Stranger
-        </button>
+        {!embeddedMode && (
+          <>
+            <span className="pad-ctrl-sep" aria-hidden="true" />
+            <span
+              className="pad-vm-meter"
+              title={`${threads.length} of ${maxComputers} live agentic computers`}
+            >
+              <Cpu size={12} /> {threads.length}/{maxComputers}
+            </span>
+            <span className="pad-ctrl-sep" aria-hidden="true" />
+            <button
+              type="button"
+              className="pad-ctrl-btn pad-ctrl-btn--text"
+              title="Ping everyone in this group pad to hop to your center view"
+              onClick={() => {
+                const rect = stageRef.current?.getBoundingClientRect();
+                const center = rect
+                  ? toWorld(rect.left + rect.width / 2, rect.top + rect.height / 2)
+                  : { x: 480, y: 260 };
+                onPingGroup?.(Math.round(center.x), Math.round(center.y));
+              }}
+            >
+              <Radio size={12} /> Ping
+            </button>
+            {onQuickPost && (
+              <button
+                type="button"
+                className={`pad-ctrl-btn pad-ctrl-btn--text ${showPostBox ? 'pad-ctrl-btn--active' : ''}`}
+                aria-expanded={showPostBox}
+                title="Quick-post a note or source card onto the Pad"
+                onClick={() => {
+                  setShowPulse(false);
+                  setShowVoiceConsent(false);
+                  setShowPostBox((v) => !v);
+                }}
+              >
+                <Send size={12} /> Post
+              </button>
+            )}
+            {room?.activePoll && (
+              <button
+                type="button"
+                className={`pad-ctrl-btn pad-ctrl-btn--text ${showPulse ? 'pad-ctrl-btn--active' : ''}`}
+                aria-expanded={showPulse}
+                title="Live multiplayer Group Pulse poll"
+                onClick={() => {
+                  setShowPostBox(false);
+                  setShowVoiceConsent(false);
+                  setShowPulse((v) => !v);
+                }}
+              >
+                <Sparkles size={12} /> Pulse
+              </button>
+            )}
+            <span className="pad-ctrl-sep" aria-hidden="true" />
+            <button
+              type="button"
+              className={`pad-ctrl-btn pad-ctrl-btn--text ${voiceOn ? 'pad-ctrl-btn--voice' : ''}`}
+              title="Free live WebRTC spatial voice"
+              onClick={() => {
+                if (voiceOn) {
+                  onToggleVoice?.();
+                } else {
+                  setShowPostBox(false);
+                  setShowPulse(false);
+                  setShowVoiceConsent((v) => !v);
+                }
+              }}
+            >
+              {voiceOn ? <Mic size={12} /> : <MicOff size={12} />}{' '}
+              {voiceOn ? (voiceSpeaking ? 'Live' : 'Voice ON') : 'Voice'}
+            </button>
+            <button
+              type="button"
+              className={`pad-ctrl-btn pad-ctrl-btn--text ${strangerActive ? 'pad-ctrl-btn--active' : ''}`}
+              title="Stranger Mode: match with another pad (max 3+3 boards)"
+              onClick={() => onToggleStranger?.()}
+            >
+              <Shuffle size={12} /> Stranger
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

@@ -17,6 +17,8 @@ import { loadLocalEnv, detectConfiguredProvider, listOrchestratorEngines } from 
 import { OPENBOT_HARNESSES } from './computer-runtime.mjs';
 import { fetchYouTubeMeta } from './tab-ai.mjs';
 import { runOrchestratedTask } from './ai-orchestrator.mjs';
+import { StudyRoomManager, executeConfigurableSearch } from './study-rooms.mjs';
+import { queryLocalKiwix, LOCAL_LIBRARY_VIDEOS } from './local-library.mjs';
 
 loadLocalEnv();
 
@@ -241,11 +243,12 @@ function readJson(req, limit = 256 * 1024) {
   });
 }
 
-function send(res, status, data, extraCookies = []) {
+function send(res, status, data, extraCookies = [], extraHeaders = {}) {
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store, max-age=0',
     'X-Content-Type-Options': 'nosniff',
+    ...extraHeaders,
   };
   if (extraCookies.length) headers['Set-Cookie'] = extraCookies;
   res.writeHead(status, headers);
@@ -272,12 +275,16 @@ function sameOriginOk(req) {
 
 export function createRequestHandler({
   store = new BoardStore(),
+  roomManager = new StudyRoomManager(),
   secret = process.env.OPENLANE_SECRET || process.env.OPENHOP_SECRET || 'dev-lamp-bunny-openlane-secret-change-in-prod',
   fetchImpl = fetch,
 } = {}) {
   const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
   const profiles = new Map(
-    Object.entries(DEFAULT_PROFILES).map(([k, v]) => [k, structuredClone(v)])
+    Object.entries(DEFAULT_PROFILES).map(([k, v]) => [
+      k,
+      { ...structuredClone(v), isSample: true, integrationStatus: 'sample' },
+    ])
   );
 
   function getOrBuildProfile(handle, fallback = {}) {
@@ -285,6 +292,49 @@ export function createRequestHandler({
     if (!key) return null;
     const existing = profiles.get(key);
     if (existing) return existing;
+    const realRoomHit = roomManager.findRealMemberByHandle(key);
+    if (realRoomHit) {
+      const m = realRoomHit.member;
+      return {
+        handle: m.handle,
+        displayName: m.displayName || m.handle,
+        role: m.role === 'host' ? 'Study Room Host' : 'Study Partner',
+        bio: `Active participant in "${realRoomHit.room.title}".`,
+        vibe: m.activity || 'Studying live in shared room',
+        color: m.color || '#2563eb',
+        plan: 'free',
+        isSample: false,
+        integrationStatus: 'live',
+        lampBunnyPaired: Boolean(realRoomHit.room.localLibraryEnabled),
+        activityVisibility: 'public',
+        currentActivity: {
+          kind: m.inCall ? 'voice' : 'studying',
+          label: m.activity || 'Studying in shared room',
+          detail: realRoomHit.room.title,
+          tabId: null,
+          url: null,
+          updatedAt: m.lastSeenAt || Date.now(),
+        },
+        friends: [],
+        libraries: [
+          {
+            id: `lib-${key}-study`,
+            title: 'Pinned Study Room Shelf',
+            description: 'Sources and linked AI notes saved during this study session.',
+            category: 'Study',
+            visibility: 'public',
+            updatedAt: Date.now(),
+            items: (realRoomHit.room.nodes || []).slice(0, 8).map((n) => ({
+              id: n.id,
+              kind: n.kind === 'video' ? 'youtube' : n.kind === 'source' ? 'web' : 'note',
+              title: n.title,
+              url: n.sourceUrl || '',
+              note: (n.body || '').slice(0, 140),
+            })),
+          },
+        ],
+      };
+    }
     return {
       handle: key,
       displayName: fallback.displayName || key,
@@ -293,6 +343,8 @@ export function createRequestHandler({
       vibe: fallback.vibe || 'Live on the pad',
       color: fallback.color || '#2563eb',
       plan: 'free',
+      isSample: fallback.isSample ?? false,
+      integrationStatus: fallback.isSample ? 'sample' : 'live',
       lampBunnyPaired: Boolean(fallback.lampBunnyPaired),
       activityVisibility: 'public',
       currentActivity: {
@@ -516,6 +568,8 @@ export function createRequestHandler({
           vibe: String(body.vibe ?? existing.vibe ?? 'Browsing + building live').trim().slice(0, 64),
           color,
           plan: existing.plan || 'free',
+          isSample: false,
+          integrationStatus: 'live',
           lampBunnyPaired: body.lampBunnyPaired !== undefined ? Boolean(body.lampBunnyPaired) : Boolean(existing.lampBunnyPaired),
           activityVisibility: ['public', 'friends', 'hidden'].includes(body.activityVisibility)
             ? body.activityVisibility
@@ -911,11 +965,13 @@ export function createRequestHandler({
         return send(res, 200, result);
       }
 
-      // GET /api/profiles -> list known profiles (privacy-projected for viewer)
+      // GET /api/profiles -> list known profiles (real participants prioritized first, sample profiles visibly labeled)
       if (method === 'GET' && pathname === '/api/profiles') {
         const viewer = getSession(req)?.handle || null;
+        const projectedList = Array.from(profiles.values()).map((p) => projectProfileForViewer(p, viewer));
+        projectedList.sort((a, b) => Number(Boolean(a.isSample)) - Number(Boolean(b.isSample)));
         return send(res, 200, {
-          profiles: Array.from(profiles.values()).map((p) => projectProfileForViewer(p, viewer)),
+          profiles: projectedList,
         });
       }
 
@@ -1106,14 +1162,34 @@ export function createRequestHandler({
         });
       }
 
-      // POST /api/ai/tab-chat & /api/ai/orchestrate -> Screen-Aware Multi-Agent AI (OpenMOSS + Muse + Grok/Groq/Ollama)
+      // POST /api/ai/tab-chat & /api/ai/orchestrate -> Rate-Limited Screen-Aware Multi-Agent AI
       if (method === 'POST' && (pathname === '/api/ai/tab-chat' || pathname === '/api/ai/orchestrate')) {
         const guard = verifyWriteGuard(req);
         if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const actor = actorFromReq(req);
+        const rateKey = `tab-ai:${actor.id}:${req.headers['x-forwarded-for'] || 'local'}`;
+        const rate = roomManager.checkAiRateLimit(rateKey);
+        const rateHeaders = {
+          'X-RateLimit-Limit': String(rate.limit),
+          'X-RateLimit-Remaining': String(rate.remaining),
+        };
+        if (!rate.allowed) {
+          return send(
+            res,
+            429,
+            {
+              error: `AI rate limit reached (${rate.limit}/min). Your draft is safe — retry in ${rate.retryAfterSec}s.`,
+              code: 'AI_RATE_LIMITED',
+              retryAfterSec: rate.retryAfterSec,
+            },
+            [],
+            { ...rateHeaders, 'Retry-After': String(rate.retryAfterSec) }
+          );
+        }
         const body = await readJson(req);
         const threadId = String(body.threadId || '');
         const question = String(body.question || body.prompt || '').trim();
-        if (!question) return send(res, 400, { error: 'Ask a question for the screen-aware AI.' });
+        if (!question) return send(res, 400, { error: 'Ask a question for the screen-aware AI.' }, [], rateHeaders);
         const b = store.getBoard();
         const thread = (b.threads || []).find((t) => t.id === threadId) || body.tabContext || null;
         const byok = body.byok && body.byok.apiKey ? body.byok : null;
@@ -1125,10 +1201,291 @@ export function createRequestHandler({
           env: process.env,
           fetchImpl,
         });
-        return send(res, 200, {
-          ...result,
-          answer: result.reply,
+        return send(
+          res,
+          200,
+          {
+            ...result,
+            answer: result.reply,
+            rateLimit: rate,
+          },
+          [],
+          rateHeaders
+        );
+      }
+
+      // ============================================================
+      // SHARED STUDY ROOMS, CONFIGURABLE SEARCH & LAMP BUNNY LOCAL LIBRARY
+      // ============================================================
+
+      const roomTokenFromReq = (roomId) => {
+        const rawHeader = req.headers['x-room-token'];
+        if (rawHeader !== undefined) {
+          const clean = String(rawHeader).trim();
+          return clean === 'none' ? '' : clean;
+        }
+        const cookies = parseCookies(req.headers.cookie);
+        const cookieName = `hop_rt_${String(roomId).replace(/[^a-zA-Z0-9_-]/g, '')}`;
+        return cookies[cookieName] || '';
+      };
+
+      const makeRoomCookie = (roomId, memberToken) => {
+        const cookieName = `hop_rt_${String(roomId).replace(/[^a-zA-Z0-9_-]/g, '')}`;
+        return serializeCookie(cookieName, memberToken, {
+          httpOnly: true,
+          sameSite: 'Lax',
+          secure: isProd,
+          maxAge: SESSION_TTL_SECONDS,
         });
+      };
+
+      // GET /api/search?q=...&localLibrary=1 -> Configurable server-side search
+      if (method === 'GET' && pathname === '/api/search') {
+        const q = url.searchParams.get('q') || '';
+        const localLib = url.searchParams.get('localLibrary') === '1' || url.searchParams.get('localLibrary') === 'true';
+        const out = await executeConfigurableSearch({
+          query: q,
+          localLibrary: localLib,
+          env: process.env,
+          fetchImpl,
+        });
+        return send(res, 200, out);
+      }
+
+      // GET /api/local-library/status -> Lamp Bunny Mini hardware / offline library status
+      if (method === 'GET' && pathname === '/api/local-library/status') {
+        const out = await queryLocalKiwix({ env: process.env, fetchImpl });
+        return send(res, 200, {
+          ok: true,
+          kiwixBaseUrl: process.env.KIWIX_BASE_URL || null,
+          integration: out.integration,
+          articlesCount: (out.articles || []).length,
+          videos: LOCAL_LIBRARY_VIDEOS,
+        });
+      }
+
+      // GET /api/local-library/kiwix?q=...&slug=... -> Local Kiwix article reader & search (zero WAN)
+      if (method === 'GET' && pathname === '/api/local-library/kiwix') {
+        const q = url.searchParams.get('q') || '';
+        const slug = url.searchParams.get('slug') || '';
+        const out = await queryLocalKiwix({ query: q, slug, env: process.env, fetchImpl });
+        return send(res, 200, out);
+      }
+
+      // POST /api/rooms -> Public "Try a Study Room" entry (creates scoped room + member token, no account required)
+      if (method === 'POST' && pathname === '/api/rooms') {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const actor = actorFromReq(req);
+        const body = await readJson(req);
+        const created = roomManager.createRoom({
+          title: body.title,
+          guestName: body.guestName,
+          actor,
+        });
+        ensureProfile(created.member.handle, {
+          displayName: created.member.displayName,
+          role: 'Study Room Host',
+          color: created.member.color,
+          isSample: false,
+        });
+        const prof = profiles.get(created.member.handle);
+        if (prof) {
+          prof.isSample = false;
+          prof.integrationStatus = 'live';
+        }
+        return send(res, 201, created, [makeRoomCookie(created.room.id, created.memberToken)]);
+      }
+
+      // GET /api/rooms/:roomId -> Scoped room snapshot (strictly 403 for non-members)
+      const roomRootMatch = pathname.match(/^\/api\/rooms\/([^/]+)$/);
+      if (method === 'GET' && roomRootMatch) {
+        const roomId = decodeURIComponent(roomRootMatch[1]);
+        const auth = roomManager.verifyMember(roomId, roomTokenFromReq(roomId));
+        if (!auth.ok) {
+          return send(res, auth.status, { error: auth.error, code: auth.code });
+        }
+        return send(res, 200, {
+          room: roomManager.projectRoom(auth.room, auth.member),
+          member: auth.room.viewerMember || undefined,
+        });
+      }
+
+      // PATCH /api/rooms/:roomId -> Update room title, active video, or Lamp Bunny local library toggle
+      if (method === 'PATCH' && roomRootMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const roomId = decodeURIComponent(roomRootMatch[1]);
+        const body = await readJson(req);
+        const out = roomManager.updateRoomSettings(roomId, roomTokenFromReq(roomId), body);
+        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
+        return send(res, 200, out);
+      }
+
+      // POST /api/rooms/:roomId/invites -> Create private invite token (supports custom ttlSeconds)
+      const roomInvMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/invites$/);
+      if (method === 'POST' && roomInvMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const roomId = decodeURIComponent(roomInvMatch[1]);
+        const body = await readJson(req);
+        const out = roomManager.createInvite(roomId, roomTokenFromReq(roomId), body);
+        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
+        return send(res, 201, out);
+      }
+
+      // POST /api/rooms/:roomId/join -> Redeem private invite token (410 if expired, 403 if invalid)
+      const roomJoinMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/join$/);
+      if (method === 'POST' && roomJoinMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const roomId = decodeURIComponent(roomJoinMatch[1]);
+        const body = await readJson(req);
+        const actor = actorFromReq(req);
+        const out = roomManager.joinByInvite(roomId, {
+          inviteToken: body.inviteToken,
+          existingMemberToken: roomTokenFromReq(roomId),
+          guestName: body.guestName,
+          actor,
+        });
+        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
+        ensureProfile(out.member.handle, {
+          displayName: out.member.displayName,
+          role: 'Study Partner',
+          color: out.member.color,
+          isSample: false,
+        });
+        const prof = profiles.get(out.member.handle);
+        if (prof) {
+          prof.isSample = false;
+          prof.integrationStatus = 'live';
+        }
+        return send(res, 200, out, [makeRoomCookie(roomId, out.memberToken)]);
+      }
+
+      // POST /api/rooms/:roomId/nodes -> Pin source, add note, or save linked AI note
+      const roomNodesMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/nodes$/);
+      if (method === 'POST' && roomNodesMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const roomId = decodeURIComponent(roomNodesMatch[1]);
+        const body = await readJson(req);
+        const out = roomManager.addNode(roomId, roomTokenFromReq(roomId), body);
+        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
+        return send(res, 201, out);
+      }
+
+      // PATCH / DELETE /api/rooms/:roomId/nodes/:nodeId -> Move, edit, reorder, or delete mind-map node
+      const roomNodeItemMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/nodes\/([^/]+)$/);
+      if (method === 'PATCH' && roomNodeItemMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const roomId = decodeURIComponent(roomNodeItemMatch[1]);
+        const nodeId = decodeURIComponent(roomNodeItemMatch[2]);
+        const body = await readJson(req);
+        const out = roomManager.updateNode(roomId, roomTokenFromReq(roomId), nodeId, body);
+        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
+        return send(res, 200, out);
+      }
+      if (method === 'DELETE' && roomNodeItemMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const roomId = decodeURIComponent(roomNodeItemMatch[1]);
+        const nodeId = decodeURIComponent(roomNodeItemMatch[2]);
+        const out = roomManager.deleteNode(roomId, roomTokenFromReq(roomId), nodeId);
+        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
+        return send(res, 200, out);
+      }
+
+      // POST /api/rooms/:roomId/links & DELETE /api/rooms/:roomId/links/:linkId -> Mind-map connectors
+      const roomLinksMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/links$/);
+      if (method === 'POST' && roomLinksMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const roomId = decodeURIComponent(roomLinksMatch[1]);
+        const body = await readJson(req);
+        const out = roomManager.addLink(roomId, roomTokenFromReq(roomId), body);
+        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
+        return send(res, 201, out);
+      }
+      const roomLinkItemMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/links\/([^/]+)$/);
+      if (method === 'DELETE' && roomLinkItemMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const roomId = decodeURIComponent(roomLinkItemMatch[1]);
+        const linkId = decodeURIComponent(roomLinkItemMatch[2]);
+        const out = roomManager.deleteLink(roomId, roomTokenFromReq(roomId), linkId);
+        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
+        return send(res, 200, out);
+      }
+
+      // POST /api/rooms/:roomId/ai -> Rate-limited server-side AI study synthesis grounded in pinned source
+      const roomAiMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/ai$/);
+      if (method === 'POST' && roomAiMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const roomId = decodeURIComponent(roomAiMatch[1]);
+        const body = await readJson(req);
+        const out = await roomManager.askSourceAi(roomId, roomTokenFromReq(roomId), {
+          sourceNodeId: body.sourceNodeId,
+          question: body.question,
+          byok: body.byok,
+          env: process.env,
+          fetchImpl,
+        });
+        const rateHeaders = out.rateLimit
+          ? {
+              'X-RateLimit-Limit': String(out.rateLimit.limit),
+              'X-RateLimit-Remaining': String(out.rateLimit.remaining),
+              ...(out.retryAfterSec ? { 'Retry-After': String(out.retryAfterSec) } : {}),
+            }
+          : {};
+        if (!out.ok) {
+          return send(
+            res,
+            out.status,
+            { error: out.error, code: out.code, retryAfterSec: out.retryAfterSec },
+            [],
+            rateHeaders
+          );
+        }
+        return send(res, 200, out, [], rateHeaders);
+      }
+
+      // POST /api/rooms/:roomId/chat -> Scoped room chat
+      const roomChatMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/chat$/);
+      if (method === 'POST' && roomChatMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const roomId = decodeURIComponent(roomChatMatch[1]);
+        const body = await readJson(req);
+        const out = roomManager.postChat(roomId, roomTokenFromReq(roomId), body);
+        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
+        return send(res, 201, out);
+      }
+
+      // POST /api/rooms/:roomId/call -> Update room call membership (opt-in camera/mic)
+      const roomCallMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/call$/);
+      if (method === 'POST' && roomCallMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const roomId = decodeURIComponent(roomCallMatch[1]);
+        const body = await readJson(req);
+        const out = roomManager.updateCallState(roomId, roomTokenFromReq(roomId), body);
+        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
+        return send(res, 200, out);
+      }
+
+      // POST /api/rooms/:roomId/game -> Play short 2-player synced game (Connect-4 / Co-op Trivia)
+      const roomGameMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/game$/);
+      if (method === 'POST' && roomGameMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const roomId = decodeURIComponent(roomGameMatch[1]);
+        const body = await readJson(req);
+        const out = roomManager.playGameAction(roomId, roomTokenFromReq(roomId), body);
+        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
+        return send(res, 200, out);
       }
 
       return send(res, 404, { error: 'Endpoint not found.' });

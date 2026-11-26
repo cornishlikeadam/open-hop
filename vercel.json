@@ -10,15 +10,15 @@
   },
   "headers": [
     {
-      "source": "/(.*)",
+      "source": "/local-library/(.*)",
       "headers": [
-        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" },
-        { "key": "Cross-Origin-Embedder-Policy", "value": "credentialless" }
+        { "key": "Cache-Control", "value": "public, max-age=3600" },
+        { "key": "Access-Control-Allow-Origin", "value": "*" }
       ]
     }
   ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index.mjs?__route=$1" },
-    { "source": "/((?!assets/|api/).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|api/|local-library/).*)", "destination": "/index.html" }
   ]
 }

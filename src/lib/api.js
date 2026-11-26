@@ -42,12 +42,22 @@ async function request(path, opts = {}, _retried = false) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    if (res.status === 403 && method !== 'GET' && !_retried && path !== '/api/session') {
+    if (
+      res.status === 403 &&
+      !data.code &&
+      method !== 'GET' &&
+      !_retried &&
+      path !== '/api/session'
+    ) {
       cachedCsrf = '';
       await fetchSession().catch(() => {});
       if (cachedCsrf) return request(path, opts, true);
     }
-    throw new Error(data.error || `Request failed (${res.status})`);
+    const err = new Error(data.error || `Request failed (${res.status})`);
+    err.status = res.status;
+    err.code = data.code || null;
+    err.retryAfterSec = data.retryAfterSec || Number(res.headers.get('Retry-After') || 0) || 0;
+    throw err;
   }
   return data;
 }
@@ -367,3 +377,191 @@ export async function askScreenAwareAi({ threadId, question, terminalOutput = ''
     body: { threadId, question, terminalOutput, byok, tabContext },
   });
 }
+
+// ============================================================
+// Shared Study Room + Configurable Search + Local Library API
+// ============================================================
+
+export function getSavedRoomToken(roomId) {
+  if (!roomId || typeof window === 'undefined') return '';
+  try {
+    const ss = window.sessionStorage.getItem(`openhop_rt_${roomId}`);
+    if (ss) return ss;
+  } catch {
+    // ignore storage errors
+  }
+  return '';
+}
+
+export function saveRoomToken(roomId, token) {
+  if (!roomId || !token || typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(`openhop_rt_${roomId}`, token);
+    const recent = JSON.parse(window.localStorage.getItem('openhop_recent_rooms') || '{}');
+    recent[roomId] = { token, savedAt: Date.now() };
+    window.localStorage.setItem('openhop_recent_rooms', JSON.stringify(recent));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getRecentRoomTokenBackup(roomId) {
+  if (!roomId || typeof window === 'undefined') return '';
+  try {
+    const recent = JSON.parse(window.localStorage.getItem('openhop_recent_rooms') || '{}');
+    return recent?.[roomId]?.token || '';
+  } catch {
+    return '';
+  }
+}
+
+function roomHeaders(roomId, explicitToken) {
+  const tok = explicitToken !== undefined ? explicitToken : getSavedRoomToken(roomId);
+  return { 'X-Room-Token': tok || 'none' };
+}
+
+export async function createStudyRoom({ title, guestName } = {}) {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request('/api/rooms', {
+    method: 'POST',
+    body: { title, guestName },
+  });
+  if (data?.room?.id && data?.memberToken) {
+    saveRoomToken(data.room.id, data.memberToken);
+  }
+  return data;
+}
+
+export async function fetchStudyRoom(roomId, explicitToken) {
+  return request(`/api/rooms/${encodeURIComponent(roomId)}`, {
+    headers: roomHeaders(roomId, explicitToken),
+  });
+}
+
+export async function updateStudyRoom(roomId, patch) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/rooms/${encodeURIComponent(roomId)}`, {
+    method: 'PATCH',
+    headers: roomHeaders(roomId),
+    body: patch,
+  });
+}
+
+export async function createStudyRoomInvite(roomId, { ttlSeconds = 86400, maxUses = 10 } = {}) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/rooms/${encodeURIComponent(roomId)}/invites`, {
+    method: 'POST',
+    headers: roomHeaders(roomId),
+    body: { ttlSeconds, maxUses },
+  });
+}
+
+export async function joinStudyRoomByInvite(roomId, { inviteToken, guestName } = {}) {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request(`/api/rooms/${encodeURIComponent(roomId)}/join`, {
+    method: 'POST',
+    headers: { 'X-Room-Token': 'none' },
+    body: { inviteToken, guestName },
+  });
+  if (data?.memberToken) {
+    saveRoomToken(roomId, data.memberToken);
+  }
+  return data;
+}
+
+export async function addStudyRoomNode(roomId, payload) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/rooms/${encodeURIComponent(roomId)}/nodes`, {
+    method: 'POST',
+    headers: roomHeaders(roomId),
+    body: payload,
+  });
+}
+
+export async function updateStudyRoomNode(roomId, nodeId, patch) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/rooms/${encodeURIComponent(roomId)}/nodes/${encodeURIComponent(nodeId)}`, {
+    method: 'PATCH',
+    headers: roomHeaders(roomId),
+    body: patch,
+  });
+}
+
+export async function deleteStudyRoomNode(roomId, nodeId) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/rooms/${encodeURIComponent(roomId)}/nodes/${encodeURIComponent(nodeId)}`, {
+    method: 'DELETE',
+    headers: roomHeaders(roomId),
+  });
+}
+
+export async function addStudyRoomLink(roomId, payload) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/rooms/${encodeURIComponent(roomId)}/links`, {
+    method: 'POST',
+    headers: roomHeaders(roomId),
+    body: payload,
+  });
+}
+
+export async function deleteStudyRoomLink(roomId, linkId) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/rooms/${encodeURIComponent(roomId)}/links/${encodeURIComponent(linkId)}`, {
+    method: 'DELETE',
+    headers: roomHeaders(roomId),
+  });
+}
+
+export async function askStudyRoomAi(roomId, { sourceNodeId, question, byok = null }) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/rooms/${encodeURIComponent(roomId)}/ai`, {
+    method: 'POST',
+    headers: roomHeaders(roomId),
+    body: { sourceNodeId, question, byok },
+  });
+}
+
+export async function postStudyRoomChat(roomId, body) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/rooms/${encodeURIComponent(roomId)}/chat`, {
+    method: 'POST',
+    headers: roomHeaders(roomId),
+    body: { body },
+  });
+}
+
+export async function updateStudyRoomCall(roomId, payload) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/rooms/${encodeURIComponent(roomId)}/call`, {
+    method: 'POST',
+    headers: roomHeaders(roomId),
+    body: payload,
+  });
+}
+
+export async function playStudyRoomGame(roomId, payload) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/rooms/${encodeURIComponent(roomId)}/game`, {
+    method: 'POST',
+    headers: roomHeaders(roomId),
+    body: payload,
+  });
+}
+
+export async function searchStudySources(query, { localLibrary = false } = {}) {
+  const qs = new URLSearchParams({ q: query || '' });
+  if (localLibrary) qs.set('localLibrary', '1');
+  return request(`/api/search?${qs.toString()}`);
+}
+
+export async function fetchLocalLibraryStatus() {
+  return request('/api/local-library/status');
+}
+
+export async function fetchLocalKiwix({ query = '', slug = '' } = {}) {
+  const qs = new URLSearchParams();
+  if (query) qs.set('q', query);
+  if (slug) qs.set('slug', slug);
+  return request(`/api/local-library/kiwix?${qs.toString()}`);
+}
+

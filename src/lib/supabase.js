@@ -88,6 +88,27 @@ export async function fetchSupabaseProfile(handle) {
 }
 
 /**
+ * The same packet can reach a tab twice: once over the same-browser BroadcastChannel
+ * mirror and once over Supabase Realtime. WebRTC signaling breaks on duplicates
+ * (a second offer/answer is applied in the wrong state), so every packet carries
+ * an id and each receiver drops ids it has already seen.
+ */
+function createPacketDeduper(limit = 400) {
+  const seen = new Set();
+  return (id) => {
+    if (!id) return false;
+    if (seen.has(id)) return true;
+    seen.add(id);
+    if (seen.size > limit) seen.delete(seen.values().next().value);
+    return false;
+  };
+}
+
+function newPacketId(clientId) {
+  return `${clientId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/**
  * Joins a live Open Hop realtime channel (Supabase Realtime if configured, with
  * cross-tab BroadcastChannel mirror so local/unconfigured testing also works live).
  */
@@ -108,8 +129,10 @@ export function joinRoomRealtime({
       ? new BroadcastChannel(`openhop-rt-${roomId}`)
       : null;
 
+  const isDuplicate = createPacketDeduper();
   const handlePacket = (event, payload) => {
     if (!payload || payload.clientId === clientId) return;
+    if (isDuplicate(payload.packetId)) return;
     if (event === 'cursor') onCursor?.(payload);
     else if (event === 'ping') onPing?.(payload);
     else if (event === 'poll') onPoll?.(payload);
@@ -160,7 +183,7 @@ export function joinRoomRealtime({
   }
 
   const send = (event, payload) => {
-    const full = { ...payload, clientId, at: Date.now() };
+    const full = { ...payload, clientId, at: Date.now(), packetId: newPacketId(clientId) };
     try {
       localBc?.postMessage({ event, payload: full });
     } catch {
@@ -210,3 +233,116 @@ export function joinRoomRealtime({
     },
   };
 }
+
+/**
+ * Joins a private Study Room realtime channel using the unguessable `realtimeTopic`
+ * returned only to verified room members (`GET /api/rooms/:id` / `POST /api/rooms/:id/join`).
+ */
+export function joinScopedStudyRealtime({
+  realtimeTopic,
+  clientId,
+  member,
+  onRoomSync,
+  onChat,
+  onGame,
+  onSignal,
+  onPresence,
+}) {
+  if (!realtimeTopic) {
+    return {
+      isSupabase: false,
+      broadcastRoomSync: () => {},
+      broadcastChat: () => {},
+      broadcastGame: () => {},
+      sendSignal: () => {},
+      leave: () => {},
+    };
+  }
+
+  const sb = getSupabaseClient();
+  const localBc =
+    typeof BroadcastChannel !== 'undefined'
+      ? new BroadcastChannel(`openhop-study-${realtimeTopic}`)
+      : null;
+
+  const isDuplicate = createPacketDeduper();
+  const handlePacket = (event, payload) => {
+    if (!payload || payload.clientId === clientId) return;
+    if (isDuplicate(payload.packetId)) return;
+    if (event === 'room-sync') onRoomSync?.(payload);
+    else if (event === 'room-chat') onChat?.(payload);
+    else if (event === 'room-game') onGame?.(payload);
+    else if (event === 'rtc-signal') onSignal?.(payload);
+  };
+
+  if (localBc) {
+    localBc.onmessage = (ev) => {
+      const msg = ev.data;
+      if (msg?.event) handlePacket(msg.event, msg.payload);
+    };
+  }
+
+  let sbChannel = null;
+  if (sb) {
+    sbChannel = sb.channel(realtimeTopic, {
+      config: { presence: { key: clientId } },
+    });
+
+    sbChannel
+      .on('broadcast', { event: 'room-sync' }, ({ payload }) => handlePacket('room-sync', payload))
+      .on('broadcast', { event: 'room-chat' }, ({ payload }) => handlePacket('room-chat', payload))
+      .on('broadcast', { event: 'room-game' }, ({ payload }) => handlePacket('room-game', payload))
+      .on('broadcast', { event: 'rtc-signal' }, ({ payload }) => handlePacket('rtc-signal', payload))
+      .on('presence', { event: 'sync' }, () => {
+        const state = sbChannel.presenceState();
+        const peers = [];
+        for (const [key, list] of Object.entries(state)) {
+          if (key === clientId) continue;
+          const latest = list?.[list.length - 1];
+          if (latest) peers.push({ clientId: key, ...latest });
+        }
+        onPresence?.(peers);
+      })
+      .subscribe(async (status) => {
+        if (status === 'SUBSCRIBED' && member) {
+          await sbChannel.track({
+            handle: member.handle,
+            displayName: member.displayName,
+            color: member.color,
+            at: Date.now(),
+          });
+        }
+      });
+  }
+
+  const send = (event, payload) => {
+    const full = { ...payload, clientId, at: Date.now(), packetId: newPacketId(clientId) };
+    try {
+      localBc?.postMessage({ event, payload: full });
+    } catch {
+      // ignore
+    }
+    if (sbChannel) {
+      sbChannel.send({ type: 'broadcast', event, payload: full }).catch(() => {});
+    }
+  };
+
+  return {
+    isSupabase: Boolean(sbChannel),
+    broadcastRoomSync: (patch = {}) => send('room-sync', patch),
+    broadcastChat: (message) => send('room-chat', { message }),
+    broadcastGame: (gameState) => send('room-game', { gameState }),
+    sendSignal: (signal) => send('rtc-signal', signal),
+    leave: () => {
+      try {
+        localBc?.close();
+      } catch {
+        // ignore
+      }
+      if (sbChannel && sb) {
+        sb.removeChannel(sbChannel).catch(() => {});
+      }
+    },
+  };
+}
+

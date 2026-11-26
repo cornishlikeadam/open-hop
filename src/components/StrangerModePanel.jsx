@@ -10,17 +10,19 @@ import {
   X,
   Users,
   Radio,
+  Sparkles,
 } from 'lucide-react';
 
 /**
  * Interactive Hangout & Stranger Mode Dock:
  * - Free tier: Live avatars + WebRTC Voice + Stranger Mode (max 3 boards per person = 6 shared)
+ * - Sample peer practice: Visibly labeled SAMPLE when solo testing
  * - Pro tier: Live circular WebRTC FaceTime Video Bubbles (cleanly gated until Pro launches)
  */
 export default function StrangerModePanel({
   strangerActive,
   strangerStatus, // 'idle' | 'searching' | 'matched'
-  strangerPeer, // { handle, color, vibe, boards: [...] }
+  strangerPeer, // { handle, color, vibe, isSample, boards: [...] }
   mySharedIds = [],
   allThreads = [],
   voiceOn = false,
@@ -28,6 +30,7 @@ export default function StrangerModePanel({
   voiceSpeaking = false,
   voicePeersCount = 0,
   onStartStranger,
+  onMatchSampleBuddy,
   onSkipStranger,
   onAddStrangerToGroup,
   onLeaveStranger,
@@ -40,16 +43,34 @@ export default function StrangerModePanel({
   if (!strangerActive) return null;
 
   return (
-    <div className="stranger-dock" data-overlay-ui="true" role="region" aria-label="Stranger Mode Live Hangout">
+    <div
+      className="stranger-dock"
+      data-overlay-ui="true"
+      role="region"
+      aria-label="Stranger Mode Live Hangout"
+      onPointerDown={(e) => e.stopPropagation()}
+    >
       <div className="stranger-dock__left">
         <span className="mono-tag mono-tag--cobalt">
           <Shuffle size={12} /> STRANGER MODE · MAX 3+3 BOARDS
         </span>
 
         {strangerStatus === 'searching' && (
-          <span className="stranger-dock__status">
-            <Radio size={13} className="spin-soft" /> Matching you with another live Open Hop pad…
-          </span>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <span className="stranger-dock__status" role="status" aria-live="polite">
+              <Radio size={13} className="spin-soft" /> Searching live Open Hop pads…
+            </span>
+            {onMatchSampleBuddy && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={onMatchSampleBuddy}
+                title="Practice 3+3 board sharing right now with a visibly labeled SAMPLE study partner"
+              >
+                <Sparkles size={12} /> Match Study Buddy (SAMPLE)
+              </button>
+            )}
+          </div>
         )}
 
         {strangerStatus === 'matched' && strangerPeer && (
@@ -64,6 +85,11 @@ export default function StrangerModePanel({
                 {(strangerPeer.handle || 'S').slice(0, 2).toUpperCase()}
               </span>
               <strong>@{strangerPeer.handle}</strong>
+              <span
+                className={`status-badge ${strangerPeer.isSample ? 'status-badge--sample' : 'status-badge--live'}`}
+              >
+                {strangerPeer.isSample ? 'SAMPLE' : 'LIVE'}
+              </span>
               <span className="stranger-peer-pill__meta">
                 {mySharedIds.length}/3 yours · {(strangerPeer.boards || []).length}/3 theirs
               </span>
@@ -85,7 +111,7 @@ export default function StrangerModePanel({
               disabled={lockedOut}
               onClick={() => onToggleBoardShare?.(t.id)}
             >
-              {t.computerId}
+              {t.computerId || t.title?.slice(0, 12)}
             </button>
           );
         })}
@@ -97,7 +123,7 @@ export default function StrangerModePanel({
           type="button"
           className={`btn btn-sm ${voiceOn ? 'btn-ink--active' : ''}`}
           onClick={onToggleVoice}
-          title="Free live WebRTC spatial voice"
+          title="Free live WebRTC spatial voice (asks mic permission only when clicked)"
         >
           {voiceOn ? <Mic size={13} /> : <MicOff size={13} />}
           {voiceOn ? (voiceSpeaking ? 'Speaking' : `Voice (${voicePeersCount + 1})`) : 'Join Voice'}

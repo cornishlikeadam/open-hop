@@ -48,7 +48,7 @@ export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onSpeakingC
   function ensurePeer(remoteId) {
     if (peers.has(remoteId)) return peers.get(remoteId);
     const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
-    const entry = { pc, audioEl: null };
+    const entry = { pc, audioEl: null, pendingIce: [] };
     peers.set(remoteId, entry);
     notifyPeers();
 
@@ -60,7 +60,7 @@ export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onSpeakingC
 
     pc.onicecandidate = (ev) => {
       if (ev.candidate) {
-        sendSignal({ to: remoteId, kind: 'ice', candidate: ev.candidate });
+        sendSignal({ to: remoteId, kind: 'ice', candidate: ev.candidate.toJSON() });
       }
     };
 
@@ -68,17 +68,24 @@ export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onSpeakingC
       const stream = ev.streams?.[0];
       if (!stream) return;
       if (!entry.audioEl) {
+        // Detached <audio> elements are not reliably played by browsers, so the
+        // element is mounted (visually hidden) and played explicitly.
         const audio = document.createElement('audio');
         audio.autoplay = true;
         audio.playsInline = true;
+        audio.dataset.openhopVoicePeer = remoteId;
+        audio.style.display = 'none';
         audio.srcObject = stream;
+        document.body.appendChild(audio);
         entry.audioEl = audio;
+        audio.play().catch(() => {});
         onPeerAudio?.(remoteId, stream);
       }
     };
 
     pc.onconnectionstatechange = () => {
-      if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) {
+      // 'disconnected' is often transient (network blip) and recovers on its own.
+      if (['failed', 'closed'].includes(pc.connectionState)) {
         closePeer(remoteId);
       }
     };
@@ -91,7 +98,10 @@ export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onSpeakingC
     if (!entry) return;
     try {
       entry.pc.close();
-      if (entry.audioEl) entry.audioEl.srcObject = null;
+      if (entry.audioEl) {
+        entry.audioEl.srcObject = null;
+        entry.audioEl.remove();
+      }
     } catch {
       // ignore
     }
@@ -113,48 +123,77 @@ export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onSpeakingC
     return localStream;
   }
 
-  async function handleSignal(payload) {
+  async function flushPendingIce(entry) {
+    const queued = entry.pendingIce.splice(0);
+    for (const candidate of queued) {
+      await entry.pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+    }
+  }
+
+  async function processSignal(payload) {
     const from = payload.clientId;
     if (!from || from === clientId) return;
     if (payload.to && payload.to !== clientId) return;
     if (!localStream) return;
 
     if (payload.kind === 'voice-hello') {
-      const { pc } = ensurePeer(from);
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
-      sendSignal({ to: from, kind: 'offer', sdp: pc.localDescription });
+      const entry = ensurePeer(from);
+      if (entry.pc.signalingState !== 'stable') return;
+      const offer = await entry.pc.createOffer();
+      await entry.pc.setLocalDescription(offer);
+      sendSignal({ to: from, kind: 'offer', sdp: entry.pc.localDescription.toJSON() });
       return;
     }
 
     if (payload.kind === 'offer' && payload.sdp) {
-      const { pc } = ensurePeer(from);
-      await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
-      sendSignal({ to: from, kind: 'answer', sdp: pc.localDescription });
+      const entry = ensurePeer(from);
+      if (entry.pc.signalingState !== 'stable') {
+        // Both sides offered at once. The lower id keeps its own offer; the
+        // other side drops its offer and answers instead.
+        if (clientId < from) return;
+        await entry.pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
+      }
+      await entry.pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+      await flushPendingIce(entry);
+      const answer = await entry.pc.createAnswer();
+      await entry.pc.setLocalDescription(answer);
+      sendSignal({ to: from, kind: 'answer', sdp: entry.pc.localDescription.toJSON() });
       return;
     }
 
     if (payload.kind === 'answer' && payload.sdp) {
       const entry = peers.get(from);
-      if (entry) {
+      if (entry && entry.pc.signalingState === 'have-local-offer') {
         await entry.pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+        await flushPendingIce(entry);
       }
       return;
     }
 
     if (payload.kind === 'ice' && payload.candidate) {
       const entry = peers.get(from);
-      if (entry) {
-        await entry.pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {});
+      if (!entry) return;
+      // Candidates that arrive before the remote description would be rejected,
+      // so they wait until the offer/answer has been applied.
+      if (!entry.pc.remoteDescription) {
+        entry.pendingIce.push(payload.candidate);
+        return;
       }
+      await entry.pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(() => {});
       return;
     }
 
     if (payload.kind === 'voice-bye') {
       closePeer(from);
     }
+  }
+
+  // Signals are handled strictly in arrival order; overlapping async handlers
+  // would otherwise apply ICE before the offer it belongs to.
+  let signalQueue = Promise.resolve();
+  function handleSignal(payload) {
+    signalQueue = signalQueue.then(() => processSignal(payload)).catch(() => {});
+    return signalQueue;
   }
 
   function setMuted(nextMuted) {

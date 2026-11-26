@@ -105,6 +105,7 @@ export default function ProfileModal({
   user = null,
   byok = null,
   threads = [],
+  roomMembers = [],
   liveActivity = null,
   onSaveByok,
   onSignIn,
@@ -595,6 +596,15 @@ export default function ProfileModal({
                     {profile.plan === 'pro' ? <Crown size={11} /> : <UserCheck size={11} />}
                     {profile.plan === 'pro' ? 'PRO' : 'FREE'}
                   </span>
+                  {profile.isSample && !isOwner ? (
+                    <span className="mono-tag status-badge status-badge--sample" title="Pre-seeded demo profile">
+                      SAMPLE
+                    </span>
+                  ) : (
+                    <span className="mono-tag status-badge status-badge--live" title="Real room or session participant">
+                      LIVE
+                    </span>
+                  )}
                   {!isOwner && profile.relationship === 'friend' && (
                     <span className="mono-tag mono-tag--cobalt">
                       <Users size={11} /> FRIEND
@@ -734,9 +744,36 @@ export default function ProfileModal({
               </button>
             </div>
 
-            {/* Quick Member Demo Switcher so anyone can inspect Public vs Friends-Only profiles in 1 click */}
+            {/* Real Room Participants Prioritized First; Sample Profiles Explicitly Labeled SAMPLE */}
             <div className="profile-switcher-bar">
-              <span className="profile-audience-bar__label">Browse profiles:</span>
+              {roomMembers.filter((m) => !m.isSample).length > 0 && (
+                <>
+                  <span className="profile-audience-bar__label">Room participants (LIVE):</span>
+                  {roomMembers
+                    .filter((m) => !m.isSample)
+                    .map((m) => (
+                      <button
+                        key={m.handle}
+                        type="button"
+                        className={`chip ${targetHandle === m.handle.toLowerCase() ? 'chip--active' : ''}`}
+                        onClick={() => onSwitchProfile?.(m.handle)}
+                      >
+                        <span
+                          style={{
+                            width: 7,
+                            height: 7,
+                            borderRadius: '50%',
+                            background: '#16a34a',
+                            display: 'inline-block',
+                            marginRight: 5,
+                          }}
+                        />
+                        @{m.handle}
+                      </button>
+                    ))}
+                </>
+              )}
+              <span className="profile-audience-bar__label">Sample profiles:</span>
               {['kendren', 'maya', 'devon', 'aria'].map((h) => (
                 <button
                   key={h}
@@ -744,7 +781,7 @@ export default function ProfileModal({
                   className={`chip ${targetHandle === h ? 'chip--active' : ''}`}
                   onClick={() => onSwitchProfile?.(h)}
                 >
-                  @{h}
+                  @{h} <em style={{ fontSize: '0.64rem', opacity: 0.8, fontStyle: 'normal' }}>SAMPLE</em>
                 </button>
               ))}
             </div>
