@@ -185,6 +185,10 @@ export class StudyRoomManager {
     this.docStore = persist ? docStore : null;
     this.lastSynced = new Map(); // roomId -> JSON last loaded from or written to docStore
     this.pendingSync = Promise.resolve();
+    // Only rooms a write request is allowed to change are pushed to the shared store.
+    // Reads also touch rooms (lastSeenAt), and an instance's copy of a room it only
+    // read can be stale; saving it would overwrite newer writes from other instances.
+    this.writableRooms = new Set();
     this.aiRateLimitMax = aiRateLimitMax;
     this.aiRateLimitWindowMs = aiRateLimitWindowMs;
     this.rateBuckets = new Map(); // key -> number[] timestamps
@@ -221,6 +225,11 @@ export class StudyRoomManager {
     }
   }
 
+  /** Called by the router before a write request on this room. */
+  beginWrite(roomId) {
+    if (roomId) this.writableRooms.add(roomId);
+  }
+
   /** Resolves once every change made so far has reached the shared store. */
   async settle() {
     await this.pendingSync;
@@ -229,13 +238,16 @@ export class StudyRoomManager {
   #queueRemoteSync() {
     if (!this.docStore) return;
     const changed = [];
-    for (const room of this.rooms.values()) {
+    for (const roomId of this.writableRooms) {
+      const room = this.rooms.get(roomId);
+      if (!room) continue;
       const json = JSON.stringify(room);
       if (this.lastSynced.get(room.id) !== json) {
         this.lastSynced.set(room.id, json);
         changed.push(room);
       }
     }
+    this.writableRooms.clear();
     if (!changed.length) return;
     const prev = this.pendingSync;
     this.pendingSync = prev
@@ -390,6 +402,7 @@ export class StudyRoomManager {
     };
 
     this.rooms.set(roomId, room);
+    this.beginWrite(roomId);
     this.#save();
 
     return {

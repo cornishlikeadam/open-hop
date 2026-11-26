@@ -1277,7 +1277,9 @@ export function createRequestHandler({
       const roomScopedMatch = pathname.match(/^\/api\/rooms\/([^/]+)/);
       if (roomScopedMatch && roomManager.docStore) {
         try {
-          await roomManager.hydrate(decodeURIComponent(roomScopedMatch[1]));
+          const scopedRoomId = decodeURIComponent(roomScopedMatch[1]);
+          await roomManager.hydrate(scopedRoomId);
+          if (method !== 'GET') roomManager.beginWrite(scopedRoomId);
         } catch {
           return send(res, 503, { error: 'Study room storage is unreachable right now. Retrying…', code: 'ROOM_STORAGE_UNAVAILABLE' });
         }

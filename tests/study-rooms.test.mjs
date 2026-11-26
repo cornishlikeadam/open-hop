@@ -43,11 +43,37 @@ test('Study rooms survive across server instances that share one store', async (
   assert.equal(b.verifyMember(created.room.id, created.memberToken).ok, true);
 
   // A pin on B reaches A after A hydrates.
+  b.beginWrite(created.room.id);
   const pinned = b.addNode(created.room.id, created.memberToken, { kind: 'source', title: 'Cellular respiration', body: 'ATP' });
   assert.equal(pinned.ok, true);
   await b.settle();
   await a.hydrate(created.room.id);
   assert.ok(a.rooms.get(created.room.id).nodes.some((n) => n.title === 'Cellular respiration'));
+});
+
+test('A room another instance only read is never saved over newer writes', async () => {
+  const store = sharedDocStore();
+  const a = new StudyRoomManager({ filePath: tmpFile('ra.json'), docStore: store });
+  const b = new StudyRoomManager({ filePath: tmpFile('rb.json'), docStore: store });
+  const x = a.createRoom({ guestName: 'host' });
+  await a.settle();
+
+  // Instance A reads room X (a poll): this stamps lastSeenAt on its copy.
+  await a.hydrate(x.room.id);
+  assert.equal(a.verifyMember(x.room.id, x.memberToken).ok, true);
+
+  // Instance B pins a source to X.
+  await b.hydrate(x.room.id);
+  b.beginWrite(x.room.id);
+  b.addNode(x.room.id, x.memberToken, { kind: 'source', title: 'Pinned on B', body: '' });
+  await b.settle();
+
+  // Instance A then handles a write to a different room. Its stale copy of X must not be saved.
+  const y = a.createRoom({ guestName: 'other' });
+  await a.settle();
+  assert.ok(y.room.id);
+  const stored = JSON.parse(store.objects.get(x.room.id));
+  assert.ok(stored.nodes.some((n) => n.title === 'Pinned on B'), 'the pin from B survives');
 });
 
 test('Joining again with the member token you already hold does not add a member', async () => {
