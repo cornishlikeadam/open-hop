@@ -12,6 +12,7 @@ import {
   serializeCookie,
 } from './crypto.mjs';
 import { BoardStore } from './store.mjs';
+import { PAD_COOKIE, isPadId, newPadId } from './pad-registry.mjs';
 import { generateDesignVariants } from './generator.mjs';
 import { loadLocalEnv, detectConfiguredProvider, listOrchestratorEngines } from './env.mjs';
 import { OPENBOT_HARNESSES } from './computer-runtime.mjs';
@@ -274,7 +275,10 @@ function sameOriginOk(req) {
 }
 
 export function createRequestHandler({
-  store = new BoardStore(),
+  store: sharedStore = new BoardStore(),
+  // When set, each browser gets its own Pad (server/pad-registry.mjs); otherwise
+  // every request shares `store` (tests and single-user setups).
+  pads = null,
   roomManager = new StudyRoomManager(),
   secret = process.env.OPENLANE_SECRET || process.env.OPENHOP_SECRET || 'dev-lamp-bunny-openlane-secret-change-in-prod',
   fetchImpl = fetch,
@@ -486,6 +490,46 @@ export function createRequestHandler({
     const routeParam = url.searchParams.get('__route');
     const pathname = routeParam ? `/api/${routeParam.replace(/^\/+/, '')}` : url.pathname;
     const method = req.method || 'GET';
+
+    // Personal Pads: this browser's own Pad, keyed by the hop_pad cookie. Room,
+    // search, library and session routes never touch a Pad and skip the lookup.
+    let store = sharedStore;
+    if (pads && pathname.startsWith('/api/') && !/^\/api\/(rooms|search|local-library|youtube|harnesses|ai\/engines|overlay)(\/|$)/.test(pathname)) {
+      const padCookies = [];
+      let padId = parseCookies(req.headers.cookie)[PAD_COOKIE];
+      if (!isPadId(padId)) {
+        padId = newPadId();
+        padCookies.push(
+          serializeCookie(PAD_COOKIE, padId, { httpOnly: true, sameSite: 'Lax', secure: isProd, maxAge: 60 * 60 * 24 * 365 })
+        );
+      }
+      let pad;
+      try {
+        pad = await pads.open(padId);
+      } catch {
+        return send(res, 503, { error: 'Your Pad could not be loaded right now. Retrying…', code: 'PAD_UNAVAILABLE' }, padCookies);
+      }
+      store = pad.store;
+      if (padCookies.length) {
+        const writeHead = res.writeHead.bind(res);
+        res.writeHead = (status, headers = {}) => {
+          const existing = headers['Set-Cookie'];
+          return writeHead(status, { ...headers, 'Set-Cookie': [...(existing ? [].concat(existing) : []), ...padCookies] });
+        };
+      }
+      // Store the Pad before the response finishes, so a serverless instance that
+      // freezes after replying never loses the change. Presence pings are ephemeral.
+      if (method !== 'GET' && pathname !== '/api/room/presence') {
+        const end = res.end.bind(res);
+        res.end = (...args) => {
+          res.padSave = pad
+            .commit()
+            .catch((err) => console.error('[open-hop] pad save failed', err?.message))
+            .finally(() => end(...args));
+          return res;
+        };
+      }
+    }
 
     try {
       // GET /api/health -> OpenBot-compatible runtime & harness status

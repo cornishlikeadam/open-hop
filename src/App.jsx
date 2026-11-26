@@ -362,8 +362,10 @@ export default function App() {
   }, []);
 
   const loadAll = useCallback(async () => {
-    const [sess, b, h, hReg, engRes] = await Promise.all([
-      fetchSession(),
+    // The session call issues this browser's Pad cookie; everything after it then
+    // reads the same Pad instead of each parallel call minting its own.
+    const sess = await fetchSession();
+    const [b, h, hReg, engRes] = await Promise.all([
       fetchBoard(),
       fetchHealth().catch(() => null),
       fetchHarnesses().catch(() => null),

@@ -6,9 +6,17 @@
 // (bucket `study-rooms`, never public). The service key stays on the server.
 // Without the key the manager keeps its local JSON file, as before.
 
-const BUCKET = 'study-rooms';
 
-export function createRoomDocStore({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
+export function createRoomDocStore(opts = {}) {
+  return createDocStore({ ...opts, bucket: 'study-rooms' });
+}
+
+// Personal Pads use the same mechanism in their own private bucket.
+export function createPadDocStore(opts = {}) {
+  return createDocStore({ ...opts, bucket: 'pads' });
+}
+
+export function createDocStore({ env = process.env, fetchImpl = globalThis.fetch, bucket: BUCKET = 'study-rooms' } = {}) {
   const url = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').replace(/\/+$/, '');
   const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
   if (!url || !key || typeof fetchImpl !== 'function') return null;

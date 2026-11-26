@@ -1,9 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createAppServer } from '../server/index.mjs';
+import { BoardStore } from '../server/store.mjs';
 
 async function startServer() {
-  const server = createAppServer();
+  // Its own Pad file, so runs never pile boxes into the developer's local Pad.
+  const store = new BoardStore(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'openhop-guest-')), 'board.json'));
+  const server = createAppServer({ store });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
   return { server, baseUrl: `http://127.0.0.1:${port}` };
