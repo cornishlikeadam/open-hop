@@ -15,10 +15,54 @@ import { BoardStore } from './store.mjs';
 import { generateDesignVariants } from './generator.mjs';
 import { loadLocalEnv, detectConfiguredProvider } from './env.mjs';
 import { OPENBOT_HARNESSES } from './computer-runtime.mjs';
+import { runScreenAwareTabChat, fetchYouTubeMeta } from './tab-ai.mjs';
 
 loadLocalEnv();
 
-const AVATAR_COLORS = ['#b82914', '#1254a1', '#2b7a57', '#7c3f1c', '#5b3a82'];
+const AVATAR_COLORS = ['#d93829', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#b82914', '#1254a1', '#2b7a57', '#7c3f1c', '#5b3a82'];
+
+const DEFAULT_PROFILES = {
+  kendren: {
+    handle: 'kendren',
+    displayName: 'Kendren',
+    role: 'Founder · Robotic Discipline',
+    bio: 'Building Open Hop & Lamp Bunny Mini — tactile clay hardware meets live multiplayer mind-map computers.',
+    vibe: 'Tuning 90s clay arcade pads',
+    color: '#d93829',
+    plan: 'free',
+    lampBunnyPaired: true,
+  },
+  maya: {
+    handle: 'maya',
+    displayName: 'Maya Chen',
+    role: 'Industrial Designer',
+    bio: 'Sculpting matte clay silhouettes, 2700K optics, and spatial sound cues.',
+    vibe: 'Reviewing Lamp Bunny shaders',
+    color: '#2563eb',
+    plan: 'free',
+    lampBunnyPaired: true,
+  },
+  devon: {
+    handle: 'devon',
+    displayName: 'Devon Brooks',
+    role: 'Systems Builder',
+    bio: 'Open-source terminals, WebRTC voice rooms, and zero-bloat local agents.',
+    vibe: 'Wiring real xterm sandboxes',
+    color: '#16a34a',
+    plan: 'free',
+    lampBunnyPaired: false,
+  },
+  aria: {
+    handle: 'aria',
+    displayName: 'Aria Vance',
+    role: 'Creative Researcher',
+    bio: 'Collecting 90s hardware references, YouTube deep dives, and offline knowledge libraries.',
+    vibe: 'Curating moodboard tabs',
+    color: '#7c3aed',
+    plan: 'free',
+    lampBunnyPaired: false,
+  },
+};
 
 function readJson(req, limit = 256 * 1024) {
   if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) {
@@ -91,6 +135,24 @@ export function createRequestHandler({
   fetchImpl = fetch,
 } = {}) {
   const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+  const profiles = new Map(Object.entries(DEFAULT_PROFILES));
+
+  function getOrBuildProfile(handle, fallback = {}) {
+    const key = String(handle || '').trim().replace(/^@+/, '').toLowerCase();
+    if (!key) return null;
+    const existing = profiles.get(key);
+    if (existing) return existing;
+    return {
+      handle: key,
+      displayName: fallback.displayName || key,
+      role: fallback.role || 'Builder',
+      bio: fallback.bio || 'Exploring Open Hop live mind-map computers.',
+      vibe: fallback.vibe || 'Live on the pad',
+      color: fallback.color || '#2563eb',
+      plan: 'free',
+      lampBunnyPaired: Boolean(fallback.lampBunnyPaired),
+    };
+  }
 
   function getSession(req) {
     const cookies = parseCookies(req.headers.cookie);
@@ -102,7 +164,7 @@ export function createRequestHandler({
     if (session) {
       return { id: session.uid, handle: session.handle, role: session.role, color: session.color, signedIn: true };
     }
-    return { id: 'guest-hopper', handle: 'guest-hopper', role: 'Guest', color: '#1254a1', signedIn: false };
+    return { id: 'guest-hopper', handle: 'guest-hopper', role: 'Guest', color: '#2563eb', signedIn: false };
   }
 
   function ensureCsrfCookie(req) {
@@ -150,7 +212,10 @@ export function createRequestHandler({
           computers: { active: b.threads.length, max: b.maxComputers || 20 },
           approvalsWaiting: (b.approvals || []).filter((a) => a.status === 'waiting').length,
           aiProvider: cfg ? { provider: cfg.provider, model: cfg.model } : null,
-          upstreamComputerSupervisor: Boolean(process.env.COMPUTER_SUPERVISOR_URL || process.env.OPENBOT_URL),
+          supabaseConfigured: Boolean(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL),
+          upstreamComputerSupervisor: Boolean(
+            process.env.COMPUTER_SUPERVISOR_URL || process.env.OPENBOT_URL || process.env.OPEN_HOP_VM_SUPERVISOR_URL
+          ),
           harnesses: OPENBOT_HARNESSES.length,
         });
       }
@@ -160,16 +225,27 @@ export function createRequestHandler({
         return send(res, 200, { harnesses: OPENBOT_HARNESSES });
       }
 
-      // GET /api/session -> returns current signed-cookie session + CSRF token
+      // GET /api/session -> returns current signed-cookie session + CSRF token + profile
       if (method === 'GET' && pathname === '/api/session') {
         const session = getSession(req);
         const { csrfToken, cookie } = ensureCsrfCookie(req);
+        const prof = session ? getOrBuildProfile(session.handle, session) : null;
         return send(
           res,
           200,
           {
             user: session
-              ? { id: session.uid, handle: session.handle, role: session.role, color: session.color }
+              ? {
+                  id: session.uid,
+                  handle: session.handle,
+                  role: session.role,
+                  color: session.color,
+                  displayName: prof?.displayName || session.handle,
+                  bio: prof?.bio || '',
+                  vibe: prof?.vibe || '',
+                  plan: prof?.plan || 'free',
+                  lampBunnyPaired: Boolean(prof?.lampBunnyPaired),
+                }
               : null,
             csrfToken,
           },
@@ -177,7 +253,7 @@ export function createRequestHandler({
         );
       }
 
-      // POST /api/session -> clean-room handle sign-in (issues HttpOnly signed cookie)
+      // POST /api/session -> rich handle onboarding & sign-in (issues HttpOnly signed cookie)
       if (method === 'POST' && pathname === '/api/session') {
         const guard = verifyWriteGuard(req);
         if (!guard.ok) return send(res, guard.status, { error: guard.error });
@@ -188,16 +264,35 @@ export function createRequestHandler({
             error: 'Use 2–24 letters, numbers, hyphens, or underscores for your handle.',
           });
         }
-        const role = ['Designer', 'Builder', 'Guest'].includes(body.role) ? body.role : 'Designer';
+        const role = String(body.role || 'Builder').trim().slice(0, 32) || 'Builder';
         const color = AVATAR_COLORS.includes(body.color)
           ? body.color
           : AVATAR_COLORS[rawHandle.length % AVATAR_COLORS.length];
+        const handleKey = rawHandle.toLowerCase();
+        const existing = profiles.get(handleKey) || {};
+        const nextProfile = {
+          handle: handleKey,
+          displayName: String(body.displayName || existing.displayName || rawHandle).trim().slice(0, 40),
+          role,
+          bio: String(body.bio ?? existing.bio ?? 'Hanging out and shipping on Open Hop.').trim().slice(0, 180),
+          vibe: String(body.vibe ?? existing.vibe ?? 'Browsing + building live').trim().slice(0, 64),
+          color,
+          plan: existing.plan || 'free',
+          lampBunnyPaired: body.lampBunnyPaired !== undefined ? Boolean(body.lampBunnyPaired) : Boolean(existing.lampBunnyPaired),
+          updatedAt: Date.now(),
+        };
+        profiles.set(handleKey, nextProfile);
 
         const user = {
-          id: `u-${crypto.createHash('sha256').update(rawHandle.toLowerCase()).digest('hex').slice(0, 10)}`,
-          handle: rawHandle.toLowerCase(),
+          id: `u-${crypto.createHash('sha256').update(handleKey).digest('hex').slice(0, 10)}`,
+          handle: handleKey,
           role,
           color,
+          displayName: nextProfile.displayName,
+          bio: nextProfile.bio,
+          vibe: nextProfile.vibe,
+          plan: nextProfile.plan,
+          lampBunnyPaired: nextProfile.lampBunnyPaired,
         };
         const token = signSession(user, secret);
         const sessionCookie = serializeCookie(SESSION_COOKIE, token, {
@@ -206,7 +301,7 @@ export function createRequestHandler({
           secure: isProd,
           maxAge: SESSION_TTL_SECONDS,
         });
-        return send(res, 200, { user }, [sessionCookie]);
+        return send(res, 200, { user, profile: nextProfile }, [sessionCookie]);
       }
 
       // DELETE /api/session -> sign out (expires HttpOnly cookie)
@@ -581,6 +676,57 @@ export function createRequestHandler({
         if (!guard.ok) return send(res, guard.status, { error: guard.error });
         const body = await readJson(req);
         const result = await generateDesignVariants(body);
+        return send(res, 200, result);
+      }
+
+      // GET /api/profiles -> list known profiles
+      if (method === 'GET' && pathname === '/api/profiles') {
+        return send(res, 200, { profiles: Array.from(profiles.values()) });
+      }
+
+      // GET /api/profiles/:handle -> clickable @handle profile details + authored tabs/notes count
+      const profMatch = pathname.match(/^\/api\/profiles\/([^/]+)$/);
+      if (method === 'GET' && profMatch) {
+        const handle = decodeURIComponent(profMatch[1]).replace(/^@+/, '').toLowerCase();
+        const profile = getOrBuildProfile(handle);
+        const b = store.getBoard();
+        const notesCount = (b.threads || []).reduce(
+          (sum, t) => sum + (t.messages || []).filter((m) => m.author?.handle?.toLowerCase() === handle).length,
+          0
+        );
+        const tabs = (b.threads || [])
+          .filter((t) => (t.messages || []).some((m) => m.author?.handle?.toLowerCase() === handle))
+          .map((t) => ({ id: t.id, computerId: t.computerId, title: t.title, url: t.browser?.url || t.contextUrl }));
+        return send(res, 200, { profile: { ...profile, notesCount, tabs } });
+      }
+
+      // GET /api/youtube/meta?url=... -> real YouTube oEmbed lookup (no API key needed)
+      if (method === 'GET' && pathname === '/api/youtube/meta') {
+        const rawUrl = url.searchParams.get('url') || '';
+        const meta = await fetchYouTubeMeta(rawUrl, fetchImpl);
+        if (!meta) return send(res, 400, { error: 'Not a valid YouTube URL.' });
+        return send(res, 200, { youtube: meta });
+      }
+
+      // POST /api/ai/tab-chat -> real Screen-Aware AI inside any tab (supports Groq/Gemini/OpenRouter/OpenAI/Anthropic/Ollama + BYOK)
+      if (method === 'POST' && pathname === '/api/ai/tab-chat') {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const body = await readJson(req);
+        const threadId = String(body.threadId || '');
+        const question = String(body.question || '').trim();
+        if (!question) return send(res, 400, { error: 'Ask a question for the screen-aware AI.' });
+        const b = store.getBoard();
+        const thread = (b.threads || []).find((t) => t.id === threadId) || body.tabContext || null;
+        const byok = body.byok && body.byok.apiKey ? body.byok : null;
+        const result = await runScreenAwareTabChat({
+          thread,
+          question,
+          terminalOutput: body.terminalOutput || '',
+          byok,
+          env: process.env,
+          fetchImpl,
+        });
         return send(res, 200, result);
       }
 

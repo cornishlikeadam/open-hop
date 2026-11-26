@@ -1,12 +1,14 @@
 :root {
-  /* Robotic Discipline · Studio Paper & Tactile Instrument Tokens */
+  /* Open Hop · Direction A: Warm Sculpted Clay × 90s Toy Hardware */
   --clay-cream: #f5efe2;
   --clay-sand: #ebe3d2;
   --clay-sky: #e7f1f8;
   --pop-ink: #141210;
-  --pop-red: #cf2e16;
+  --pop-red: #e03c31;
   --pop-yellow: #eab308;
-  --pop-cobalt: #15549c;
+  --pop-cobalt: #2563eb;
+  --pop-mint: #22c55e;
+  --arcade-grad: linear-gradient(135deg, #e03c31 0%, #eab308 36%, #22c55e 70%, #2563eb 100%);
 
   /* Surface & Ink Hierarchy */
   --color-bg: var(--clay-cream);
@@ -15,24 +17,25 @@
   --color-peach: #f9f1d8;
   --color-peach-soft: #fcf7e6;
   --color-ink: var(--pop-ink);
-  --color-ink-2: #423c34;
+  --color-ink-2: #3f3932;
   --color-muted: #696055;
+  --color-grid-dot: rgba(20, 18, 16, 0.14);
 
-  /* Hairline vs Instrument Borders (hierarchy instead of uniform heavy outlines) */
+  /* Hairline vs Instrument Borders */
   --color-line: rgba(20, 18, 16, 0.14);
   --color-line-med: rgba(20, 18, 16, 0.28);
   --color-line-strong: var(--pop-ink);
 
   /* Signal Accents (WCAG 2.1 AA verified) */
   --color-accent: var(--pop-red);
-  --color-accent-strong: #b82914;
-  --color-accent-hover: #96200f;
+  --color-accent-strong: #c82e23;
+  --color-accent-hover: #a72219;
   --color-accent-on-dark: #f7cf47;
   --color-on-accent: #fffdf9;
-  --color-sage: #256d4d;
-  --color-sage-soft: #e2f3ea;
-  --color-sage-ink: #154630;
-  --color-cobalt-soft: #e5effa;
+  --color-sage: #1c7c54;
+  --color-sage-soft: #e2f5eb;
+  --color-sage-ink: #114c33;
+  --color-cobalt-soft: #e6effd;
   --color-amber: #a84d06;
   --color-amber-soft: #fef3c7;
   --color-amber-ink: #5c2800;
@@ -43,16 +46,17 @@
   --font-serif: 'Brygada 1918', Georgia, serif;
   --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
 
-  /* Geometry & Tactile Elevation */
+  /* Geometry & Tactile Sculpted Clay Elevation */
   --radius-sm: 10px;
   --radius-card: 18px;
   --radius-lg: 24px;
   --radius-pill: 999px;
   --stroke-pop: 1.5px;
   --shadow-offset: 2px;
+  --clay-bevel: inset 0 2px 0 rgba(255, 255, 255, 0.78), inset 0 -2px 0 rgba(20, 18, 16, 0.08);
   --shadow-1: 0 1px 2px rgba(20, 18, 16, 0.06), 0 2px 6px rgba(20, 18, 16, 0.04);
-  --shadow-2: 0 2px 6px rgba(20, 18, 16, 0.06), 0 14px 30px -10px rgba(20, 18, 16, 0.12);
-  --shadow-3: 0 10px 24px rgba(20, 18, 16, 0.10), 0 28px 56px -14px rgba(20, 18, 16, 0.20);
+  --shadow-2: 0 2px 6px rgba(20, 18, 16, 0.07), 0 14px 30px -10px rgba(20, 18, 16, 0.14);
+  --shadow-3: 0 10px 24px rgba(20, 18, 16, 0.12), 0 28px 56px -14px rgba(20, 18, 16, 0.22);
   --shadow-tactile: var(--shadow-offset) var(--shadow-offset) 0 var(--color-ink);
 
   /* Motion */
@@ -60,6 +64,54 @@
   --dur-base: 220ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --tap: 40px;
+}
+
+/* Open Hop · Direction B: Obsidian 90s Arcade CRT (Zero brown/amber · Multicolor arcade gradients) */
+[data-theme='dark'] {
+  --clay-cream: #111116;
+  --clay-sand: #1c1e29;
+  --clay-sky: #172336;
+  --pop-ink: #f3f4f8;
+  --pop-red: #f43f5e;
+  --pop-yellow: #38bdf8;
+  --pop-cobalt: #38bdf8;
+  --pop-mint: #34d399;
+  --arcade-grad: linear-gradient(135deg, #38bdf8 0%, #34d399 35%, #a855f7 68%, #f43f5e 100%);
+
+  --color-bg: #111116;
+  --color-surface: #1b1d26;
+  --color-surface-2: #242736;
+  --color-peach: #202336;
+  --color-peach-soft: #181b28;
+  --color-ink: #f3f4f8;
+  --color-ink-2: #cdd2e2;
+  --color-muted: #9097b2;
+  --color-grid-dot: rgba(148, 163, 204, 0.2);
+
+  --color-line: rgba(148, 163, 204, 0.18);
+  --color-line-med: rgba(148, 163, 204, 0.32);
+  --color-line-strong: #38bdf8;
+
+  --color-accent: #f43f5e;
+  --color-accent-strong: #e11d48;
+  --color-accent-hover: #be123c;
+  --color-accent-on-dark: #34d399;
+  --color-on-accent: #ffffff;
+  --color-sage: #34d399;
+  --color-sage-soft: rgba(52, 211, 153, 0.16);
+  --color-sage-ink: #6ee7b7;
+  --color-cobalt-soft: rgba(56, 189, 248, 0.16);
+  /* Cool arcade violet/cyan in place of amber so zero brown/amber appears in Dark Mode */
+  --color-amber: #a855f7;
+  --color-amber-soft: rgba(168, 85, 247, 0.18);
+  --color-amber-ink: #e9d5ff;
+  --color-focus: #38bdf8;
+
+  --clay-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.11), inset 0 -2px 0 rgba(0, 0, 0, 0.42);
+  --shadow-1: 0 2px 6px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 6px 20px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(168, 85, 247, 0.14);
+  --shadow-3: 0 14px 36px rgba(0, 0, 0, 0.65), 0 0 28px rgba(56, 189, 248, 0.12);
+  --shadow-tactile: 0 0 0 1.5px rgba(56, 189, 248, 0.5), 0 4px 14px rgba(168, 85, 247, 0.22);
 }
 
 @media (prefers-reduced-motion: reduce) {

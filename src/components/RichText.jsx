@@ -2,9 +2,9 @@ import React from 'react';
 
 /**
  * Clean-room inline rich-text renderer (no innerHTML / XSS-safe).
- * Formats @handles, **bold**, and `inline code` into tactile Pop-Clay spans.
+ * Makes @handles clickable profile links when onSelectHandle is provided.
  */
-export default function RichText({ text }) {
+export default function RichText({ text, onSelectHandle }) {
   const input = String(text || '');
   const tokenRe = /(@[a-zA-Z0-9_-]+|\*\*[^*]+\*\*|`[^`]+`)/g;
   const parts = input.split(tokenRe);
@@ -12,8 +12,25 @@ export default function RichText({ text }) {
   return parts.map((part, idx) => {
     if (!part) return null;
     if (part.startsWith('@') && part.length > 1) {
+      const handle = part.slice(1);
+      if (onSelectHandle) {
+        return (
+          <button
+            key={idx}
+            type="button"
+            className="mention mention--clickable"
+            onClick={(ev) => {
+              ev.stopPropagation();
+              onSelectHandle(handle);
+            }}
+            title={`View @${handle}'s profile`}
+          >
+            {part}
+          </button>
+        );
+      }
       return (
-        <span key={idx} className="mention-pill">
+        <span key={idx} className="mention">
           {part}
         </span>
       );

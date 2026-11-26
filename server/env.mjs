@@ -30,19 +30,32 @@ export function loadLocalEnv(filePath = ENV_LOCAL_PATH) {
   }
 }
 
-export function detectConfiguredProvider(env = process.env) {
-  if (env.ANTHROPIC_API_KEY) {
+export function detectConfiguredProvider(env = process.env, byok = null) {
+  if (byok?.apiKey && byok?.provider) {
+    const p = String(byok.provider).toLowerCase();
+    const defaultModels = {
+      groq: 'llama-3.3-70b-versatile',
+      gemini: 'gemini-2.5-flash',
+      openrouter: 'meta-llama/llama-3.3-70b-instruct:free',
+      openai: 'gpt-4o-mini',
+      anthropic: 'claude-3-5-haiku-latest',
+      ollama: 'llama3.2',
+    };
     return {
-      provider: 'anthropic',
-      model: env.ANTHROPIC_MODEL || 'claude-3-5-haiku-latest',
-      apiKey: env.ANTHROPIC_API_KEY,
+      provider: p,
+      model: byok.model || defaultModels[p] || 'llama-3.3-70b-versatile',
+      apiKey: byok.apiKey,
+      baseUrl: byok.baseUrl || null,
+      source: 'byok',
     };
   }
-  if (env.OPENAI_API_KEY) {
+
+  if (env.GROQ_API_KEY) {
     return {
-      provider: 'openai',
-      model: env.OPENAI_MODEL || 'gpt-4o-mini',
-      apiKey: env.OPENAI_API_KEY,
+      provider: 'groq',
+      model: env.GROQ_MODEL || 'llama-3.3-70b-versatile',
+      apiKey: env.GROQ_API_KEY,
+      source: 'env',
     };
   }
   if (env.GEMINI_API_KEY || env.GOOGLE_API_KEY) {
@@ -50,13 +63,40 @@ export function detectConfiguredProvider(env = process.env) {
       provider: 'gemini',
       model: env.GEMINI_MODEL || 'gemini-2.5-flash',
       apiKey: env.GEMINI_API_KEY || env.GOOGLE_API_KEY,
+      source: 'env',
     };
   }
   if (env.OPENROUTER_API_KEY) {
     return {
       provider: 'openrouter',
-      model: env.OPENROUTER_MODEL || 'openai/gpt-4o-mini',
+      model: env.OPENROUTER_MODEL || 'meta-llama/llama-3.3-70b-instruct:free',
       apiKey: env.OPENROUTER_API_KEY,
+      source: 'env',
+    };
+  }
+  if (env.ANTHROPIC_API_KEY) {
+    return {
+      provider: 'anthropic',
+      model: env.ANTHROPIC_MODEL || 'claude-3-5-haiku-latest',
+      apiKey: env.ANTHROPIC_API_KEY,
+      source: 'env',
+    };
+  }
+  if (env.OPENAI_API_KEY) {
+    return {
+      provider: 'openai',
+      model: env.OPENAI_MODEL || 'gpt-4o-mini',
+      apiKey: env.OPENAI_API_KEY,
+      source: 'env',
+    };
+  }
+  if (env.OLLAMA_BASE_URL) {
+    return {
+      provider: 'ollama',
+      model: env.OLLAMA_MODEL || 'llama3.2',
+      apiKey: 'ollama',
+      baseUrl: env.OLLAMA_BASE_URL,
+      source: 'env',
     };
   }
   return null;

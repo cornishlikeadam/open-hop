@@ -24,13 +24,28 @@ import {
   Save,
   ClipboardList,
   SlidersHorizontal,
+  ExternalLink,
+  KeyRound,
 } from 'lucide-react';
 import ContextStage from './ContextStage';
 import RichText from './RichText';
+import RealTerminal from './RealTerminal';
 
 const QUICK_REACTIONS = ['+1', 'Seen', 'Ship'];
 
-const QUICK_PROMPTS = [
+const QUICK_AI_PROMPTS = [
+  { label: 'What’s on screen?', cmd: 'Summarize what is on this tab right now and give me 3 sharp next steps.' },
+  { label: 'Review files', cmd: 'Review the workspace files in this tab and flag anything missing.' },
+  { label: 'Explain terminal', cmd: 'Look at my recent terminal output and explain what happened or what to run next.' },
+];
+
+const QUICK_YT_PROMPTS = [
+  { label: 'Video rundown', cmd: 'Based on this YouTube tab, give me a fast breakdown and questions to watch for.' },
+  { label: 'Turn into notes', cmd: 'Draft structured study/builder notes I can save to this tab’s workspace.' },
+  { label: 'Related angle', cmd: 'Give me 3 creative startup or build angles inspired by this video.' },
+];
+
+const QUICK_TOOL_PROMPTS = [
   { label: 'Snapshot', cmd: 'snapshot this page' },
   { label: 'List files', cmd: 'list workspace files' },
   { label: 'example.com', cmd: 'go to https://example.com' },
@@ -38,6 +53,27 @@ const QUICK_PROMPTS = [
 ];
 
 const QUICK_SHELL = ['ls', 'pwd', 'cat README.md', 'uname', 'env'];
+
+function extractYouTubeId(rawUrl) {
+  if (!rawUrl) return null;
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+    if (host === 'youtu.be') {
+      const id = u.pathname.replace(/^\/+/, '').split('/')[0];
+      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+    }
+    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
+      const v = u.searchParams.get('v');
+      if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+      const m = u.pathname.match(/^\/(?:embed|shorts|live)\/([a-zA-Z0-9_-]{11})/);
+      if (m) return m[1];
+    }
+  } catch {
+    // ignore malformed URL
+  }
+  return null;
+}
 
 function formatAgo(ts) {
   const diff = Math.max(0, Math.floor((Date.now() - ts) / 60000));
@@ -66,6 +102,9 @@ export default function ThreadSplitModal({
   onMarkResolution,
   onPostReply,
   onRunComputer,
+  onAskTabAi,
+  onOpenAiSettings,
+  onSelectHandle,
   onComputerLifecycle,
   onUpdatePermissions,
   onComputerControl,
@@ -79,6 +118,8 @@ export default function ThreadSplitModal({
 }) {
   const [replyBody, setReplyBody] = useState('');
   const [cmdInput, setCmdInput] = useState('');
+  const [barMode, setBarMode] = useState('ai'); // 'ai' | 'tool'
+  const [aiReply, setAiReply] = useState(null);
   const [activePinId, setActivePinId] = useState(null);
   const [busy, setBusy] = useState(false);
   const [showMetaPop, setShowMetaPop] = useState(false);
@@ -97,6 +138,7 @@ export default function ThreadSplitModal({
   const [shellInput, setShellInput] = useState('ls');
   const [shellActor, setShellActor] = useState('owner'); // 'owner' | 'agent'
   const [shellOutput, setShellOutput] = useState('');
+  const [terminalOutput, setTerminalOutput] = useState('');
   const [handoffTarget, setHandoffTarget] = useState('');
   const [handoffNote, setHandoffNote] = useState('');
   const [selectedSkillId, setSelectedSkillId] = useState('');
@@ -112,6 +154,7 @@ export default function ThreadSplitModal({
     if (!thread) return;
     setUrlInput(thread.browser?.url || thread.contextUrl || 'https://example.com');
     setShowMetaPop(false);
+    setAiReply(null);
     const firstFile = Object.keys(thread.files || {}).sort()[0] || '';
     setSelectedFile((prev) => (prev && thread.files?.[prev] !== undefined ? prev : firstFile));
     setFileDraft((prev) => {
@@ -141,6 +184,8 @@ export default function ThreadSplitModal({
 
   if (!thread) return null;
 
+  const activeUrl = thread.browser?.url || thread.contextUrl || '';
+  const youtubeId = extractYouTubeId(activeUrl);
   const threadPins = pins.filter((p) => p.threadId === thread.id);
   const isStarred = user && thread.starredBy?.includes(user.id);
   const computerState = thread.computerState || 'running';
@@ -172,26 +217,38 @@ export default function ThreadSplitModal({
     }
   };
 
-  const handleRunCommand = async (e) => {
-    e.preventDefault();
-    if (!cmdInput.trim() || !onRunComputer) return;
+  const runBarQuery = async (text) => {
+    const clean = text.trim();
+    if (!clean) return;
     setBusy(true);
     try {
-      await onRunComputer(thread.id, cmdInput.trim());
+      if (barMode === 'ai' && onAskTabAi) {
+        const res = await onAskTabAi(thread.id, clean, terminalOutput);
+        if (res) {
+          setAiReply({
+            question: clean,
+            answer: res.answer,
+            mode: res.mode,
+            provider: res.provider,
+            model: res.model,
+          });
+        }
+      } else if (onRunComputer) {
+        await onRunComputer(thread.id, clean);
+      }
       setCmdInput('');
     } finally {
       setBusy(false);
     }
   };
 
+  const handleRunCommand = async (e) => {
+    e.preventDefault();
+    await runBarQuery(cmdInput);
+  };
+
   const handleQuickPrompt = async (cmd) => {
-    if (!onRunComputer) return;
-    setBusy(true);
-    try {
-      await onRunComputer(thread.id, cmd);
-    } finally {
-      setBusy(false);
-    }
+    await runBarQuery(cmd);
   };
 
   const handleNavigate = async (e) => {
@@ -587,16 +644,39 @@ export default function ThreadSplitModal({
                           {thread.browser?.title || thread.title}
                         </strong>
                         <span className="browser-viewport__url">
-                          {thread.browser?.url || thread.contextUrl}
+                          {activeUrl}
                         </span>
                       </div>
-                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                        {activeUrl.startsWith('http') && (
+                          <a
+                            href={activeUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="btn btn-sm"
+                            title="Open site in a new browser tab"
+                          >
+                            <ExternalLink size={12} /> Open
+                          </a>
+                        )}
                         <span className="mono-tag">HTTP {thread.browser?.statusCode || 200}</span>
                         <span className="mono-tag mono-tag--cobalt">
                           SNAP #{thread.browser?.snapshotId || 1}
                         </span>
                       </div>
                     </div>
+
+                    {youtubeId && (
+                      <div className="yt-embed-shell">
+                        <iframe
+                          className="yt-embed-frame"
+                          src={`https://www.youtube-nocookie.com/embed/${youtubeId}?rel=0`}
+                          title={thread.browser?.title || thread.title || 'YouTube player'}
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                        />
+                      </div>
+                    )}
 
                     {thread.browser?.description && (
                       <p className="browser-viewport__desc">{thread.browser.description}</p>
@@ -707,9 +787,16 @@ export default function ThreadSplitModal({
             {/* TAB 3: SHELL, POLICY, HARNESS, HANDOFF & SKILLS */}
             {workbenchTab === 'shell' && (
               <div className="workbench-content workbench-scroll">
+                <RealTerminal
+                  thread={thread}
+                  disabled={busy || !perms.shell}
+                  onOutputChange={setTerminalOutput}
+                  onExecFallback={(cmd) => onComputerAction?.(thread.id, 'exec', { command: cmd }, shellActor)}
+                />
+
                 <div className="wb-card">
                   <div className="wb-card__head">
-                    <span className="brand-eyebrow">SANDBOXED SHELL · {thread.computerId}</span>
+                    <span className="brand-eyebrow">POLICY GATE TESTER · {thread.computerId}</span>
                     <div className="segmented-mini">
                       <button
                         type="button"
@@ -904,25 +991,106 @@ export default function ThreadSplitModal({
               </div>
             )}
 
-            {/* DOCKED AGENT COMMAND BAR (Screen above, command line below) */}
+            {/* SCREEN-AWARE AI RESPONSE CARD (shown when AI answered inside this tab) */}
+            {aiReply && (
+              <div className="ai-tab-reply" role="region" aria-label="Screen-aware AI response">
+                <div className="ai-tab-reply__head">
+                  <span className="mono-tag mono-tag--cobalt">
+                    <Sparkles size={11} />{' '}
+                    {aiReply.provider
+                      ? `${aiReply.provider.toUpperCase()} · ${aiReply.model}`
+                      : 'SCREEN-AWARE AI'}
+                  </span>
+                  <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                    {aiReply.mode === 'needs-key' && onOpenAiSettings && (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        onClick={onOpenAiSettings}
+                      >
+                        <KeyRound size={11} /> Add Free AI Key
+                      </button>
+                    )}
+                    {user && aiReply.answer && (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={busy}
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await onPostReply(
+                              thread.id,
+                              `[Screen-Aware AI · ${aiReply.provider || 'local'}]\nQ: ${aiReply.question}\n\n${aiReply.answer}`
+                            );
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        Pin to Thread
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="pad-icon-close"
+                      aria-label="Dismiss AI reply"
+                      onClick={() => setAiReply(null)}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                </div>
+                <div className="ai-tab-reply__q">Q: {aiReply.question}</div>
+                <div className="ai-tab-reply__body">{aiReply.answer}</div>
+              </div>
+            )}
+
+            {/* DOCKED SCREEN-AWARE AI & AGENT COMMAND BAR */}
             <form className="vm-command-bar" onSubmit={handleRunCommand}>
               <div className="vm-command-bar__row">
-                <span className="vm-command-bar__label">
-                  <Zap size={12} /> Agent
-                </span>
+                <div className="segmented-mini" role="group" aria-label="Tab command mode">
+                  <button
+                    type="button"
+                    className={`segmented-mini__btn ${barMode === 'ai' ? 'segmented-mini__btn--active' : ''}`}
+                    onClick={() => setBarMode('ai')}
+                    title="Ask Screen-Aware AI about this YouTube video, webpage, files, or terminal"
+                  >
+                    <Sparkles size={11} /> Ask AI
+                  </button>
+                  <button
+                    type="button"
+                    className={`segmented-mini__btn ${barMode === 'tool' ? 'segmented-mini__btn--active' : ''}`}
+                    onClick={() => setBarMode('tool')}
+                    title="Run direct OpenBot browser/file/shell tool actions"
+                  >
+                    <Zap size={11} /> Tool
+                  </button>
+                </div>
                 <input
                   className="vm-command-bar__input"
                   value={cmdInput}
                   onChange={(e) => setCmdInput(e.target.value)}
                   disabled={busy}
-                  placeholder={`Command ${thread.computerId || 'VM-01'} (browse URL, inspect files, or run shell)…`}
+                  placeholder={
+                    barMode === 'ai'
+                      ? youtubeId
+                        ? 'Ask AI about this YouTube video or brainstorm next steps…'
+                        : `Ask Screen-Aware AI about ${thread.title} (sees URL, DOM, files & terminal)…`
+                      : `Run tool on ${thread.computerId || 'VM-01'} (go to URL, snapshot, list files, run ls)…`
+                  }
                 />
                 <button type="submit" className="btn btn-sm btn-primary" disabled={busy || !cmdInput.trim()}>
-                  {busy ? 'Running…' : 'Run'}
+                  {busy ? 'Thinking…' : barMode === 'ai' ? 'Ask' : 'Run'}
                 </button>
               </div>
               <div className="vm-quick-chips">
-                {QUICK_PROMPTS.map((q) => (
+                {(barMode === 'ai'
+                  ? youtubeId
+                    ? QUICK_YT_PROMPTS
+                    : QUICK_AI_PROMPTS
+                  : QUICK_TOOL_PROMPTS
+                ).map((q) => (
                   <button
                     key={q.label}
                     type="button"
@@ -963,10 +1131,17 @@ export default function ThreadSplitModal({
                   >
                     <div className="msg-head">
                       <div className="msg-author">
-                        <span className="avatar-dot" style={{ background: msg.author?.color || '#141210' }}>
-                          {(msg.author?.handle || '?').slice(0, 2).toUpperCase()}
-                        </span>
-                        <span>@{msg.author?.handle}</span>
+                        <button
+                          type="button"
+                          className="msg-author-btn"
+                          onClick={() => msg.author?.handle && onSelectHandle?.(msg.author.handle)}
+                          title={`Open @${msg.author?.handle}'s profile`}
+                        >
+                          <span className="avatar-dot" style={{ background: msg.author?.color || '#141210' }}>
+                            {(msg.author?.handle || '?').slice(0, 2).toUpperCase()}
+                          </span>
+                          <span>@{msg.author?.handle}</span>
+                        </button>
                         <span className="msg-meta">
                           {msg.author?.role} · {formatAgo(msg.createdAt)}
                         </span>
@@ -983,7 +1158,7 @@ export default function ThreadSplitModal({
                     )}
 
                     <p className="msg-body">
-                      <RichText text={msg.body} />
+                      <RichText text={msg.body} onSelectHandle={onSelectHandle} />
                     </p>
 
                     <div className="msg-actions">

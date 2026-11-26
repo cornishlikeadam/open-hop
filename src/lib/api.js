@@ -50,11 +50,11 @@ export async function fetchSession() {
   return data;
 }
 
-export async function signInHandle({ handle, role, color }) {
+export async function signInHandle({ handle, displayName, role, bio, vibe, color, lampBunnyPaired }) {
   if (!cachedCsrf) await fetchSession();
   const data = await request('/api/session', {
     method: 'POST',
-    body: { handle, role, color },
+    body: { handle, displayName, role, bio, vibe, color, lampBunnyPaired },
   });
   broadcastSync('session');
   return data;
@@ -292,4 +292,20 @@ export async function fetchOverlayStatus() {
 export async function generateVariants(payload) {
   if (!cachedCsrf) await fetchSession();
   return request('/api/overlay/generate', { method: 'POST', body: payload });
+}
+
+export async function fetchProfile(handle) {
+  return request(`/api/profiles/${encodeURIComponent(String(handle || '').replace(/^@+/, ''))}`);
+}
+
+export async function fetchYouTubeMeta(url) {
+  return request(`/api/youtube/meta?url=${encodeURIComponent(url)}`);
+}
+
+export async function askScreenAwareAi({ threadId, question, terminalOutput = '', byok = null, tabContext = null }) {
+  if (!cachedCsrf) await fetchSession();
+  return request('/api/ai/tab-chat', {
+    method: 'POST',
+    body: { threadId, question, terminalOutput, byok, tabContext },
+  });
 }

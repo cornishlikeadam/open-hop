@@ -3,8 +3,6 @@ import { MotionConfig, motion, AnimatePresence } from 'framer-motion';
 import {
   Globe,
   Plus,
-  LogOut,
-  UserCheck,
   User,
   X,
   Compass,
@@ -12,6 +10,15 @@ import {
   Info,
   ShieldCheck,
   ShieldAlert,
+  Sun,
+  Moon,
+  Search,
+  Youtube,
+  Terminal,
+  ShoppingBag,
+  Crown,
+  Video,
+  Mic,
 } from 'lucide-react';
 import {
   fetchSession,
@@ -43,14 +50,17 @@ import {
   voteRoomPoll,
   broadcastCursor,
   onSync,
+  askScreenAwareAi,
 } from './lib/api';
+import { joinRoomRealtime } from './lib/supabase';
+import { createVoiceMesh } from './lib/voiceRtc';
 import PadCanvas from './components/PadCanvas';
 import HopLabView from './components/HopLabView';
 import AboutView from './components/AboutView';
 import ThreadSplitModal from './components/ThreadSplitModal';
+import ProfileModal from './components/ProfileModal';
+import StrangerModePanel from './components/StrangerModePanel';
 import DesignOverlay from './components/DesignOverlay';
-
-const AVATAR_SWATCHES = ['#b82914', '#1254a1', '#2b7a57', '#7c3f1c', '#5b3a82'];
 
 const SITE_TABS = [
   { id: 'pad', label: 'Pad', icon: Compass },
@@ -58,9 +68,68 @@ const SITE_TABS = [
   { id: 'about', label: 'About', icon: Info },
 ];
 
+const QUICK_SPAWN_PRESETS = [
+  {
+    id: 'youtube',
+    label: 'YouTube',
+    icon: Youtube,
+    title: 'YouTube Watch + AI',
+    url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+    specimenId: 'custom-note',
+    body: 'Live YouTube watch tab with Screen-Aware AI — paste any YouTube URL in the address bar and ask AI anything about it.',
+  },
+  {
+    id: 'terminal',
+    label: 'Terminal',
+    icon: Terminal,
+    title: 'Live Dev Terminal',
+    url: 'vm://webcontainer-shell',
+    specimenId: 'terminal-tab',
+    body: 'Real interactive in-browser terminal (xterm.js + WebContainer). Open the Shell & Policy tab to run live commands.',
+  },
+  {
+    id: 'inspo',
+    label: 'Inspo',
+    icon: Sparkles,
+    title: 'Design & Culture Inspo',
+    url: 'https://news.ycombinator.com',
+    specimenId: 'custom-note',
+    body: 'Daily scroll & inspiration desk tab — swap in any X, Instagram, Are.na, or HN link and capture DOM notes with AI.',
+  },
+  {
+    id: 'errand',
+    label: 'DoorDash',
+    icon: ShoppingBag,
+    title: 'Late-Night Fuel (DoorDash)',
+    url: 'https://www.doordash.com',
+    specimenId: 'custom-note',
+    body: 'Everyday errand tab right beside your work — ask AI to compare spots or coordinate a group order.',
+  },
+];
+
+function readSavedTheme() {
+  try {
+    const t = window.localStorage.getItem('openhop_theme');
+    return t === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
+function readSavedByok() {
+  try {
+    const raw = window.localStorage.getItem('openhop_byok');
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('pad'); // 'pad' | 'lab' | 'about'
+  const [theme, setTheme] = useState(readSavedTheme); // 'light' (Direction A Clay) | 'dark' (Direction B Arcade CRT)
   const [user, setUser] = useState(null);
+  const [byok, setByok] = useState(readSavedByok);
   const [board, setBoard] = useState({
     maxComputers: 20,
     room: null,
@@ -77,11 +146,24 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [activeThreadId, setActiveThreadId] = useState(null);
 
-  // Multiplayer group cursor visibility & multi-tab/cross-device cursors
+  // Multiplayer group cursor visibility, Supabase Realtime & WebRTC Voice
   const [showGroupCursors, setShowGroupCursors] = useState(true);
   const [remoteCursors, setRemoteCursors] = useState({});
   const clientIdRef = useRef(`tab-${Math.random().toString(36).slice(2, 9)}`);
   const lastPointerRef = useRef({ x: 640, y: 280 });
+  const rtRef = useRef(null);
+  const voiceRef = useRef(null);
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [voiceMuted, setVoiceMuted] = useState(false);
+  const [voiceSpeaking, setVoiceSpeaking] = useState(false);
+  const [voicePeers, setVoicePeers] = useState([]);
+
+  // Stranger Mode (max 3 boards per person = 6 visible together)
+  const [strangerActive, setStrangerActive] = useState(false);
+  const [strangerStatus, setStrangerStatus] = useState('idle'); // 'idle' | 'searching' | 'matched'
+  const [strangerPeer, setStrangerPeer] = useState(null);
+  const [strangerMyIds, setStrangerMyIds] = useState([]);
+  const [showProGate, setShowProGate] = useState(false);
 
   // Lamp Bunny Mini Extra Effects state
   const [bunnyEffects, setBunnyEffects] = useState({
@@ -91,14 +173,12 @@ export default function App() {
   });
   const [earPulseTick, setEarPulseTick] = useState(0);
 
-  // Simple browser-pad omnibar
+  // Search + Spawn browser-pad omnibar
   const [omniInput, setOmniInput] = useState('');
+  const [omniMode, setOmniMode] = useState('spawn'); // 'spawn' | 'search'
 
-  // Compact handle popover (top-right)
-  const [showAuthPop, setShowAuthPop] = useState(false);
-  const [handleInput, setHandleInput] = useState('');
-  const [roleInput, setRoleInput] = useState('Designer');
-  const [colorInput, setColorInput] = useState('#b82914');
+  // Unified Profile Modal ('onboarding' | 'view' | null)
+  const [profileModal, setProfileModal] = useState({ mode: null, handle: null });
 
   // Drop-on-paper modal (triggered by double-clicking paper)
   const [dropPrompt, setDropPrompt] = useState(null);
@@ -214,6 +294,142 @@ export default function App() {
     return () => clearInterval(timer);
   }, [user, activeThreadId, mergeLivePeers]);
 
+  // Sync Direction A (light) / Direction B (dark) theme to root
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem('openhop_theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  // Keep up to 3 default boards pre-selected for Stranger Mode
+  useEffect(() => {
+    setStrangerMyIds((prev) => {
+      const valid = prev.filter((id) => board.threads.some((t) => t.id === id));
+      if (valid.length > 0) return valid.slice(0, 3);
+      return board.threads.slice(0, 3).map((t) => t.id);
+    });
+  }, [board.threads]);
+
+  // Live Supabase Realtime + local BroadcastChannel mirror (Cursors, Ping, Pulse, WebRTC Voice, Stranger Mode)
+  const strangerStateRef = useRef({ active: false, status: 'idle', myIds: [], threads: [] });
+  useEffect(() => {
+    strangerStateRef.current = {
+      active: strangerActive,
+      status: strangerStatus,
+      myIds: strangerMyIds,
+      threads: board.threads,
+    };
+  }, [strangerActive, strangerStatus, strangerMyIds, board.threads]);
+
+  const buildMySharedBoards = useCallback(() => {
+    const st = strangerStateRef.current;
+    const picked = st.threads.filter((t) => st.myIds.includes(t.id)).slice(0, 3);
+    return picked.map((t) => ({
+      id: t.id,
+      computerId: t.computerId,
+      title: t.title,
+      contextUrl: t.contextUrl,
+      specimenId: t.specimenId,
+      summary: t.summary,
+      lastAction: t.lastAction,
+      browser: t.browser ? { url: t.browser.url, title: t.browser.title, description: t.browser.description, statusCode: t.browser.statusCode, snapshotId: t.browser.snapshotId, refs: (t.browser.refs || []).slice(0, 4), textPreview: (t.browser.textPreview || '').slice(0, 180) } : null,
+    }));
+  }, []);
+
+  useEffect(() => {
+    const rt = joinRoomRealtime({
+      roomId: board.room?.id || 'open-hop-main',
+      clientId: clientIdRef.current,
+      user,
+      onCursor: (p) => {
+        setRemoteCursors((prev) => ({
+          ...prev,
+          [p.clientId]: {
+            id: p.clientId,
+            handle: p.handle || 'teammate',
+            color: p.color || '#2563eb',
+            x: p.x,
+            y: p.y,
+            at: Date.now(),
+          },
+        }));
+      },
+      onPing: (beacon) => {
+        setBoard((prev) => ({
+          ...prev,
+          room: prev.room ? { ...prev.room, activeBeacon: beacon } : prev.room,
+        }));
+        triggerEarCue();
+      },
+      onPoll: (poll) => {
+        setBoard((prev) => ({
+          ...prev,
+          room: prev.room ? { ...prev.room, activePoll: poll } : prev.room,
+        }));
+      },
+      onSignal: (sig) => {
+        voiceRef.current?.handleSignal(sig);
+      },
+      onStrangerPacket: (pkt) => {
+        const st = strangerStateRef.current;
+        if (!st.active) return;
+        if (pkt.kind === 'stranger-seek' && (st.status === 'searching' || st.status === 'idle')) {
+          setStrangerPeer({
+            clientId: pkt.clientId,
+            handle: pkt.handle || 'stranger',
+            color: pkt.color || '#2563eb',
+            vibe: pkt.vibe || 'Live on Open Hop',
+            boards: (pkt.boards || []).slice(0, 3),
+          });
+          setStrangerStatus('matched');
+          rt.sendStranger({
+            kind: 'stranger-offer',
+            to: pkt.clientId,
+            handle: user?.handle || 'guest',
+            color: user?.color || '#e03c31',
+            vibe: user?.vibe || 'Browsing live on Open Hop',
+            boards: buildMySharedBoards(),
+          });
+          setNotice(`Matched with @${pkt.handle || 'stranger'} in Stranger Mode!`);
+        } else if (pkt.kind === 'stranger-offer' && (!pkt.to || pkt.to === clientIdRef.current)) {
+          setStrangerPeer({
+            clientId: pkt.clientId,
+            handle: pkt.handle || 'stranger',
+            color: pkt.color || '#2563eb',
+            vibe: pkt.vibe || 'Live on Open Hop',
+            boards: (pkt.boards || []).slice(0, 3),
+          });
+          setStrangerStatus('matched');
+          setNotice(`Matched with @${pkt.handle || 'stranger'} in Stranger Mode!`);
+        } else if (pkt.kind === 'stranger-leave') {
+          setStrangerPeer((curr) => {
+            if (curr?.clientId === pkt.clientId) {
+              setStrangerStatus('searching');
+              setNotice(`@${curr.handle} hopped to the next desk — searching…`);
+              return null;
+            }
+            return curr;
+          });
+        }
+      },
+    });
+    rtRef.current = rt;
+    return () => {
+      rt.leave();
+      rtRef.current = null;
+    };
+  }, [board.room?.id, user?.handle, user?.color, user?.vibe, triggerEarCue, buildMySharedBoards]);
+
+  // Clean up WebRTC voice on unmount
+  useEffect(() => {
+    return () => {
+      voiceRef.current?.stop();
+    };
+  }, []);
+
   // Reset scroll to top when switching between scrollable tabs
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' });
@@ -259,45 +475,166 @@ export default function App() {
     );
   };
 
-  const handleSignIn = async (e) => {
-    e.preventDefault();
-    setNotice('');
+  const handleSaveByok = (cfg) => {
+    setByok(cfg);
     try {
-      const res = await signInHandle({ handle: handleInput, role: roleInput, color: colorInput });
-      setUser(res.user);
-      setHandleInput('');
-      setShowAuthPop(false);
-      triggerEarCue();
-      setNotice(`Hopped in as @${res.user.handle}`);
-    } catch (err) {
-      setNotice(err.message);
+      window.localStorage.setItem('openhop_byok', JSON.stringify(cfg));
+    } catch {
+      // ignore
     }
+    setNotice(`Saved ${cfg.provider.toUpperCase()} key locally for Screen-Aware AI`);
+  };
+
+  const handleSignIn = async (payload) => {
+    setNotice('');
+    const res = await signInHandle(payload);
+    setUser(res.user);
+    triggerEarCue();
+    setNotice(`Hopped in as @${res.user.handle}`);
+    return res;
   };
 
   const handleSignOut = async () => {
     await signOutHandle();
     setUser(null);
-    setShowAuthPop(false);
     setNotice('Signed out');
   };
 
-  const handleOmniSubmit = async (e) => {
-    e.preventDefault();
-    const raw = omniInput.trim();
+  const handleSelectHandle = (handle) => {
+    if (!handle) return;
+    setProfileModal({ mode: 'view', handle: String(handle).replace(/^@+/, '') });
+  };
+
+  // Free WebRTC Spatial Voice toggle
+  const handleToggleVoice = async () => {
+    if (voiceOn) {
+      voiceRef.current?.stop();
+      voiceRef.current = null;
+      setVoiceOn(false);
+      setVoiceMuted(false);
+      setVoiceSpeaking(false);
+      setVoicePeers([]);
+      rtRef.current?.trackState({ voiceOn: false });
+      setNotice('Left live voice');
+      return;
+    }
+    try {
+      const mesh = createVoiceMesh({
+        clientId: clientIdRef.current,
+        sendSignal: (sig) => rtRef.current?.sendSignal(sig),
+        onSpeakingChange: (speaking) => setVoiceSpeaking(speaking),
+        onPeersChange: (list) => setVoicePeers(list),
+      });
+      voiceRef.current = mesh;
+      await mesh.start();
+      setVoiceOn(true);
+      setVoiceMuted(false);
+      rtRef.current?.trackState({ voiceOn: true });
+      triggerEarCue();
+      setNotice('Free WebRTC spatial voice live · teammates in this room can hear you');
+    } catch (err) {
+      voiceRef.current = null;
+      setNotice(err.message || 'Microphone permission denied.');
+    }
+  };
+
+  const handleToggleMute = () => {
+    const next = !voiceMuted;
+    setVoiceMuted(next);
+    voiceRef.current?.setMuted(next);
+  };
+
+  // Stranger Mode (max 3 boards per person = 6 shared)
+  const startStrangerSearch = () => {
+    setStrangerActive(true);
+    setStrangerStatus('searching');
+    setStrangerPeer(null);
+    rtRef.current?.sendStranger({
+      kind: 'stranger-seek',
+      handle: user?.handle || 'guest',
+      color: user?.color || '#e03c31',
+      vibe: user?.vibe || 'Browsing live on Open Hop',
+      boards: buildMySharedBoards(),
+    });
+    setNotice('Stranger Mode active · looking for another live pad (open a 2nd tab to test instant match!)');
+  };
+
+  const handleToggleStranger = () => {
+    if (strangerActive) {
+      rtRef.current?.sendStranger({ kind: 'stranger-leave' });
+      setStrangerActive(false);
+      setStrangerStatus('idle');
+      setStrangerPeer(null);
+      setNotice('Exited Stranger Mode — full pad restored');
+    } else {
+      startStrangerSearch();
+    }
+  };
+
+  const handleSkipStranger = () => {
+    rtRef.current?.sendStranger({ kind: 'stranger-leave' });
+    startStrangerSearch();
+  };
+
+  const handleAddStrangerToGroup = () => {
+    if (!strangerPeer) return;
+    setNotice(`Invited @${strangerPeer.handle} to stay in your group pad — keeping both desks synced!`);
+  };
+
+  const handleToggleBoardShare = (threadId) => {
+    setStrangerMyIds((prev) => {
+      if (prev.includes(threadId)) {
+        return prev.length > 1 ? prev.filter((id) => id !== threadId) : prev;
+      }
+      if (prev.length >= 3) {
+        setNotice('Stranger Mode caps each person at 3 shared boards (6 total visible).');
+        return prev;
+      }
+      return [...prev, threadId];
+    });
+  };
+
+  const spawnPresetOrUrl = async ({ title, contextUrl, body, specimenId = 'custom-note', linkLabel = 'browser vm' }) => {
     if (board.threads.length >= (board.maxComputers || 20)) {
       setNotice(`This pad is at capacity (${board.maxComputers || 20} live agentic computers).`);
       return;
     }
+    if (!user) {
+      setProfileModal({ mode: 'onboarding', handle: null });
+      setNotice('Pick a quick handle first to spawn a live tab onto the pad.');
+      return;
+    }
+    const hub = board.threads[0];
+    const extraCount = Math.max(0, board.threads.length - 4);
+    try {
+      const res = await createThread({
+        laneId: 'lane-open',
+        title,
+        body,
+        contextUrl,
+        specimenId,
+        x: 75 + (extraCount % 2) * 465,
+        y: 470 + Math.floor(extraCount / 2) * 280,
+        connectToId: hub?.id,
+        linkLabel,
+      });
+      setBoard(res.board);
+      triggerEarCue();
+      setNotice(`Spawned ${res.thread?.computerId || 'VM'} "${title}" onto Open Hop`);
+      if (res.thread?.id) setActiveThreadId(res.thread.id);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handleOmniSubmit = async (e) => {
+    e.preventDefault();
+    if (omniMode === 'search') return;
+    const raw = omniInput.trim();
     if (!raw) {
       setDropPrompt({ x: 340, y: 455 });
       return;
     }
-    if (!user) {
-      setShowAuthPop(true);
-      setNotice('Pick a quick handle first to spawn an agentic computer on the pad.');
-      return;
-    }
-
     const looksLikeUrl = /^(https?:\/\/|[a-z0-9-]+\.[a-z]{2,})/i.test(raw);
     const contextUrl = looksLikeUrl
       ? raw.startsWith('http')
@@ -308,36 +645,32 @@ export default function App() {
       ? raw.replace(/^https?:\/\//, '').replace(/\/.*$/, '')
       : raw.slice(0, 80);
     const body = looksLikeUrl
-      ? `Spawned live agentic computer on ${contextUrl} — open to co-pilot, run tasks, or drop pins together.`
-      : 'Live agentic computer booted on the Open Computer Agent Harness — open to run commands or co-pilot with your group.';
+      ? `Spawned live tab on ${contextUrl} — open to watch, inspect DOM, or ask the screen-aware AI.`
+      : 'Live agentic computer booted on Open Hop — open to run commands, code in the terminal, or ask AI.';
+    setOmniInput('');
+    await spawnPresetOrUrl({
+      title,
+      contextUrl,
+      body,
+      specimenId: 'custom-note',
+      linkLabel: looksLikeUrl ? 'browser vm' : 'agent task',
+    });
+  };
 
-    const hub = board.threads[0];
-    const extraCount = Math.max(0, board.threads.length - 4);
-    try {
-      const res = await createThread({
-        laneId: 'lane-open',
-        title,
-        body,
-        contextUrl,
-        specimenId: 'custom-note',
-        x: 75 + (extraCount % 2) * 465,
-        y: 470 + Math.floor(extraCount / 2) * 280,
-        connectToId: hub?.id,
-        linkLabel: looksLikeUrl ? 'browser vm' : 'agent task',
-      });
-      setBoard(res.board);
-      setOmniInput('');
-      triggerEarCue();
-      setNotice(`Spawned ${res.thread?.computerId || 'VM'} "${title}" onto Open Hop`);
-    } catch (err) {
-      setNotice(err.message);
-    }
+  const handleQuickSpawn = async (preset) => {
+    await spawnPresetOrUrl({
+      title: preset.title,
+      contextUrl: preset.url,
+      body: preset.body,
+      specimenId: preset.specimenId,
+      linkLabel: preset.id,
+    });
   };
 
   const handleCreateDroppedTab = async (e) => {
     e.preventDefault();
     if (!user) {
-      setShowAuthPop(true);
+      setProfileModal({ mode: 'onboarding', handle: null });
       setNotice('Pick a quick handle first to spawn an agentic computer.');
       return;
     }
@@ -382,7 +715,7 @@ export default function App() {
 
   const handleCreateLink = async (from, to) => {
     if (!user) {
-      setShowAuthPop(true);
+      setProfileModal({ mode: 'onboarding', handle: null });
       setNotice('Pick a quick handle first to save mind-map branches.');
       return;
     }
@@ -424,10 +757,11 @@ export default function App() {
       broadcastCursor({
         clientId: clientIdRef.current,
         handle: user?.handle || 'guest',
-        color: user?.color || '#1254a1',
+        color: user?.color || '#2563eb',
         x,
         y,
       });
+      rtRef.current?.sendCursor(x, y);
     },
     [user]
   );
@@ -440,6 +774,7 @@ export default function App() {
         note: 'Hop here — watch this computer live!',
       });
       setBoard((prev) => ({ ...prev, ...res.board }));
+      if (res.beacon) rtRef.current?.sendPing(res.beacon);
       triggerEarCue();
       setNotice(`Pinged ${board.room?.name || 'group pad'} to your view`);
     } catch (err) {
@@ -451,9 +786,28 @@ export default function App() {
     try {
       const res = await voteRoomPoll(optionId, user?.id || 'guest-voter');
       setBoard((prev) => ({ ...prev, ...res.board }));
+      if (res.poll) rtRef.current?.sendPoll(res.poll);
       triggerEarCue();
     } catch (err) {
       setNotice(err.message);
+    }
+  };
+
+  const handleAskTabAi = async (threadId, question, terminalOutput = '') => {
+    try {
+      const thread = board.threads.find((t) => t.id === threadId) || null;
+      const res = await askScreenAwareAi({
+        threadId,
+        question,
+        terminalOutput,
+        byok,
+        tabContext: thread,
+      });
+      triggerEarCue();
+      return res;
+    } catch (err) {
+      setNotice(err.message);
+      return null;
     }
   };
 
@@ -575,7 +929,7 @@ export default function App() {
 
   const handlePostVariantThread = async (variant) => {
     if (!user) {
-      setShowAuthPop(true);
+      setProfileModal({ mode: 'onboarding', handle: null });
       setNotice('Pick a handle first to pin variants onto the pad.');
       return;
     }
@@ -609,12 +963,13 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div
+        data-theme={theme}
         className={`hop-shell ${isPadMode ? 'hop-shell--pad' : 'hop-shell--scroll'} ${bunnyEffects.glow2700k ? 'hop-shell--bunny-glow' : ''}`}
       >
         {/* Warm 2700K Lamp Bunny Mini Ambient Desk Glow Layer */}
         {bunnyEffects.glow2700k && <div className="bunny-2700k-halo" aria-hidden="true" />}
 
-        {/* Quiet Floating Top Navigation Chrome */}
+        {/* Tactile Floating Top Navigation Chrome */}
         <header className="pad-topbar" data-overlay-ui="true">
           <button
             type="button"
@@ -672,7 +1027,7 @@ export default function App() {
             })}
           </nav>
 
-          {/* Compact Right Controls: Approvals Alert + Lamp Bunny Mini indicator + Handle Pill */}
+          {/* Compact Right Controls: Day/Night Clay↔Arcade Switch + Approvals + Lamp Bunny + Handle Pill */}
           <div className="pad-right-group">
             {waitingApprovals.length > 0 && (
               <button
@@ -690,6 +1045,21 @@ export default function App() {
               </button>
             )}
 
+            <button
+              type="button"
+              className="theme-chip"
+              onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+              title={
+                theme === 'light'
+                  ? 'Switch to Dark 90s Arcade CRT mode'
+                  : 'Switch to Warm Sculpted Clay daylight mode'
+              }
+              aria-label="Toggle light and dark theme"
+            >
+              {theme === 'light' ? <Moon size={13} /> : <Sun size={13} />}
+              <span>{theme === 'light' ? 'Arcade Dark' : 'Clay Light'}</span>
+            </button>
+
             {bunnyEffects.consentGuard && (
               <button
                 type="button"
@@ -702,152 +1072,131 @@ export default function App() {
               </button>
             )}
 
-            <div className="pad-auth-wrap">
-              <button
-                type="button"
-                className="pad-handle-pill"
-                aria-expanded={showAuthPop}
-                onClick={() => setShowAuthPop((v) => !v)}
-              >
-                {user ? (
-                  <>
-                    <span className="pad-avatar" style={{ background: user.color }}>
-                      {user.handle.slice(0, 2).toUpperCase()}
-                    </span>
-                    <span>@{user.handle}</span>
-                  </>
-                ) : (
-                  <>
-                    <User size={14} />
-                    <span>Pick Handle</span>
-                  </>
-                )}
-              </button>
-
-              <AnimatePresence>
-                {showAuthPop && (
-                  <motion.div
-                    className="pad-popover"
-                    role="dialog"
-                    aria-label="Session handle"
-                    initial={{ opacity: 0, y: -8, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -8, scale: 0.97 }}
-                    transition={{ duration: 0.18 }}
-                  >
-                    {user ? (
-                      <div style={{ display: 'grid', gap: '0.6rem' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                          <span className="avatar-dot" style={{ background: user.color }}>
-                            {user.handle.slice(0, 2).toUpperCase()}
-                          </span>
-                          <div>
-                            <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>@{user.handle}</div>
-                            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: 'var(--color-muted)' }}>
-                              {user.role} · signed cookie
-                            </div>
-                          </div>
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                          <span className="mono-tag mono-tag--sage">
-                            <UserCheck size={12} /> ACTIVE
-                          </span>
-                          <button type="button" className="btn btn-sm" onClick={handleSignOut}>
-                            <LogOut size={13} /> Sign Out
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <form onSubmit={handleSignIn} style={{ display: 'grid', gap: '0.55rem' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <span className="brand-eyebrow">OPEN HOP HANDLE</span>
-                          <button
-                            type="button"
-                            className="pad-icon-close"
-                            onClick={() => setShowAuthPop(false)}
-                            aria-label="Close handle popover"
-                          >
-                            <X size={13} />
-                          </button>
-                        </div>
-                        <input
-                          className="field-input"
-                          style={{ minHeight: '38px' }}
-                          placeholder="your-handle (e.g. kendren)"
-                          value={handleInput}
-                          onChange={(e) => setHandleInput(e.target.value)}
-                          autoFocus
-                          required
-                        />
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
-                          <div style={{ display: 'flex', gap: '0.3rem' }}>
-                            {AVATAR_SWATCHES.map((hex) => (
-                              <button
-                                key={hex}
-                                type="button"
-                                aria-label={`Avatar color ${hex}`}
-                                onClick={() => setColorInput(hex)}
-                                style={{
-                                  width: 22,
-                                  height: 22,
-                                  borderRadius: '50%',
-                                  background: hex,
-                                  border: colorInput === hex ? '2.5px solid var(--color-ink)' : '1px solid var(--color-line-med)',
-                                  cursor: 'pointer',
-                                }}
-                              />
-                            ))}
-                          </div>
-                          <select
-                            aria-label="Role"
-                            className="field-select"
-                            style={{ width: 'auto', minHeight: '32px', padding: '0.15rem 0.5rem', fontSize: '0.78rem' }}
-                            value={roleInput}
-                            onChange={(e) => setRoleInput(e.target.value)}
-                          >
-                            <option value="Designer">Designer</option>
-                            <option value="Builder">Builder</option>
-                            <option value="Guest">Guest</option>
-                          </select>
-                        </div>
-                        <button type="submit" className="btn btn-ink btn-sm" style={{ width: '100%' }}>
-                          Join Open Hop
-                        </button>
-                      </form>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+            <button
+              type="button"
+              className="pad-handle-pill"
+              onClick={() => setProfileModal({ mode: 'onboarding', handle: null })}
+              title={user ? 'Edit your Open Hop profile & AI keys' : 'Create your Open Hop profile'}
+            >
+              {user ? (
+                <>
+                  <span className="pad-avatar" style={{ background: user.color }}>
+                    {user.handle.slice(0, 2).toUpperCase()}
+                  </span>
+                  <span>@{user.handle}</span>
+                </>
+              ) : (
+                <>
+                  <User size={14} />
+                  <span>Pick Handle</span>
+                </>
+              )}
+            </button>
           </div>
         </header>
 
-        {/* Quiet Floating Agentic Computer Omnibar (only on the Pad tab) */}
+        {/* Stranger Mode Live Hangout Bar (when active) */}
+        {isPadMode && (
+          <StrangerModePanel
+            strangerActive={strangerActive}
+            strangerStatus={strangerStatus}
+            strangerPeer={strangerPeer}
+            mySharedIds={strangerMyIds}
+            allThreads={board.threads}
+            voiceOn={voiceOn}
+            voiceMuted={voiceMuted}
+            voiceSpeaking={voiceSpeaking}
+            voicePeersCount={voicePeers.length}
+            onStartStranger={startStrangerSearch}
+            onSkipStranger={handleSkipStranger}
+            onAddStrangerToGroup={handleAddStrangerToGroup}
+            onLeaveStranger={handleToggleStranger}
+            onToggleBoardShare={handleToggleBoardShare}
+            onToggleVoice={handleToggleVoice}
+            onToggleMute={handleToggleMute}
+            onClickProVideo={() => setShowProGate(true)}
+            onSelectHandle={handleSelectHandle}
+          />
+        )}
+
+        {/* Prominent Search + Spawn Arcade Omnibar + Everyday Quick-Spawn Pills (Pad tab) */}
         {isPadMode && (
           <div className="pad-omnibar-dock" data-overlay-ui="true">
             <form className="pad-omnibar" onSubmit={handleOmniSubmit} data-inspect="pad-omnibar">
-              <Globe size={15} className="pad-omnibar__icon" aria-hidden="true" />
+              <div className="omni-mode-pills" role="group" aria-label="Omnibar mode">
+                <button
+                  type="button"
+                  className={`omni-mode-pill ${omniMode === 'spawn' ? 'omni-mode-pill--active' : ''}`}
+                  onClick={() => setOmniMode('spawn')}
+                  title="Paste a YouTube link, URL, or task to spawn a tab"
+                >
+                  <Globe size={12} /> Spawn
+                </button>
+                <button
+                  type="button"
+                  className={`omni-mode-pill ${omniMode === 'search' ? 'omni-mode-pill--active' : ''}`}
+                  onClick={() => setOmniMode('search')}
+                  title="Search open tabs on your pad"
+                >
+                  <Search size={12} /> Search
+                </button>
+              </div>
               <input
                 type="text"
                 className="pad-omnibar__input"
-                placeholder={`Spawn an agentic computer (URL, task, or tool) · ${board.threads.length}/${board.maxComputers || 20} live…`}
+                placeholder={
+                  omniMode === 'search'
+                    ? `Search ${board.threads.length} open tabs by title, URL, or VM id…`
+                    : `Paste YouTube, URL, or task to spawn (${board.threads.length}/${board.maxComputers || 20} live)…`
+                }
                 value={omniInput}
                 onChange={(e) => setOmniInput(e.target.value)}
-                aria-label="Spawn an agentic computer onto the Open Hop pad"
+                aria-label="Search or spawn an agentic tab onto the Open Hop pad"
               />
-              <button
-                type="submit"
-                className="pad-omnibar__btn"
-                disabled={board.threads.length >= (board.maxComputers || 20)}
-                title={
-                  board.threads.length >= (board.maxComputers || 20)
-                    ? 'Pad reached max 20 live agentic computers'
-                    : 'Spawn a new agentic computer'
-                }
-              >
-                <Plus size={14} /> Spawn
-              </button>
+              {omniInput && (
+                <button
+                  type="button"
+                  className="pad-icon-close"
+                  aria-label="Clear input"
+                  onClick={() => setOmniInput('')}
+                >
+                  <X size={13} />
+                </button>
+              )}
+              {omniMode === 'spawn' && (
+                <button
+                  type="submit"
+                  className="pad-omnibar__btn"
+                  disabled={board.threads.length >= (board.maxComputers || 20)}
+                  title={
+                    board.threads.length >= (board.maxComputers || 20)
+                      ? 'Pad reached max 20 live agentic computers'
+                      : 'Spawn a new live tab'
+                  }
+                >
+                  <Plus size={14} /> Spawn
+                </button>
+              )}
             </form>
+
+            {/* 1-Click Everyday Hangout Tabs */}
+            <div className="quick-spawn-strip" aria-label="Quick spawn everyday tabs">
+              {QUICK_SPAWN_PRESETS.map((preset) => {
+                const Icon = preset.icon;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`arcade-pill arcade-pill--${preset.id}`}
+                    onClick={() => handleQuickSpawn(preset)}
+                    disabled={board.threads.length >= (board.maxComputers || 20)}
+                    title={`Spawn ${preset.title}`}
+                  >
+                    <Icon size={12} /> {preset.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
@@ -881,6 +1230,15 @@ export default function App() {
             activeThreadId={activeThreadId}
             showGroupCursors={showGroupCursors}
             remoteCursors={remoteCursors}
+            searchQuery={omniMode === 'search' ? omniInput : ''}
+            strangerActive={strangerActive}
+            strangerMyIds={strangerMyIds}
+            strangerPeer={strangerPeer}
+            voiceOn={voiceOn}
+            voiceSpeaking={voiceSpeaking}
+            onToggleVoice={handleToggleVoice}
+            onToggleStranger={handleToggleStranger}
+            onSelectHandle={handleSelectHandle}
             onPointerWorldMove={handlePointerWorldMove}
             onOpenThread={(id) => setActiveThreadId(id)}
             onMoveThreadPos={handleMoveThreadPos}
@@ -890,7 +1248,7 @@ export default function App() {
             onVotePoll={handleVotePoll}
             onDoubleClickPaper={(x, y) => {
               if (!user) {
-                setShowAuthPop(true);
+                setProfileModal({ mode: 'onboarding', handle: null });
                 setNotice('Pick a quick handle first to spawn an agentic computer on the pad.');
                 return;
               }
@@ -903,7 +1261,7 @@ export default function App() {
           />
         )}
 
-        {/* TAB 2: HOP LAB (20-SLOT COMPUTE RACK, APPROVALS, SKILLS, AUDIT, LAMP BUNNY MINI BRIDGE) */}
+        {/* TAB 2: HOP LAB (20-SLOT COMPUTE RACK, APPROVALS, SKILLS, PHASE 2 PORTALS, LAMP BUNNY MINI BRIDGE) */}
         {activeTab === 'lab' && (
           <HopLabView
             computerCount={board.threads.length}
@@ -940,7 +1298,7 @@ export default function App() {
           />
         )}
 
-        {/* Side-by-Side Split Sheet (OpenBot Computer Workbench + Group Thread) */}
+        {/* Side-by-Side Split Sheet (YouTube + Live DOM + Real Terminal + Screen-Aware AI + Group Thread) */}
         <ThreadSplitModal
           thread={activeThread}
           allThreads={board.threads}
@@ -978,6 +1336,9 @@ export default function App() {
             triggerEarCue();
           }}
           onRunComputer={handleRunComputer}
+          onAskTabAi={handleAskTabAi}
+          onOpenAiSettings={() => setProfileModal({ mode: 'onboarding', handle: null })}
+          onSelectHandle={handleSelectHandle}
           onComputerLifecycle={handleComputerLifecycle}
           onUpdatePermissions={handleUpdatePermissions}
           onComputerControl={handleComputerControl}
@@ -1001,17 +1362,86 @@ export default function App() {
           }}
         />
 
+        {/* Rich Profile Onboarding / Clickable @handle Viewer / Free BYOK AI Key Modal */}
+        <ProfileModal
+          mode={profileModal.mode}
+          viewHandle={profileModal.handle}
+          user={user}
+          byok={byok}
+          onSaveByok={handleSaveByok}
+          onSignIn={handleSignIn}
+          onSignOut={handleSignOut}
+          onOpenTab={(id) => {
+            setActiveTab('pad');
+            setActiveThreadId(id);
+          }}
+          onClose={() => setProfileModal({ mode: null, handle: null })}
+        />
+
+        {/* Honest Pro Plan Gate Modal for Interactive FaceTime Video Bubbles */}
+        {showProGate && (
+          <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setShowProGate(false)}>
+            <div className="dialog-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span className="mono-tag mono-tag--cobalt">
+                  <Crown size={12} /> OPEN HOP PRO · COMING SOON
+                </span>
+                <button
+                  type="button"
+                  className="pad-icon-close"
+                  onClick={() => setShowProGate(false)}
+                  aria-label="Close Pro plan dialog"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <h2 style={{ margin: '0.25rem 0 0', fontSize: '1.18rem' }}>
+                <Video size={17} style={{ verticalAlign: '-3px', marginRight: 6 }} />
+                Interactive FaceTime Video Bubbles
+              </h2>
+              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--color-ink-2)', lineHeight: 1.55 }}>
+                Floating circular FaceTime video bubbles on shared pads require an <strong>Open Hop Pro</strong> plan
+                (WebRTC SFU video relay).
+              </p>
+              <div className="profile-vibe-pill">
+                <Mic size={14} />
+                <span>
+                  <strong>Free right now:</strong> Live avatars, real-time cursors, Stranger Mode (3+3 boards), and live
+                  WebRTC spatial voice are unlocked for everyone!
+                </span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                {!voiceOn && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      setShowProGate(false);
+                      handleToggleVoice();
+                    }}
+                  >
+                    <Mic size={13} /> Join Free Voice Now
+                  </button>
+                )}
+                <button type="button" className="btn btn-sm" onClick={() => setShowProGate(false)}>
+                  Got it
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Quick Spawn Agentic Computer Dialog (on double-clicking empty paper) */}
         {dropPrompt && (
           <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setDropPrompt(null)}>
             <form className="dialog-card" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateDroppedTab}>
-              <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Spawn an Agentic Computer on Open Hop</h2>
+              <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Spawn an Agentic Tab on Open Hop</h2>
               <div>
-                <label className="field-label" htmlFor="drop-title">Computer name or mission</label>
+                <label className="field-label" htmlFor="drop-title">Tab name or mission</label>
                 <input
                   id="drop-title"
                   className="field-input"
-                  placeholder="e.g., Live Browser Synth · Co-Build VM"
+                  placeholder="e.g., YouTube Research · Assignment · Terminal"
                   value={dropTitle}
                   onChange={(e) => setDropTitle(e.target.value)}
                   autoFocus
@@ -1020,38 +1450,38 @@ export default function App() {
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
                 <div>
-                  <label className="field-label" htmlFor="drop-url">App / Browser URL (optional)</label>
+                  <label className="field-label" htmlFor="drop-url">YouTube / Web URL (optional)</label>
                   <input
                     id="drop-url"
                     className="field-input"
-                    placeholder="https://…"
+                    placeholder="https://youtube.com/watch?v=…"
                     value={dropUrl}
                     onChange={(e) => setDropUrl(e.target.value)}
                   />
                 </div>
                 <div>
-                  <label className="field-label" htmlFor="drop-spec">Browser engine view</label>
+                  <label className="field-label" htmlFor="drop-spec">Tab type</label>
                   <select
                     id="drop-spec"
                     className="field-select"
                     value={dropSpecimen}
                     onChange={(e) => setDropSpecimen(e.target.value)}
                   >
-                    <option value="custom-note">General Agentic Computer</option>
+                    <option value="custom-note">Live Web / YouTube Tab</option>
+                    <option value="terminal-tab">Interactive Dev Terminal</option>
                     <option value="lamp-hero">Lamp Bunny Mini Bridge VM</option>
                     <option value="browser-rail">Multiplayer Co-Pilot Stage</option>
                     <option value="memory-gate">Harness Consent Gate</option>
-                    <option value="token-sheet">Pop-Clay QA & Token VM</option>
                   </select>
                 </div>
               </div>
               <div>
-                <label className="field-label" htmlFor="drop-body">Initial agent instruction or group note</label>
+                <label className="field-label" htmlFor="drop-body">Initial note or AI instruction</label>
                 <textarea
                   id="drop-body"
                   className="field-textarea"
                   style={{ minHeight: '72px' }}
-                  placeholder="Tell this agentic computer what to run or @mention a teammate…"
+                  placeholder="Tell this tab what you're exploring or @mention a teammate…"
                   value={dropBody}
                   onChange={(e) => setDropBody(e.target.value)}
                 />
@@ -1061,7 +1491,7 @@ export default function App() {
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary btn-sm">
-                  Spawn Computer
+                  Spawn Tab
                 </button>
               </div>
             </form>

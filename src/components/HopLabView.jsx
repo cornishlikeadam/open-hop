@@ -17,6 +17,10 @@ import {
   Plus,
   ClipboardList,
   Server,
+  BookOpen,
+  Smartphone,
+  Wrench,
+  Lock,
 } from 'lucide-react';
 
 const TEMPLATES = [
@@ -584,6 +588,61 @@ export default function HopLabView({
             </div>
           </motion.section>
         )}
+
+        {/* SECTION 5B: PHASE 2 ROADMAP PORTALS (HONEST PREVIEW — ZERO FAKE BUTTONS) */}
+        <motion.section
+          className="lab-section"
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.1 }}
+          transition={{ duration: 0.4 }}
+        >
+          <div className="lab-section__head">
+            <div>
+              <span className="brand-eyebrow">PHASE 2 · ROBOTIC DISCIPLINE ROLLOUT</span>
+              <h2>Upcoming Portals &amp; Offline Packs</h2>
+            </div>
+            <span className="mono-tag">PREVIEW ROADMAP · STAGED</span>
+          </div>
+
+          <div className="lab-roadmap-grid">
+            <div className="roadmap-card">
+              <div className="roadmap-card__top">
+                <span className="effect-icon"><BookOpen size={17} /></span>
+                <span className="mono-tag mono-tag--cobalt">PREVIEW · PHASE 2</span>
+              </div>
+              <strong>Offline “Last Book” Knowledge Pack</strong>
+              <p>Local-first survival, engineering, medicine, and craft encyclopedia searchable on your pad even with zero internet.</p>
+            </div>
+
+            <div className="roadmap-card">
+              <div className="roadmap-card__top">
+                <span className="effect-icon"><Lock size={17} /></span>
+                <span className="mono-tag mono-tag--cobalt">PREVIEW · PHASE 2</span>
+              </div>
+              <strong>Security &amp; Network Dashboard</strong>
+              <p>Live sandbox posture, egress firewall rules, and local-device consent telemetry for every active computer.</p>
+            </div>
+
+            <div className="roadmap-card">
+              <div className="roadmap-card__top">
+                <span className="effect-icon"><Wrench size={17} /></span>
+                <span className="mono-tag mono-tag--cobalt">PREVIEW · PHASE 2</span>
+              </div>
+              <strong>Car / TV / Radio Hardware Mind-Maps</strong>
+              <p>Visual diagnostic portals pairing Lamp Bunny Mini with step-by-step wiring, OBD-II, and RF troubleshooting trees.</p>
+            </div>
+
+            <div className="roadmap-card">
+              <div className="roadmap-card__top">
+                <span className="effect-icon"><Smartphone size={17} /></span>
+                <span className="mono-tag mono-tag--cobalt">PREVIEW · PHASE 2</span>
+              </div>
+              <strong>Mobile Spatial Pad Companion</strong>
+              <p>Thumb-friendly spatial cards, live voice hangout, and push pings so you can hop into group pads anywhere.</p>
+            </div>
+          </div>
+        </motion.section>
 
         {/* SECTION 6: WCAG 2.1 AA TOKEN AUDIT & EXPORTER */}
         <motion.section

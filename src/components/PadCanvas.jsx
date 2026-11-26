@@ -17,6 +17,11 @@ import {
   ShieldAlert,
   Globe,
   FolderOpen,
+  Mic,
+  MicOff,
+  Shuffle,
+  Play,
+  Terminal,
 } from 'lucide-react';
 import RichText from './RichText';
 
@@ -33,8 +38,60 @@ function shortHarness(id) {
   return id.replace(/-ts$/, '');
 }
 
-function MiniBrowserPreview({ thread }) {
+function extractYouTubeId(rawUrl) {
+  if (!rawUrl) return null;
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+    if (host === 'youtu.be') {
+      const id = u.pathname.replace(/^\/+/, '').split('/')[0];
+      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+    }
+    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
+      const v = u.searchParams.get('v');
+      if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
+      const m = u.pathname.match(/^\/(?:embed|shorts|live)\/([a-zA-Z0-9_-]{11})/);
+      if (m) return m[1];
+    }
+  } catch {
+    // ignore malformed URL
+  }
+  return null;
+}
+
+function MiniBrowserPreview({ thread, onSelectHandle }) {
   const browser = thread.browser;
+  const activeUrl = browser?.url || thread.contextUrl || '';
+  const ytId = extractYouTubeId(activeUrl);
+
+  if (ytId) {
+    return (
+      <div className="mini-page mini-page--youtube">
+        <img
+          src={`https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`}
+          alt={browser?.title || thread.title}
+          className="mini-yt-thumb"
+          loading="lazy"
+        />
+        <span className="mini-yt-play" aria-hidden="true">
+          <Play size={16} fill="currentColor" />
+        </span>
+        <span className="mini-yt-badge">YOUTUBE · LIVE AI</span>
+      </div>
+    );
+  }
+
+  if (thread.specimenId === 'terminal-tab') {
+    return (
+      <div className="mini-page mini-page--terminal">
+        <div className="mini-term-head">
+          <Terminal size={11} /> <span>jsh · webcontainer</span>
+        </div>
+        <pre className="mini-term-code">{`$ ls -la\nREADME.md  notes.md\n$ node -v\nv20.x · ready for live commands_`}</pre>
+      </div>
+    );
+  }
+
   const hasLiveFetch =
     browser &&
     browser.url?.startsWith('http') &&
@@ -62,13 +119,13 @@ function MiniBrowserPreview({ thread }) {
       <div className="mini-page mini-page--cream">
         <div className="mini-page__tags">
           <span className="mini-pill mini-pill--sage">2700K DESK BRIDGE</span>
-          <span className="mini-pill">AA 6.1:1</span>
+          <span className="mini-pill">SCREEN-AWARE AI</span>
         </div>
         <div className="mini-page__h">
           Agents have rooms. <em>Give one a desk.</em>
         </div>
         <div className="mini-page__sub">
-          Lamp Bunny Mini hardware bridge + live browser surface ready for co-pilot runs.
+          Open this tab for live DOM refs, real terminal commands, and screen-aware AI chat.
         </div>
       </div>
     );
@@ -99,11 +156,11 @@ function MiniBrowserPreview({ thread }) {
         <div className="mini-split-sketch">
           <div className="mini-split-box mini-split-box--warm">
             <strong>Browser Engine</strong>
-            <span>DOM refs &amp; files</span>
+            <span>YouTube · DOM · AI</span>
           </div>
           <div className="mini-split-box mini-split-box--sky">
             <strong>Group Sight</strong>
-            <span>Live cursors + pins</span>
+            <span>Voice · Cursors · Pins</span>
           </div>
         </div>
       </div>
@@ -111,11 +168,11 @@ function MiniBrowserPreview({ thread }) {
   }
 
   if (thread.specimenId === 'token-sheet') {
-    const dots = ['#f5efe2', '#fffdf9', '#141210', '#b82914', '#15549c', '#256d4d'];
+    const dots = ['#f5efe2', '#fffdf9', '#141210', '#e03c31', '#2563eb', '#22c55e'];
     return (
       <div className="mini-page mini-page--linen">
         <div className="mini-page__tags">
-          <span className="mini-pill">WCAG 2.1 AA AUDIT</span>
+          <span className="mini-pill">CLAY × 90s ARCADE</span>
         </div>
         <div className="mini-swatches">
           {dots.map((hex) => (
@@ -123,7 +180,7 @@ function MiniBrowserPreview({ thread }) {
           ))}
         </div>
         <div className="mini-page__sub">
-          Paper, graphite ink, terracotta, cobalt, and sage verified at AA contrast.
+          Warm ceramic clay light mode + multicolor retro arcade dark mode verified at AA contrast.
         </div>
       </div>
     );
@@ -133,15 +190,16 @@ function MiniBrowserPreview({ thread }) {
     <div className="mini-page mini-page--cream">
       <div className="mini-page__tags">
         <span className="mini-pill">
-          {thread.contextUrl?.startsWith('http') ? 'BROWSER VM' : 'AGENTIC COMPUTER'}
+          {activeUrl.startsWith('http') ? 'LIVE WEB TAB' : 'AGENTIC COMPUTER'}
         </span>
       </div>
       <div className="mini-page__sub">
         <RichText
           text={
             thread.summary ||
-            'Open this computer to browse live URLs, inspect workspace files, or run sandboxed shell commands.'
+            'Open this tab to watch, browse, run terminal commands, or ask the screen-aware AI.'
           }
+          onSelectHandle={onSelectHandle}
         />
       </div>
     </div>
@@ -197,6 +255,15 @@ export default function PadCanvas({
   activeThreadId,
   showGroupCursors = true,
   remoteCursors = {},
+  searchQuery = '',
+  strangerActive = false,
+  strangerMyIds = [],
+  strangerPeer = null,
+  voiceOn = false,
+  voiceSpeaking = false,
+  onToggleVoice,
+  onToggleStranger,
+  onSelectHandle,
   onPointerWorldMove,
   onOpenThread,
   onMoveThreadPos,
@@ -237,18 +304,43 @@ export default function PadCanvas({
     return map;
   }, [approvals]);
 
-  const positionedThreads = useMemo(
-    () =>
-      threads.map((t, idx) => {
-        const override = localPos[t.id];
-        return {
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const positionedThreads = useMemo(() => {
+    if (strangerActive) {
+      const myPicked = threads
+        .filter((t) => strangerMyIds.includes(t.id))
+        .slice(0, 3)
+        .map((t, idx) => ({
           ...t,
-          x: override ? override.x : Number.isFinite(t.x) ? t.x : 140 + (idx % 3) * 380,
-          y: override ? override.y : Number.isFinite(t.y) ? t.y : 140 + Math.floor(idx / 3) * 290,
-        };
-      }),
-    [threads, localPos]
-  );
+          isStrangerCard: false,
+          x: 72 + (idx % 2) * 348,
+          y: 120 + Math.floor(idx / 2) * 296,
+        }));
+      const peerCards = (strangerPeer?.boards || []).slice(0, 3).map((b, idx) => ({
+        ...b,
+        id: b.id || `stranger-b-${idx}`,
+        isStrangerCard: true,
+        strangerHandle: strangerPeer.handle,
+        strangerColor: strangerPeer.color || '#2563eb',
+        messages: b.messages || [],
+        files: b.files || {},
+        x: 820 + (idx % 2) * 348,
+        y: 120 + Math.floor(idx / 2) * 296,
+      }));
+      return [...myPicked, ...peerCards];
+    }
+
+    return threads.map((t, idx) => {
+      const override = localPos[t.id];
+      return {
+        ...t,
+        isStrangerCard: false,
+        x: override ? override.x : Number.isFinite(t.x) ? t.x : 140 + (idx % 3) * 380,
+        y: override ? override.y : Number.isFinite(t.y) ? t.y : 140 + Math.floor(idx / 3) * 290,
+      };
+    });
+  }, [threads, localPos, strangerActive, strangerMyIds, strangerPeer]);
 
   const threadById = useMemo(() => {
     const map = {};
@@ -483,7 +575,26 @@ export default function PadCanvas({
           );
         })}
 
-        {/* Agentic Computer Cards on the Pad (max 20) */}
+        {/* Stranger Mode 3+3 Desk Headers */}
+        {strangerActive && (
+          <>
+            <div className="stranger-zone-label" style={{ left: 72, top: 72 }}>
+              <span className="mono-tag mono-tag--sage">YOUR SHARED DESK (MAX 3)</span>
+            </div>
+            <div className="stranger-zone-label" style={{ left: 820, top: 72 }}>
+              <button
+                type="button"
+                className="mono-tag mono-tag--cobalt"
+                style={{ cursor: 'pointer' }}
+                onClick={() => strangerPeer?.handle && onSelectHandle?.(strangerPeer.handle)}
+              >
+                {strangerPeer?.handle ? `@${strangerPeer.handle}’S DESK (MAX 3)` : 'WAITING FOR STRANGER…'}
+              </button>
+            </div>
+          </>
+        )}
+
+        {/* Agentic Computer Cards on the Pad (max 20, or 3+3 in Stranger Mode) */}
         {positionedThreads.map((t, idx) => {
           const pinCount = pins.filter((p) => p.threadId === t.id).length;
           const fileCount = Object.keys(t.files || {}).length;
@@ -493,6 +604,9 @@ export default function PadCanvas({
           const isStopped = t.computerState === 'stopped';
           const isHumanWheel = t.control?.holder === 'human';
           const waitingCount = waitingByThread[t.id] || 0;
+          const haystack = `${t.title || ''} ${t.browser?.url || ''} ${t.contextUrl || ''} ${t.summary || ''} ${vmTag}`.toLowerCase();
+          const searchDimmed = Boolean(normalizedQuery) && !haystack.includes(normalizedQuery);
+          const searchMatch = Boolean(normalizedQuery) && haystack.includes(normalizedQuery);
           const dotClass = isStopped
             ? 'pad-vm-dot--stopped'
             : waitingCount > 0 || isHumanWheel
@@ -505,21 +619,24 @@ export default function PadCanvas({
             <article
               key={t.id}
               data-inspect={`pad-card-${t.specimenId || 'tab'}`}
-              className={`pad-card ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''}`}
+              className={`pad-card ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''} ${searchDimmed ? 'pad-card--dimmed' : ''} ${searchMatch ? 'pad-card--match' : ''} ${t.isStrangerCard ? 'pad-card--stranger' : ''}`}
               style={{ left: t.x, top: t.y, width: CARD_W }}
-              onPointerDown={(e) => startCardDrag(e, t)}
+              onPointerDown={(e) => {
+                if (t.isStrangerCard) return;
+                startCardDrag(e, t);
+              }}
               onPointerEnter={() => setHoveredId(t.id)}
               onPointerLeave={() => setHoveredId((prev) => (prev === t.id ? null : prev))}
               onDoubleClick={(e) => {
                 e.stopPropagation();
-                onOpenThread(t.id);
+                if (!t.isStrangerCard) onOpenThread(t.id);
               }}
             >
               {/* Tactile Instrument Chrome Bar */}
               <div className="pad-card__bar">
                 <span className="pad-vm-badge" title={`${vmTag} · ${t.harnessId || 'open-hop-native'}`}>
                   <i className={`pad-vm-dot ${dotClass}`} />
-                  {vmTag}
+                  {t.isStrangerCard ? `@${t.strangerHandle}` : vmTag}
                 </span>
                 <span className="pad-card__url" title={t.browser?.url || t.contextUrl || 'vm://open-hop'}>
                   {cleanHost(t.browser?.url || t.contextUrl)}
@@ -534,35 +651,37 @@ export default function PadCanvas({
                   </span>
                 ) : (
                   <span className="pad-card__harness-tag" title={`Harness: ${t.harnessId || 'open-hop-native'}`}>
-                    {shortHarness(t.harnessId)}
+                    {t.isStrangerCard ? 'live peer' : shortHarness(t.harnessId)}
                   </span>
                 )}
-                <button
-                  type="button"
-                  className={`pad-card__icon-btn ${isConnectSource ? 'pad-card__icon-btn--active' : ''}`}
-                  title={connectFromId ? 'Click another computer to wire a branch' : 'Wire to another computer'}
-                  aria-label={`Connect ${t.title}`}
-                  onClick={(ev) => {
-                    ev.stopPropagation();
-                    if (connectFromId && connectFromId !== t.id) {
-                      onCreateLink(connectFromId, t.id);
-                      setConnectFromId(null);
-                      setCursorWorld(null);
-                    } else if (connectFromId === t.id) {
-                      setConnectFromId(null);
-                      setCursorWorld(null);
-                    } else {
-                      setConnectFromId(t.id);
-                    }
-                  }}
-                >
-                  <Link2 size={12} />
-                </button>
+                {!t.isStrangerCard && (
+                  <button
+                    type="button"
+                    className={`pad-card__icon-btn ${isConnectSource ? 'pad-card__icon-btn--active' : ''}`}
+                    title={connectFromId ? 'Click another computer to wire a branch' : 'Wire to another computer'}
+                    aria-label={`Connect ${t.title}`}
+                    onClick={(ev) => {
+                      ev.stopPropagation();
+                      if (connectFromId && connectFromId !== t.id) {
+                        onCreateLink(connectFromId, t.id);
+                        setConnectFromId(null);
+                        setCursorWorld(null);
+                      } else if (connectFromId === t.id) {
+                        setConnectFromId(null);
+                        setCursorWorld(null);
+                      } else {
+                        setConnectFromId(t.id);
+                      }
+                    }}
+                  >
+                    <Link2 size={12} />
+                  </button>
+                )}
               </div>
 
               {/* Miniature Visual Browser Engine Viewport */}
               <div className="pad-card__viewport">
-                <MiniBrowserPreview thread={t} />
+                <MiniBrowserPreview thread={t} onSelectHandle={onSelectHandle} />
               </div>
 
               {/* Calm Instrument Footer */}
@@ -577,7 +696,7 @@ export default function PadCanvas({
                 </div>
                 <div className="pad-card__harness-line" title={t.lastAction || ''}>
                   <Cpu size={11} />
-                  <span>{t.lastAction || 'Browser engine harness ready'}</span>
+                  <span>{t.lastAction || 'Screen-aware AI + browser engine ready'}</span>
                 </div>
                 <div className="pad-card__meta">
                   <span className="pad-card__stats">
@@ -593,50 +712,73 @@ export default function PadCanvas({
                       </span>
                     )}
                   </span>
-                  <button
-                    type="button"
-                    className="pad-card__open-btn"
-                    onClick={(ev) => {
-                      ev.stopPropagation();
-                      onOpenThread(t.id);
-                    }}
-                  >
-                    Open <ArrowUpRight size={12} />
-                  </button>
+                  {t.isStrangerCard ? (
+                    <button
+                      type="button"
+                      className="pad-card__open-btn"
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        onSelectHandle?.(t.strangerHandle);
+                      }}
+                    >
+                      Profile <ArrowUpRight size={12} />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="pad-card__open-btn"
+                      onClick={(ev) => {
+                        ev.stopPropagation();
+                        onOpenThread(t.id);
+                      }}
+                    >
+                      Open <ArrowUpRight size={12} />
+                    </button>
+                  )}
                 </div>
               </div>
             </article>
           );
         })}
 
-        {/* Live Multiplayer Group Cursors */}
+        {/* Live Multiplayer Group Cursors (clickable @handle pills) */}
         {showGroupCursors &&
           [...(room?.members || []), ...Object.values(remoteCursors || {})].map((m) => (
-            <div
+            <button
               key={m.id || m.handle}
-              className="group-cursor"
+              type="button"
+              className="group-cursor group-cursor--btn"
               style={{ left: m.x ?? 620, top: m.y ?? 240 }}
-              aria-hidden="true"
+              title={`Open @${m.handle}'s profile`}
+              onClick={(ev) => {
+                ev.stopPropagation();
+                if (m.handle) onSelectHandle?.(m.handle);
+              }}
             >
-              <span className="group-cursor__arrow" style={{ background: m.color || '#15549c' }} />
-              <span className="group-cursor__tag" style={{ background: m.color || '#15549c' }}>
+              <span className="group-cursor__arrow" style={{ background: m.color || '#2563eb' }} />
+              <span className="group-cursor__tag" style={{ background: m.color || '#2563eb' }}>
                 @{m.handle}
               </span>
-            </div>
+            </button>
           ))}
 
         {/* Live Multiplayer "Hop Here" Sync Beacon */}
         {room?.activeBeacon && Date.now() - room.activeBeacon.createdAt < 45000 && (
-          <div
-            className="group-beacon"
+          <button
+            type="button"
+            className="group-beacon group-beacon--btn"
             style={{ left: room.activeBeacon.x, top: room.activeBeacon.y }}
             aria-label={`Live group beacon by ${room.activeBeacon.by}`}
+            onClick={(ev) => {
+              ev.stopPropagation();
+              if (room.activeBeacon.by) onSelectHandle?.(room.activeBeacon.by);
+            }}
           >
-            <span className="group-beacon__ring" style={{ borderColor: room.activeBeacon.color || '#b82914' }} />
-            <span className="group-beacon__pill" style={{ background: room.activeBeacon.color || '#b82914' }}>
+            <span className="group-beacon__ring" style={{ borderColor: room.activeBeacon.color || '#e03c31' }} />
+            <span className="group-beacon__pill" style={{ background: room.activeBeacon.color || '#e03c31' }}>
               @{room.activeBeacon.by}: {room.activeBeacon.note}
             </span>
-          </div>
+          </button>
         )}
       </div>
 
@@ -704,7 +846,7 @@ export default function PadCanvas({
         </div>
       )}
 
-      {/* Calm Bottom-Left Pad Controls + Multiplayer Utility */}
+      {/* Tactile Bottom-Left Pad Controls + Free Voice + Stranger Mode */}
       <div className="pad-controls" data-overlay-ui="true" aria-label="Pad view controls">
         <button
           type="button"
@@ -756,6 +898,24 @@ export default function PadCanvas({
           onClick={() => setShowPulse((v) => !v)}
         >
           <Sparkles size={12} /> Pulse
+        </button>
+        <span className="pad-ctrl-sep" aria-hidden="true" />
+        <button
+          type="button"
+          className={`pad-ctrl-btn pad-ctrl-btn--text ${voiceOn ? 'pad-ctrl-btn--voice' : ''}`}
+          title="Free live WebRTC spatial voice"
+          onClick={() => onToggleVoice?.()}
+        >
+          {voiceOn ? <Mic size={12} /> : <MicOff size={12} />}{' '}
+          {voiceOn ? (voiceSpeaking ? 'Live' : 'Voice ON') : 'Voice'}
+        </button>
+        <button
+          type="button"
+          className={`pad-ctrl-btn pad-ctrl-btn--text ${strangerActive ? 'pad-ctrl-btn--active' : ''}`}
+          title="Stranger Mode: match with another pad (max 3+3 boards)"
+          onClick={() => onToggleStranger?.()}
+        >
+          <Shuffle size={12} /> Stranger
         </button>
       </div>
     </div>
