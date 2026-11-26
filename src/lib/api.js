@@ -20,8 +20,11 @@ export function onSync(handler) {
   return () => channel.removeEventListener('message', listener);
 }
 
-async function request(path, opts = {}) {
+async function request(path, opts = {}, _retried = false) {
   const method = (opts.method || 'GET').toUpperCase();
+  if (method !== 'GET' && !cachedCsrf && path !== '/api/session') {
+    await fetchSession().catch(() => {});
+  }
   const headers = { ...(opts.headers || {}) };
   if (opts.body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -39,6 +42,11 @@ async function request(path, opts = {}) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    if (res.status === 403 && method !== 'GET' && !_retried && path !== '/api/session') {
+      cachedCsrf = '';
+      await fetchSession().catch(() => {});
+      if (cachedCsrf) return request(path, opts, true);
+    }
     throw new Error(data.error || `Request failed (${res.status})`);
   }
   return data;

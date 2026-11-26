@@ -100,6 +100,7 @@ function saveLocalProfileCache(handle, data) {
 
 export default function ProfileModal({
   mode, // null | 'onboarding' | 'view'
+  inline = false,
   viewHandle = null,
   user = null,
   byok = null,
@@ -441,21 +442,32 @@ export default function ProfileModal({
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={onClose}>
-      <div className="dialog-card profile-dialog profile-studio" onClick={(e) => e.stopPropagation()}>
-        {/* Top Modal Chrome */}
+    <div
+      className={inline ? 'profile-inline-page' : 'modal-backdrop'}
+      role={inline ? 'region' : 'dialog'}
+      aria-modal={inline ? undefined : 'true'}
+      aria-label={inline ? 'Open Hop Profiles and Curated Libraries' : undefined}
+      onClick={inline ? undefined : onClose}
+    >
+      <div
+        className={`dialog-card profile-dialog profile-studio ${inline ? 'profile-studio--inline' : ''}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Top Chrome */}
         <div className="profile-dialog__head">
           <div>
             <span className="brand-eyebrow">
-              {isGuestOnboarding ? 'JOIN OPEN HOP' : isOwner ? 'TABBED PROFILE STUDIO' : 'OPEN HOP MEMBER PROFILE'}
+              {isGuestOnboarding ? 'JOIN OPEN HOP' : isOwner ? 'TABBED PROFILE STUDIO' : 'OPEN HOP MEMBER PROFILES & LIBRARIES'}
             </span>
             <h2 style={{ margin: '0.15rem 0 0', fontSize: '1.16rem' }}>
               {isGuestOnboarding ? 'Create Your Pad Profile' : `@${targetHandle || ''}`}
             </h2>
           </div>
-          <button type="button" className="pad-icon-close" onClick={onClose} aria-label="Close profile dialog">
-            <X size={14} />
-          </button>
+          {!inline && (
+            <button type="button" className="pad-icon-close" onClick={onClose} aria-label="Close profile dialog">
+              <X size={14} />
+            </button>
+          )}
         </div>
 
         {/* GUEST ONBOARDING FORM */}

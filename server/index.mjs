@@ -595,33 +595,31 @@ export function createRequestHandler({
         }
       }
 
-      // PATCH /api/threads/:id -> move lane, pin, resolve, star
+      // PATCH /api/threads/:id -> move lane, pin, resolve, star (works for guests & signed-in users)
       const threadMatch = pathname.match(/^\/api\/threads\/([^/]+)$/);
       if (method === 'PATCH' && threadMatch) {
         const guard = verifyWriteGuard(req);
         if (!guard.ok) return send(res, guard.status, { error: guard.error });
-        const session = getSession(req);
-        if (!session) return send(res, 401, { error: 'Pick a handle first to update threads.' });
+        const actor = actorFromReq(req);
         const body = await readJson(req);
         const patch = { ...body };
-        if (body.toggleStar) patch.toggleStarBy = session.uid;
+        if (body.toggleStar) patch.toggleStarBy = actor.id;
         const thread = store.updateThread(decodeURIComponent(threadMatch[1]), patch);
         if (!thread) return send(res, 404, { error: 'Thread not found.' });
         return send(res, 200, { thread, board: store.getBoard() });
       }
 
-      // POST /api/threads/:id/messages -> post a reply
+      // POST /api/threads/:id/messages -> post a reply (works for guests & signed-in users)
       const msgPostMatch = pathname.match(/^\/api\/threads\/([^/]+)\/messages$/);
       if (method === 'POST' && msgPostMatch) {
         const guard = verifyWriteGuard(req);
         if (!guard.ok) return send(res, guard.status, { error: guard.error });
-        const session = getSession(req);
-        if (!session) return send(res, 401, { error: 'Pick a handle first to reply.' });
+        const actor = actorFromReq(req);
         const body = await readJson(req);
         if (!String(body.body || '').trim()) {
           return send(res, 400, { error: 'Reply body cannot be empty.' });
         }
-        const author = { id: session.uid, handle: session.handle, role: session.role, color: session.color };
+        const author = { id: actor.id, handle: actor.handle, role: actor.role, color: actor.color };
         const result = store.addMessage(decodeURIComponent(msgPostMatch[1]), { ...body, author });
         if (!result) return send(res, 404, { error: 'Thread not found.' });
         return send(res, 201, { ...result, board: store.getBoard() });
@@ -642,13 +640,12 @@ export function createRequestHandler({
         return send(res, 200, { ...result, board: store.getBoard() });
       }
 
-      // POST /api/threads/:threadId/messages/:msgId/reactions -> toggle emoji reaction
+      // POST /api/threads/:threadId/messages/:msgId/reactions -> toggle emoji reaction (works for guests too)
       const reactMatch = pathname.match(/^\/api\/threads\/([^/]+)\/messages\/([^/]+)\/reactions$/);
       if (method === 'POST' && reactMatch) {
         const guard = verifyWriteGuard(req);
         if (!guard.ok) return send(res, guard.status, { error: guard.error });
-        const session = getSession(req);
-        if (!session) return send(res, 401, { error: 'Pick a handle first to react.' });
+        const actor = actorFromReq(req);
         const body = await readJson(req);
         const emoji = String(body.emoji || '').trim().slice(0, 8);
         if (!emoji) return send(res, 400, { error: 'Emoji required.' });
@@ -656,44 +653,39 @@ export function createRequestHandler({
           decodeURIComponent(reactMatch[1]),
           decodeURIComponent(reactMatch[2]),
           emoji,
-          session.uid
+          actor.id
         );
         if (!thread) return send(res, 404, { error: 'Message not found.' });
         return send(res, 200, { thread, board: store.getBoard() });
       }
 
-      // POST /api/pins -> drop a spatial design pin linked to a thread
+      // POST /api/pins -> drop a spatial design pin linked to a thread (works for guests too)
       if (method === 'POST' && pathname === '/api/pins') {
         const guard = verifyWriteGuard(req);
         if (!guard.ok) return send(res, guard.status, { error: guard.error });
-        const session = getSession(req);
-        if (!session) return send(res, 401, { error: 'Pick a handle first to drop pins.' });
+        const actor = actorFromReq(req);
         const body = await readJson(req);
         if (!body.threadId) return send(res, 400, { error: 'threadId is required.' });
-        const author = { id: session.uid, handle: session.handle, role: session.role, color: session.color };
+        const author = { id: actor.id, handle: actor.handle, role: actor.role, color: actor.color };
         const result = store.addPin({ ...body, author });
         return send(res, 201, { ...result, board: store.getBoard() });
       }
 
-      // POST /api/links -> connect two browser cards on the visual mind map
+      // POST /api/links -> connect two browser cards on the visual mind map (works for guests too)
       if (method === 'POST' && pathname === '/api/links') {
         const guard = verifyWriteGuard(req);
         if (!guard.ok) return send(res, guard.status, { error: guard.error });
-        const session = getSession(req);
-        if (!session) return send(res, 401, { error: 'Pick a handle first to connect cards.' });
         const body = await readJson(req);
         const link = store.addLink(body);
         if (!link) return send(res, 400, { error: 'Select two different cards to connect.' });
         return send(res, 201, { link, board: store.getBoard() });
       }
 
-      // DELETE /api/links/:id -> remove a mind-map connector
+      // DELETE /api/links/:id -> remove a mind-map connector (works for guests too)
       const linkDelMatch = pathname.match(/^\/api\/links\/([^/]+)$/);
       if (method === 'DELETE' && linkDelMatch) {
         const guard = verifyWriteGuard(req);
         if (!guard.ok) return send(res, guard.status, { error: guard.error });
-        const session = getSession(req);
-        if (!session) return send(res, 401, { error: 'Pick a handle first to remove links.' });
         const ok = store.deleteLink(decodeURIComponent(linkDelMatch[1]));
         if (!ok) return send(res, 404, { error: 'Link not found.' });
         return send(res, 200, { ok: true, board: store.getBoard() });

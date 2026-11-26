@@ -106,6 +106,46 @@ test('Phase 1 Polish: v3 demo starter pad, guest box spawn without sign-in wall,
     assert.equal(chatData.worker.id, 'video-analyst');
     assert.ok(chatData.answer.length > 20);
     assert.equal(chatData.trace.length, 3);
+
+    // 6. Guest Ping (group beacon) works immediately with zero sign-in
+    const pingRes = await fetch(`${baseUrl}/api/room/beacon`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken,
+        Cookie: cookieHeader(cookies),
+      },
+      body: JSON.stringify({ x: 520, y: 290, note: 'Hop here — watch this live!' }),
+    });
+    assert.equal(pingRes.status, 201);
+    const pingData = await pingRes.json();
+    assert.equal(pingData.beacon.x, 520);
+    assert.equal(pingData.board.room.activeBeacon.id, pingData.beacon.id);
+
+    // 7. Guest Post Note & Save Pin work immediately with zero sign-in
+    const postNoteRes = await fetch(`${baseUrl}/api/threads/${thread.id}/messages`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken,
+        Cookie: cookieHeader(cookies),
+      },
+      body: JSON.stringify({ body: 'Guest note works right away!' }),
+    });
+    assert.equal(postNoteRes.status, 201);
+    const postNoteData = await postNoteRes.json();
+    assert.ok(postNoteData.thread.messages.some((m) => m.body === 'Guest note works right away!'));
+
+    const guestPinRes = await fetch(`${baseUrl}/api/pins`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken,
+        Cookie: cookieHeader(cookies),
+      },
+      body: JSON.stringify({ threadId: thread.id, x: 45, y: 50, label: 'Hero button', note: 'Crisp!' }),
+    });
+    assert.equal(guestPinRes.status, 201);
   } finally {
     server.close();
   }

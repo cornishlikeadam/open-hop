@@ -246,7 +246,7 @@ export default function ThreadSplitModal({
 
   const handleSubmitReply = async (e) => {
     e.preventDefault();
-    if (!replyBody.trim() || !user) return;
+    if (!replyBody.trim()) return;
     setBusy(true);
     try {
       await onPostReply(thread.id, replyBody.trim());
@@ -676,7 +676,7 @@ export default function ThreadSplitModal({
                     activePinId={activePinId}
                     onSelectPin={setActivePinId}
                     onDropPin={onDropPin}
-                    canDropPin={Boolean(user)}
+                    canDropPin={true}
                   />
                 ) : (
                   <div className="browser-viewport">
@@ -1310,7 +1310,7 @@ export default function ThreadSplitModal({
                         <KeyRound size={11} /> Add Free AI Key
                       </button>
                     )}
-                    {user && aiReply.answer && (
+                    {aiReply.answer && (
                       <button
                         type="button"
                         className="btn btn-sm"
@@ -1515,23 +1515,19 @@ export default function ThreadSplitModal({
 
             <form className="composer" onSubmit={handleSubmitReply}>
               <label className="field-label" htmlFor="reply-box">
-                {user ? `Note as @${user.handle}` : 'Pick a handle in the top bar to post group notes'}
+                {user ? `Posting as @${user.handle}` : 'Posting as @guest · claim your @handle anytime in Profiles'}
               </label>
               <textarea
                 id="reply-box"
                 className="field-textarea"
                 style={{ minHeight: '64px' }}
-                placeholder={
-                  user
-                    ? 'Leave a critique, @mention a teammate, or record a decision…'
-                    : 'Agent commands on the left run immediately without sign-in…'
-                }
+                placeholder="Write a group note, @mention a friend, or save an idea…"
                 value={replyBody}
                 onChange={(e) => setReplyBody(e.target.value)}
-                disabled={!user || busy}
+                disabled={busy}
               />
               <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                <button type="submit" className="btn btn-ink btn-sm" disabled={!user || busy || !replyBody.trim()}>
+                <button type="submit" className="btn btn-ink btn-sm" disabled={busy || !replyBody.trim()}>
                   <Send size={13} /> Post Note
                 </button>
               </div>

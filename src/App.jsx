@@ -67,10 +67,11 @@ import AboutView from './components/AboutView';
 import ThreadSplitModal from './components/ThreadSplitModal';
 import ProfileModal from './components/ProfileModal';
 import StrangerModePanel from './components/StrangerModePanel';
-import DesignOverlay from './components/DesignOverlay';
+import DesignOverlay, { clearTokensFromRoot } from './components/DesignOverlay';
 
 const SITE_TABS = [
   { id: 'pad', label: 'Pad', icon: Compass },
+  { id: 'profiles', label: 'Profiles', icon: Users },
   { id: 'lab', label: 'Lab', icon: Sparkles },
   { id: 'about', label: 'About', icon: Info },
 ];
@@ -224,8 +225,9 @@ export default function App() {
   const [omniInput, setOmniInput] = useState('');
   const [omniMode, setOmniMode] = useState('spawn'); // 'spawn' | 'search'
 
-  // Unified Profile Modal ('onboarding' | 'view' | null)
+  // Unified Profile Modal ('onboarding' | 'view' | null) + Inline Profiles Tab Handle
   const [profileModal, setProfileModal] = useState({ mode: null, handle: null });
+  const [profilesTabHandle, setProfilesTabHandle] = useState('kendren');
 
   // Drop-on-paper modal (triggered by double-clicking paper)
   const [dropPrompt, setDropPrompt] = useState(null);
@@ -345,7 +347,9 @@ export default function App() {
 
   // Sync Direction A (light) / Direction B (dark) theme to root
   useEffect(() => {
+    clearTokensFromRoot();
     document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
     try {
       window.localStorage.setItem('openhop_theme', theme);
     } catch {
@@ -890,18 +894,34 @@ export default function App() {
   );
 
   const handlePingGroup = async (x, y) => {
+    const optimisticBeacon = {
+      id: `bcn-${Date.now().toString(36)}`,
+      x: Math.round(Number(x) || 640),
+      y: Math.round(Number(y) || 320),
+      note: 'Hop here — watch this live!',
+      by: user?.handle || 'guest',
+      color: user?.color || '#e03c31',
+      createdAt: Date.now(),
+    };
+    setBoard((prev) => ({
+      ...prev,
+      room: prev.room
+        ? { ...prev.room, activeBeacon: optimisticBeacon }
+        : { id: 'open-hop-main', name: 'Open Hop Pad', activeBeacon: optimisticBeacon, members: [] },
+    }));
+    rtRef.current?.sendPing(optimisticBeacon);
+    triggerEarCue();
+    setNotice(`Ping sent to ${board.room?.name || 'group pad'}!`);
     try {
       const res = await triggerRoomBeacon({
-        x,
-        y,
-        note: 'Hop here — watch this computer live!',
+        x: optimisticBeacon.x,
+        y: optimisticBeacon.y,
+        note: optimisticBeacon.note,
       });
-      setBoard((prev) => ({ ...prev, ...res.board }));
-      if (res.beacon) rtRef.current?.sendPing(res.beacon);
-      triggerEarCue();
-      setNotice(`Pinged ${board.room?.name || 'group pad'} to your view`);
-    } catch (err) {
-      setNotice(err.message);
+      if (res?.board) setBoard((prev) => ({ ...prev, ...res.board }));
+      if (res?.beacon) rtRef.current?.sendPing(res.beacon);
+    } catch {
+      // Keep the optimistic local + realtime beacon visible even if serverless storage hiccups
     }
   };
 
@@ -1051,11 +1071,6 @@ export default function App() {
   };
 
   const handlePostVariantThread = async (variant) => {
-    if (!user) {
-      setProfileModal({ mode: 'onboarding', handle: null });
-      setNotice('Pick a handle first to pin variants onto the pad.');
-      return;
-    }
     try {
       const tokenLines = Object.entries(variant.tokens)
         .map(([k, v]) => `${k}: ${v}`)
@@ -1066,7 +1081,7 @@ export default function App() {
         title: `Study: ${variant.name}`,
         body: `${variant.rationale}\n\nWCAG AA: body ${variant.audit.bodyContrast}:1 · CTA ${variant.audit.ctaContrast}:1\n\nTokens:\n${tokenLines}`,
         contextUrl: 'hop://design-overlay',
-        specimenId: 'token-sheet',
+        specimenId: 'inspo-board',
         x: 75,
         y: 470,
         connectToId: hub?.id,
@@ -1204,13 +1219,11 @@ export default function App() {
 
             <button
               type="button"
-              className="pad-handle-pill"
-              onClick={() =>
-                setProfileModal({
-                  mode: 'view',
-                  handle: user?.handle || 'kendren',
-                })
-              }
+              className={`pad-handle-pill ${activeTab === 'profiles' ? 'pad-handle-pill--active' : ''}`}
+              onClick={() => {
+                setProfilesTabHandle(user?.handle || 'kendren');
+                setActiveTab('profiles');
+              }}
               title="Open Tabbed Profile Studio: Public & Friends-Only Libraries + Live Activity"
             >
               {user ? (
@@ -1223,7 +1236,7 @@ export default function App() {
               ) : (
                 <>
                   <FolderOpen size={13} />
-                  <span>Profile &amp; Libraries</span>
+                  <span>My Profile</span>
                 </>
               )}
             </button>
@@ -1231,15 +1244,20 @@ export default function App() {
             <button
               type="button"
               className="theme-chip"
-              onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+              aria-pressed={theme === 'dark'}
+              onClick={() => {
+                const next = theme === 'light' ? 'dark' : 'light';
+                setTheme(next);
+                setNotice(next === 'dark' ? 'Switched to Dark Mode' : 'Switched to Light Mode');
+              }}
               title={
                 theme === 'light'
-                  ? 'Switch to Dark Arcade Mode (zero brown/amber)'
+                  ? 'Switch to Dark Arcade Mode'
                   : 'Switch to Clay Light Mode'
               }
               aria-label="Toggle light and dark theme"
             >
-              {theme === 'light' ? <Moon size={13} /> : <Sun size={13} />}
+              {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
               <span>{theme === 'light' ? 'Dark' : 'Light'}</span>
             </button>
           </div>
@@ -1415,7 +1433,40 @@ export default function App() {
           />
         )}
 
-        {/* TAB 2: HOP LAB (20-SLOT COMPUTE RACK, APPROVALS, SKILLS, PHASE 2 PORTALS, LAMP BUNNY MINI BRIDGE) */}
+        {/* TAB 2: PROFILES (DEDICATED TABBED PROFILE STUDIO — IMPOSSIBLE TO MISS ON DESKTOP & MOBILE) */}
+        {activeTab === 'profiles' && (
+          <ProfileModal
+            inline
+            mode="view"
+            viewHandle={profilesTabHandle || user?.handle || 'kendren'}
+            user={user}
+            byok={byok}
+            threads={board.threads}
+            liveActivity={liveActivity}
+            onSaveByok={handleSaveByok}
+            onSignIn={handleSignIn}
+            onSignOut={handleSignOut}
+            onOpenTab={(id) => {
+              setActiveTab('pad');
+              setActiveThreadId(id);
+            }}
+            onSpawnFromLibrary={(item) => {
+              setActiveTab('pad');
+              spawnPresetOrUrl({
+                title: item.title,
+                url: item.url,
+                body: item.note || `Opened from curated library: ${item.title}`,
+                specimenId: item.kind === 'terminal' ? 'terminal-tab' : undefined,
+              });
+            }}
+            onSwitchProfile={(nextHandle) => {
+              setProfilesTabHandle(nextHandle);
+            }}
+            onClose={() => setActiveTab('pad')}
+          />
+        )}
+
+        {/* TAB 3: HOP LAB (20-SLOT COMPUTE RACK, APPROVALS, SKILLS, PHASE 2 PORTALS, LAMP BUNNY MINI BRIDGE) */}
         {activeTab === 'lab' && (
           <HopLabView
             computerCount={board.threads.length}
@@ -1442,7 +1493,7 @@ export default function App() {
           />
         )}
 
-        {/* TAB 3: ABOUT (ROBOTIC DISCIPLINE · SCROLL-LINKED FRAMER MOTION & 3D SHOWCASE) */}
+        {/* TAB 4: ABOUT (ROBOTIC DISCIPLINE · SCROLL-LINKED FRAMER MOTION & 3D SHOWCASE) */}
         {activeTab === 'about' && (
           <AboutView
             onGoPad={() => setActiveTab('pad')}
@@ -1470,7 +1521,11 @@ export default function App() {
           onToggleVoice={handleToggleVoice}
           onToggleStranger={handleToggleStranger}
           onOpenProGate={() => setShowProGate(true)}
-          onOpenProfile={() => setProfileModal({ mode: 'view', handle: user?.handle || 'kendren' })}
+          onOpenProfile={() => {
+            setActiveThreadId(null);
+            setProfilesTabHandle(user?.handle || 'kendren');
+            setActiveTab('profiles');
+          }}
           onMoveLane={async (threadId, laneId) => {
             const res = await updateThread(threadId, { laneId });
             setBoard(res.board);
@@ -1492,9 +1547,14 @@ export default function App() {
             setBoard(res.board);
           }}
           onPostReply={async (threadId, body) => {
-            const res = await postMessage(threadId, { body });
-            setBoard(res.board);
-            triggerEarCue();
+            try {
+              const res = await postMessage(threadId, { body });
+              setBoard(res.board);
+              triggerEarCue();
+              setNotice('Note posted to thread!');
+            } catch (err) {
+              setNotice(err.message || 'Could not post note.');
+            }
           }}
           onRunComputer={handleRunComputer}
           onAskTabAi={handleAskTabAi}
@@ -1517,9 +1577,14 @@ export default function App() {
             setBoard(res.board);
           }}
           onDropPin={async (payload) => {
-            const res = await createPin(payload);
-            setBoard(res.board);
-            triggerEarCue();
+            try {
+              const res = await createPin(payload);
+              setBoard(res.board);
+              triggerEarCue();
+              setNotice('Pin saved & posted!');
+            } catch (err) {
+              setNotice(err.message || 'Could not save pin.');
+            }
           }}
         />
 

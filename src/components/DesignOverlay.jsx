@@ -21,6 +21,13 @@ function applyTokensToRoot(tokens) {
   }
 }
 
+export function clearTokensFromRoot() {
+  const root = document.documentElement;
+  for (const k of Object.keys(DEFAULT_TOKENS)) {
+    root.style.removeProperty(k);
+  }
+}
+
 function describeElement(el) {
   if (!el) return null;
   const rect = el.getBoundingClientRect();
@@ -115,7 +122,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
 
   const resetTokens = () => {
     setTokens(DEFAULT_TOKENS);
-    applyTokensToRoot(DEFAULT_TOKENS);
+    clearTokensFromRoot();
   };
 
   const copyCss = async () => {
@@ -301,8 +308,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
                       <button
                         type="button"
                         className="btn btn-sm btn-soft"
-                        disabled={!user}
-                        title={user ? 'Pin this variant onto the visual mind-map pad' : 'Pick a handle first'}
+                        title="Pin this variant onto the visual mind-map pad"
                         onClick={() => onPostVariantThread(v)}
                       >
                         <Share2 size={13} /> Pin to Pad
@@ -419,7 +425,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
           title="Open AI Design & Token Studio (⌘.)"
         >
           <Wand2 size={14} />
-          <span>{open ? 'Hide Studio' : 'Tokens'}</span>
+          <span>{open ? 'Hide Studio' : 'Studio'}</span>
           <kbd className="overlay-fab__kbd">⌘.</kbd>
         </button>
       </div>

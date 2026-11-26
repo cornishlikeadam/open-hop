@@ -5428,7 +5428,354 @@ select {
   gap: 0.35rem;
 }
 
-@media (max-width: 980px) {
+/* ============================================================
+   INLINE PROFILES PAGE (TOP-LEVEL PROFILES TAB)
+   ============================================================ */
+
+.profile-inline-page {
+  width: min(920px, 100%);
+  margin: 0 auto;
+  padding: 5.75rem 1.25rem 5.5rem;
+}
+
+.profile-studio--inline {
+  width: 100%;
+  max-width: 100%;
+  max-height: none;
+  overflow: visible;
+  box-shadow: var(--clay-bevel), var(--shadow-2);
+}
+
+.pad-handle-pill--active {
+  border-color: var(--pop-cobalt);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.22);
+}
+
+/* Always crisp white text on solid colored pills & avatars in BOTH themes */
+.pad-avatar,
+.group-cursor__tag,
+.group-beacon__pill,
+.inspect-box-label,
+.mono-tag--cobalt,
+.mini-pill--cobalt {
+  color: #ffffff;
+}
+
+.group-beacon {
+  z-index: 42;
+}
+
+.group-beacon--btn {
+  pointer-events: auto;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* ============================================================
+   COMPREHENSIVE DARK MODE CONTRAST SWEEP (ZERO WHITE-ON-WHITE, ZERO BROWN/AMBER)
+   ============================================================ */
+
+[data-theme='dark'] .btn {
+  background: #232636;
+  color: #f3f4f8;
+  border-color: rgba(148, 163, 204, 0.34);
+}
+
+[data-theme='dark'] .btn:hover:not(:disabled) {
+  background: #2c3147;
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+[data-theme='dark'] .btn-soft {
+  background: #1d2030;
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 204, 0.26);
+}
+
+[data-theme='dark'] .btn-primary {
+  background: #e11d48;
+  border-color: #f43f5e;
+  color: #ffffff;
+}
+
+[data-theme='dark'] .btn-primary:hover:not(:disabled) {
+  background: #f43f5e;
+  border-color: #fb7185;
+  color: #ffffff;
+}
+
+[data-theme='dark'] .btn-ink,
+[data-theme='dark'] .btn-ink--active,
+[data-theme='dark'] .chip--active,
+[data-theme='dark'] .segmented-mini__btn--active {
+  background: var(--arcade-grad);
+  color: #0b0d14;
+  border-color: transparent;
+  font-weight: 800;
+}
+
+[data-theme='dark'] .btn-ink:hover:not(:disabled),
+[data-theme='dark'] .btn-ink--active:hover:not(:disabled) {
+  filter: brightness(1.06);
+  color: #0b0d14;
+}
+
+[data-theme='dark'] .btn-warn {
+  background: rgba(168, 85, 247, 0.2);
+  color: #e9d5ff;
+  border-color: #a855f7;
+}
+
+[data-theme='dark'] .chip {
+  background: #1f2230;
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 204, 0.32);
+}
+
+[data-theme='dark'] .chip:hover {
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+[data-theme='dark'] .segmented-mini {
+  background: #131520;
+  border-color: rgba(148, 163, 204, 0.28);
+}
+
+[data-theme='dark'] .segmented-mini__btn {
+  color: #cbd5e1;
+}
+
+[data-theme='dark'] .segmented-mini__btn:hover:not(:disabled) {
+  background: #232636;
+  color: #ffffff;
+}
+
+/* Studio FAB button + Token Studio Drawer in Dark Mode (Fixes white-on-white Studio button!) */
+[data-theme='dark'] .overlay-fab__btn {
+  background: rgba(24, 27, 38, 0.96);
+  color: #f3f4f8;
+  border-color: rgba(148, 163, 204, 0.42);
+  box-shadow: var(--clay-bevel), var(--shadow-2);
+}
+
+[data-theme='dark'] .overlay-fab__btn:hover {
+  border-color: #38bdf8;
+  background: #23273a;
+  color: #ffffff;
+}
+
+[data-theme='dark'] .overlay-fab__btn--open {
+  background: var(--arcade-grad);
+  color: #0b0d14;
+  border-color: transparent;
+  font-weight: 800;
+}
+
+[data-theme='dark'] .overlay-fab__kbd {
+  background: rgba(148, 163, 204, 0.2);
+  color: #cbd5e1;
+}
+
+[data-theme='dark'] .overlay-fab__btn--open .overlay-fab__kbd {
+  background: rgba(11, 13, 20, 0.2);
+  color: #0b0d14;
+}
+
+[data-theme='dark'] .overlay-dock {
+  background: #181b26;
+  color: #f3f4f8;
+  border-color: rgba(148, 163, 204, 0.34);
+}
+
+[data-theme='dark'] .overlay-dock__head {
+  background: #202434;
+  border-color: rgba(148, 163, 204, 0.2);
+}
+
+[data-theme='dark'] .variant-card {
+  background: #131621;
+  border-color: rgba(148, 163, 204, 0.24);
+  color: #f3f4f8;
+}
+
+/* Bottom Pad Controls, Ping, Pulse, Voice & Toast in Dark Mode */
+[data-theme='dark'] .pad-controls {
+  background: rgba(24, 27, 38, 0.96);
+  border-color: rgba(148, 163, 204, 0.34);
+  color: #f3f4f8;
+}
+
+[data-theme='dark'] .pad-ctrl-btn {
+  color: #e2e8f0;
+}
+
+[data-theme='dark'] .pad-ctrl-btn:hover {
+  background: #292d40;
+  color: #ffffff;
+}
+
+[data-theme='dark'] .pad-ctrl-btn--active {
+  background: var(--arcade-grad);
+  color: #0b0d14;
+  font-weight: 800;
+}
+
+[data-theme='dark'] .pad-ctrl-btn--active:hover {
+  background: var(--arcade-grad);
+  color: #0b0d14;
+}
+
+[data-theme='dark'] .pad-ctrl-btn--voice {
+  background: #10b981;
+  color: #052e16;
+  font-weight: 800;
+}
+
+[data-theme='dark'] .pad-ctrl-zoom,
+[data-theme='dark'] .pad-vm-meter {
+  color: #cbd5e1;
+}
+
+[data-theme='dark'] .pad-toast {
+  background: #1f2436;
+  color: #f8fafc;
+  border: 1.5px solid #38bdf8;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme='dark'] .pad-toast__cancel {
+  background: rgba(56, 189, 248, 0.2);
+  color: #7dd3fc;
+}
+
+[data-theme='dark'] .pad-icon-close {
+  background: #232636;
+  color: #e2e8f0;
+  border-color: rgba(148, 163, 204, 0.34);
+}
+
+[data-theme='dark'] .pad-icon-close:hover {
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+/* Pad Card Mini-Previews & All Tinted Cards in Dark Mode (Fixes pale cream cards in dark mode!) */
+[data-theme='dark'] .mini-page,
+[data-theme='dark'] .mini-page--cream,
+[data-theme='dark'] .mini-page--sky,
+[data-theme='dark'] .mini-page--sage,
+[data-theme='dark'] .mini-page--linen,
+[data-theme='dark'] .mini-page--live {
+  background: #151824;
+  border-color: rgba(148, 163, 204, 0.22);
+  color: #f3f4f8;
+}
+
+[data-theme='dark'] .mini-food-list > div,
+[data-theme='dark'] .mini-pipe-row > span:nth-child(odd),
+[data-theme='dark'] .demo-step-card,
+[data-theme='dark'] .demo-pipe-cards > div,
+[data-theme='dark'] .demo-roster-card,
+[data-theme='dark'] .demo-food-btn,
+[data-theme='dark'] .demo-check-btn,
+[data-theme='dark'] .demo-swatch-card,
+[data-theme='dark'] .ai-trace-pill {
+  background: #1e2232;
+  border-color: rgba(148, 163, 204, 0.26);
+  color: #f3f4f8;
+}
+
+[data-theme='dark'] .demo-food-btn--on,
+[data-theme='dark'] .demo-check-btn--done,
+[data-theme='dark'] .group-pulse__opt--voted,
+[data-theme='dark'] .msg-bubble--resolved,
+[data-theme='dark'] .effect-card--on {
+  background: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.48);
+  color: #ecfdf5;
+}
+
+[data-theme='dark'] .group-pulse__opt {
+  background: #151824;
+  border-color: rgba(148, 163, 204, 0.28);
+  color: #f3f4f8;
+}
+
+[data-theme='dark'] .field-input,
+[data-theme='dark'] .field-textarea,
+[data-theme='dark'] .field-select {
+  background: #131622;
+  color: #f3f4f8;
+  border-color: rgba(148, 163, 204, 0.32);
+}
+
+[data-theme='dark'] .field-select option {
+  background: #181b26;
+  color: #f3f4f8;
+}
+
+[data-theme='dark'] .modal-backdrop {
+  background: rgba(6, 8, 15, 0.74);
+}
+
+[data-theme='dark'] .about-hero__glow {
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.22) 0%, rgba(168, 85, 247, 0.12) 45%, rgba(17, 17, 22, 0) 72%);
+}
+
+[data-theme='dark'] .about-3d-front,
+[data-theme='dark'] .about-3d-back {
+  background: linear-gradient(145deg, #1d2133 0%, #141724 100%);
+  color: #f3f4f8;
+  border-color: rgba(148, 163, 204, 0.32);
+}
+
+[data-theme='dark'] .profile-tab-btn {
+  color: #cbd5e1;
+  background: #161925;
+  border-color: rgba(148, 163, 204, 0.26);
+}
+
+[data-theme='dark'] .profile-tab-btn:hover {
+  color: #ffffff;
+  border-color: #38bdf8;
+}
+
+[data-theme='dark'] .profile-tab-btn--active {
+  background: var(--arcade-grad);
+  color: #0b0d14;
+  border-color: transparent;
+  font-weight: 800;
+}
+
+[data-theme='dark'] .theme-chip {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+}
+
+[data-theme='dark'] .theme-chip:hover {
+  background: #38bdf8;
+  color: #08121f;
+  border-color: #7dd3fc;
+}
+
+/* ============================================================
+   CLEAN LAPTOP & MOBILE ALIGNMENT (ZERO OVERLAP, ALWAYS-VISIBLE THEME & PROFILES)
+   ============================================================ */
+
+/* Keep Omnibar cleanly above bottom-left Ping/Zoom controls & bottom-right Studio on laptops */
+@media (max-width: 1360px) {
+  .pad-omnibar-dock {
+    bottom: 4.55rem;
+    width: min(620px, calc(100vw - 2rem));
+  }
+}
+
+@media (max-width: 1080px) {
   .top-mode-pill span,
   .top-pro-tag,
   .pad-brand__by {
@@ -5436,8 +5783,166 @@ select {
   }
   .demo-steps-grid,
   .demo-pipe-cards,
-  .demo-roster {
+  .demo-roster,
+  .demo-swatch-grid {
     grid-template-columns: 1fr;
   }
 }
 
+@media (max-width: 820px) {
+  /* Symmetrical 2-row Mobile Header: Row 1 = Brand + Quick Actions + Dark/Light, Row 2 = Centered Nav Tabs */
+  .pad-topbar {
+    top: 0.55rem;
+    left: 0.65rem;
+    right: 0.65rem;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    row-gap: 0.45rem;
+    column-gap: 0.4rem;
+  }
+
+  .pad-brand {
+    order: 1;
+    min-height: 36px;
+    padding: 0.22rem 0.65rem 0.22rem 0.36rem;
+  }
+
+  .pad-right-group {
+    order: 2;
+    gap: 0.3rem;
+    flex-wrap: nowrap;
+  }
+
+  .pad-handle-pill {
+    display: none; /* Profiles is already a first-class tab right in Row 2! */
+  }
+
+  .top-mode-pill {
+    min-height: 34px;
+    padding: 0.2rem 0.52rem;
+  }
+
+  .theme-chip {
+    min-height: 34px;
+    padding: 0.2rem 0.62rem;
+    font-size: 0.74rem;
+  }
+
+  .hop-nav {
+    order: 3;
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 0.22rem;
+    gap: 0.18rem;
+  }
+
+  .hop-nav__tab {
+    justify-content: center;
+    padding: 0.32rem 0.3rem;
+    font-size: 0.76rem;
+    min-height: 32px;
+  }
+
+  /* Give scrollable views clear space below the 2-row mobile header */
+  .profile-inline-page,
+  .lab-page {
+    padding-top: 7.4rem;
+    padding-left: 0.85rem;
+    padding-right: 0.85rem;
+  }
+
+  .about-hero {
+    padding-top: 8.2rem;
+  }
+
+  /* Full-width aligned Mobile Omnibar + single-row horizontally scrollable demo pills */
+  .pad-omnibar-dock {
+    left: 0.65rem;
+    right: 0.65rem;
+    width: auto;
+    min-width: 0;
+    transform: none;
+    bottom: 4.35rem;
+  }
+
+  .pad-omnibar {
+    padding: 0.22rem 0.28rem 0.22rem 0.55rem;
+    gap: 0.32rem;
+  }
+
+  .omni-mode-pills {
+    display: none;
+  }
+
+  .arcade-quick-strip {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .arcade-quick-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Bottom-left Controls (Fit · Ping · Pulse · Voice) aligned cleanly beside bottom-right Studio button */
+  .pad-controls {
+    left: 0.65rem;
+    right: 6.1rem;
+    bottom: 0.75rem;
+    max-width: calc(100vw - 6.9rem);
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0.2rem 0.3rem;
+  }
+
+  .pad-controls::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pad-ctrl-zoom,
+  .pad-vm-meter,
+  .pad-ctrl-sep {
+    display: none;
+  }
+
+  .overlay-fab {
+    right: 0.65rem;
+    bottom: 0.75rem;
+  }
+
+  .overlay-fab__btn {
+    min-height: 36px;
+    padding: 0.24rem 0.68rem;
+    font-size: 0.76rem;
+  }
+
+  .overlay-fab__kbd {
+    display: none;
+  }
+
+  .overlay-dock {
+    left: 0.65rem;
+    right: 0.65rem;
+    width: auto;
+    bottom: 4.35rem;
+    max-height: calc(100vh - 11.5rem);
+  }
+
+  .group-pulse-popover {
+    left: 0.65rem;
+    right: 0.65rem;
+    width: auto;
+    bottom: 4.35rem;
+  }
+
+  .pad-toast {
+    top: 7.2rem;
+    max-width: calc(100vw - 1.5rem);
+    text-align: center;
+  }
+}
