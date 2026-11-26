@@ -237,3 +237,24 @@ Acceptance: the Words vs names panel loses its top two rows in the next codemap 
 None: there was no earlier `docs/codemap/codemap.lock`, so this pass is the baseline.
 
 The lock records 46 files in 21 modules at `5a27510` with a clean source tree. Run `node docs/codemap/build-lock.mjs --diff` on the next pass to list added, removed, moved and changed files and the modules whose digests changed.
+
+## 12. Status after the redesign (2026-11-26)
+
+Shipped in commits `c45aad6`, `ded5bc1`, `0f6a08d`, `0ea7a23` and `9a5c561`; deployed to https://open-hop-ten.vercel.app. Verified on the live site with fresh, isolated browser sessions and three full runs. Screenshots: `screens/*-after.png`.
+
+| Plan item | Status | Live evidence |
+| --- | --- | --- |
+| P0-1 durable rooms | **Done.** Rooms are private JSON objects in a Supabase Storage bucket (`server/room-persistence.mjs`). Reads bypass the Storage CDN. Only rooms a write request is changing get saved. | 50 of 50 reads returned 200. Refresh reopens the room. The partner sees the pinned source. |
+| P0-2 Study Room layout and pin landing | **Done.** Desktop: map and outline on the left, one tool on the right with a dock. Phone: a map strip above the active tool. A new pin pans the map, rings the card and its wire, lights its outline row, and announces the link. | The acceptance test passes at 1280×800, 1440×900 and 390×844 in all three runs. |
+| P0-3 honest errors and labels | **Done.** Separate screens for not found, private, expired and unreachable (with automatic retry). AI shows LIVE only when a configured provider answered. | A missing room reads "This room is no longer available"; a non-member sees "This room is private". |
+| P1-1 one front door | **Done.** A first-screen card offers Try a Study Room or Explore the Pad. Voice and Stranger moved into a Together menu, demo boxes into one menu, and FaceTime Pro left the header. | No overlapping, clipped or squeezed controls at 13 widths from 320 to 1920 px. |
+| P1-2 idempotent joins, honest copy | **Done.** Create and join share in-flight requests and send the saved member token. When the clipboard is blocked, the invite link is shown on screen. | One partner join adds one member, including under React StrictMode. |
+| P1-3 outline drawer, contrast | **Done** for the drawer, buttons and field edges. **Open:** seeded `@devon` presence cursors in the local data file. | Hallmark: FAIL 442 → 346 (318 of the rest are gate 48). |
+| P2-1 consistency pass | **Done.** Sentence-case labels; no eyebrows or italic heading words; single-hue accent; guests see "Claim your @handle". | |
+| P2-2 naming | **Partly done.** The nav says "Hop Lab", matching its screen. The Pad's `pins` vs Study Room "pin" naming is unchanged. | |
+
+Remaining, on the record:
+
+- **Legacy palette.** `src/styles/app.css` still has 318 raw colour literals (Hallmark gate 48) and 18 raw spacing values (gate 24a). Consolidating them is its own pass.
+- **Kept on purpose.** Three nested cards in `ProfileModal` stay, because the restyle kept its workflow. The live box's address bar is real UI, so gate 47a is waived for it.
+- **Concurrent writes are last-write-wins.** Two writes to one room on different instances within a few hundred milliseconds keep the later one. Reads are fresh and only written rooms are saved, so this needs truly simultaneous edits.
