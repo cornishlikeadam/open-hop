@@ -51,6 +51,7 @@ import {
   broadcastCursor,
   onSync,
   askScreenAwareAi,
+  updateMyActivity,
 } from './lib/api';
 import { joinRoomRealtime } from './lib/supabase';
 import { createVoiceMesh } from './lib/voiceRtc';
@@ -446,6 +447,76 @@ export default function App() {
     () => board.threads.find((t) => t.id === activeThreadId) || null,
     [board.threads, activeThreadId]
   );
+
+  // Dynamic Live Activity automatically reflects what the user is doing on Open Hop
+  const liveActivity = useMemo(() => {
+    if (strangerActive) {
+      return {
+        kind: 'stranger',
+        label: strangerPeer ? `Stranger Mode with @${strangerPeer.handle}` : 'Matching in Stranger Mode (3+3)',
+        detail: `${strangerMyIds.length} shared boards · ${voiceOn ? 'Live Voice on' : 'Spatial desk live'}`,
+        tabId: activeThread?.id || null,
+        url: null,
+        updatedAt: Date.now(),
+      };
+    }
+    if (activeThread) {
+      const u = activeThread.browser?.url || activeThread.contextUrl || '';
+      const isYt = /youtube\.com|youtu\.be/i.test(u);
+      const isTerm = activeThread.specimenId === 'terminal-tab' || u.startsWith('terminal://');
+      return {
+        kind: isYt ? 'watching' : isTerm ? 'terminal' : 'browsing',
+        label: isYt
+          ? `Watching · ${activeThread.title}`
+          : isTerm
+            ? `Running Shell · ${activeThread.title}`
+            : `Exploring · ${activeThread.title}`,
+        detail: voiceOn
+          ? `Live Voice active · ${activeThread.computerId || 'Tab'}`
+          : `${activeThread.computerId || 'Open Hop Tab'} · ${u ? u.replace(/^https?:\/\//, '').slice(0, 48) : 'Spatial canvas'}`,
+        tabId: activeThread.id,
+        url: u || null,
+        updatedAt: Date.now(),
+      };
+    }
+    if (voiceOn) {
+      return {
+        kind: 'voice',
+        label: 'Hanging out in Free Spatial Voice',
+        detail: `${board.threads.length} tabs open on pad`,
+        tabId: null,
+        url: null,
+        updatedAt: Date.now(),
+      };
+    }
+    if (activeTab === 'lab') {
+      return {
+        kind: 'building',
+        label: 'Inspecting Hop Lab & Harness Telemetry',
+        detail: `${board.threads.length}/20 agentic tabs live`,
+        tabId: null,
+        url: null,
+        updatedAt: Date.now(),
+      };
+    }
+    return {
+      kind: 'browsing',
+      label: 'On Open Hop Spatial Pad',
+      detail: `${board.threads.length} active tabs · ${theme === 'dark' ? 'Arcade CRT Dark' : 'Clay Light'}`,
+      tabId: null,
+      url: null,
+      updatedAt: Date.now(),
+    };
+  }, [strangerActive, strangerPeer, strangerMyIds.length, activeThread, voiceOn, activeTab, board.threads.length, theme]);
+
+  useEffect(() => {
+    if (!user?.handle || !liveActivity) return;
+    const t = setTimeout(() => {
+      updateMyActivity({ currentActivity: liveActivity });
+      rtRef.current?.trackState({ activityLabel: liveActivity.label, activityKind: liveActivity.kind });
+    }, 600);
+    return () => clearTimeout(t);
+  }, [user?.handle, liveActivity.label, liveActivity.kind, liveActivity.tabId]);
 
   const waitingApprovals = useMemo(
     () => (board.approvals || []).filter((a) => a.status === 'waiting'),
@@ -1362,18 +1433,33 @@ export default function App() {
           }}
         />
 
-        {/* Rich Profile Onboarding / Clickable @handle Viewer / Free BYOK AI Key Modal */}
+        {/* Tabbed Profile Studio: Curated Libraries, Privacy, Friends & Dynamic Live Activity */}
         <ProfileModal
           mode={profileModal.mode}
           viewHandle={profileModal.handle}
           user={user}
           byok={byok}
+          threads={board.threads}
+          liveActivity={liveActivity}
           onSaveByok={handleSaveByok}
           onSignIn={handleSignIn}
           onSignOut={handleSignOut}
           onOpenTab={(id) => {
             setActiveTab('pad');
             setActiveThreadId(id);
+          }}
+          onSpawnFromLibrary={(item) => {
+            setActiveTab('pad');
+            spawnPresetOrUrl({
+              title: item.title || 'Library Item',
+              contextUrl: item.url || 'vm://open-hop-agent',
+              body: item.note || `Opened from curated library: ${item.title}`,
+              specimenId: item.kind === 'terminal' ? 'terminal-tab' : 'custom-note',
+              linkLabel: 'library',
+            });
+          }}
+          onSwitchProfile={(nextHandle) => {
+            setProfileModal({ mode: 'view', handle: nextHandle });
           }}
           onClose={() => setProfileModal({ mode: null, handle: null })}
         />

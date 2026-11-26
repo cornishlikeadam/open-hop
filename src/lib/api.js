@@ -294,8 +294,53 @@ export async function generateVariants(payload) {
   return request('/api/overlay/generate', { method: 'POST', body: payload });
 }
 
-export async function fetchProfile(handle) {
-  return request(`/api/profiles/${encodeURIComponent(String(handle || '').replace(/^@+/, ''))}`);
+export async function fetchProfile(handle, asAudience = null) {
+  const clean = encodeURIComponent(String(handle || '').replace(/^@+/, ''));
+  const qs = asAudience ? `?as=${encodeURIComponent(asAudience)}` : '';
+  return request(`/api/profiles/${clean}${qs}`);
+}
+
+export async function createProfileLibrary(payload) {
+  if (!cachedCsrf) await fetchSession();
+  return request('/api/profiles/me/libraries', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export async function updateProfileLibrary(libraryId, payload) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/profiles/me/libraries/${encodeURIComponent(libraryId)}`, {
+    method: 'PATCH',
+    body: payload,
+  });
+}
+
+export async function deleteProfileLibrary(libraryId) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/profiles/me/libraries/${encodeURIComponent(libraryId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function toggleProfileFriend(handle, action = 'add') {
+  if (!cachedCsrf) await fetchSession();
+  return request('/api/profiles/me/friends', {
+    method: 'POST',
+    body: { handle, action },
+  });
+}
+
+export async function updateMyActivity({ currentActivity, activityVisibility } = {}) {
+  if (!cachedCsrf) return null;
+  try {
+    return await request('/api/profiles/me/activity', {
+      method: 'POST',
+      body: { currentActivity, activityVisibility },
+    });
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchYouTubeMeta(url) {

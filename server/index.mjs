@@ -31,6 +31,42 @@ const DEFAULT_PROFILES = {
     color: '#d93829',
     plan: 'free',
     lampBunnyPaired: true,
+    activityVisibility: 'public',
+    currentActivity: {
+      kind: 'building',
+      label: 'Designing Open Hop Pad',
+      detail: 'Sculpting clay & arcade CRT themes',
+      tabId: null,
+      url: 'https://open-hop-ten.vercel.app',
+      updatedAt: Date.now(),
+    },
+    friends: ['maya', 'devon'],
+    libraries: [
+      {
+        id: 'lib-kendren-inspo',
+        title: '90s Toy & Clay Inspo',
+        description: 'Industrial design references, tactile matte shells, and playful arcade UI cues.',
+        category: 'Inspo',
+        visibility: 'public',
+        updatedAt: Date.now(),
+        items: [
+          { id: 'it-k1', kind: 'youtube', title: 'Lo-Fi Beats to Build Hardware To', url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk', note: 'Desk soundtrack while sketching' },
+          { id: 'it-k2', kind: 'web', title: 'Are.na · 90s Consumer Electronics', url: 'https://www.are.na/explore', note: 'Curved bezels & candy buttons' },
+        ],
+      },
+      {
+        id: 'lib-kendren-friends',
+        title: 'Founder Hangout Deck (Friends)',
+        description: 'Unannounced Lamp Bunny Mini hardware drops and private prototype links.',
+        category: 'Research',
+        visibility: 'friends',
+        updatedAt: Date.now(),
+        items: [
+          { id: 'it-k3', kind: 'terminal', title: 'Open Hop Bridge Shell', url: 'terminal://open-hop-bridge', note: 'Local sandbox command checklist' },
+          { id: 'it-k4', kind: 'web', title: 'Supplier BOM & Packaging Spec', url: 'https://github.com', note: 'Shared with inner circle only' },
+        ],
+      },
+    ],
   },
   maya: {
     handle: 'maya',
@@ -41,6 +77,41 @@ const DEFAULT_PROFILES = {
     color: '#2563eb',
     plan: 'free',
     lampBunnyPaired: true,
+    activityVisibility: 'public',
+    currentActivity: {
+      kind: 'watching',
+      label: 'Watching · Clay Material Study',
+      detail: 'YouTube embed · 2700K diffuser test',
+      tabId: null,
+      url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+      updatedAt: Date.now(),
+    },
+    friends: ['kendren', 'aria'],
+    libraries: [
+      {
+        id: 'lib-maya-clay',
+        title: 'Matte Ceramic & 2700K Lighting',
+        description: 'Public reference shelf of warm desk lamps, Japanese stationery, and tactile dials.',
+        category: 'Design',
+        visibility: 'public',
+        updatedAt: Date.now(),
+        items: [
+          { id: 'it-m1', kind: 'web', title: 'Dieter Rams 10 Principles Reference', url: 'https://www.vitsoe.com/us/about/good-design', note: 'Restraint + honest hardware' },
+          { id: 'it-m2', kind: 'youtube', title: 'Studio Desk Ambient & Optics', url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk', note: 'Color temperature study' },
+        ],
+      },
+      {
+        id: 'lib-maya-wip',
+        title: 'Unfinished Lamp Bunny CAD Drops',
+        description: 'Friends-only shell iterations and silicone foot tolerances.',
+        category: 'Hardware',
+        visibility: 'friends',
+        updatedAt: Date.now(),
+        items: [
+          { id: 'it-m3', kind: 'web', title: 'Revision C CAD Diff Notes', url: 'https://github.com', note: 'Check ear seam fillet radius' },
+        ],
+      },
+    ],
   },
   devon: {
     handle: 'devon',
@@ -51,6 +122,41 @@ const DEFAULT_PROFILES = {
     color: '#16a34a',
     plan: 'free',
     lampBunnyPaired: false,
+    activityVisibility: 'friends',
+    currentActivity: {
+      kind: 'terminal',
+      label: 'Running Shell · xterm Sandbox',
+      detail: 'Testing WebContainer + Supabase Realtime',
+      tabId: null,
+      url: 'terminal://devon-shell',
+      updatedAt: Date.now(),
+    },
+    friends: ['kendren'],
+    libraries: [
+      {
+        id: 'lib-devon-oss',
+        title: 'Open-Source Cloud Stack',
+        description: 'Free-tier Supabase, Groq Llama 3.3, WebRTC STUN, and Oracle ARM notes.',
+        category: 'Stack',
+        visibility: 'public',
+        updatedAt: Date.now(),
+        items: [
+          { id: 'it-d1', kind: 'web', title: 'Supabase Realtime Broadcast Docs', url: 'https://supabase.com/docs/guides/realtime', note: 'Sub-50ms cursor & voice signaling' },
+          { id: 'it-d2', kind: 'terminal', title: 'Quick Health Check Shell', url: 'terminal://health-check', note: 'curl /api/health' },
+        ],
+      },
+      {
+        id: 'lib-devon-bench',
+        title: 'Private Agent Benchmarks',
+        description: 'Friends-only latency tests comparing Groq, Gemini Flash, and local Ollama.',
+        category: 'AI',
+        visibility: 'friends',
+        updatedAt: Date.now(),
+        items: [
+          { id: 'it-d3', kind: 'web', title: 'Groq vs Gemini Throughput Notes', url: 'https://console.groq.com', note: 'Llama 3.3 70B averages ~300 tok/s' },
+        ],
+      },
+    ],
   },
   aria: {
     handle: 'aria',
@@ -61,6 +167,40 @@ const DEFAULT_PROFILES = {
     color: '#7c3aed',
     plan: 'free',
     lampBunnyPaired: false,
+    activityVisibility: 'public',
+    currentActivity: {
+      kind: 'browsing',
+      label: 'Curating · Late-Night Moodboard',
+      detail: 'Comparing 3 inspo boards side-by-side',
+      tabId: null,
+      url: 'https://www.are.na/explore',
+      updatedAt: Date.now(),
+    },
+    friends: ['maya'],
+    libraries: [
+      {
+        id: 'lib-aria-watch',
+        title: 'Deep-Dive Watchlist',
+        description: 'Favorite founder talks, retro synth documentaries, and maker essays.',
+        category: 'Watchlist',
+        visibility: 'public',
+        updatedAt: Date.now(),
+        items: [
+          { id: 'it-a1', kind: 'youtube', title: 'Lofi Study & Research Stream', url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk', note: 'Always open in Tab 1' },
+        ],
+      },
+      {
+        id: 'lib-aria-vault',
+        title: 'Friends Study Notes & Bookmarks',
+        description: 'Shared assignment drafts and curated readings for friends.',
+        category: 'Study',
+        visibility: 'friends',
+        updatedAt: Date.now(),
+        items: [
+          { id: 'it-a2', kind: 'web', title: 'Interactive Spatial Interfaces Paper', url: 'https://arxiv.org', note: 'Section 3 on canvas clustering' },
+        ],
+      },
+    ],
   },
 };
 
@@ -135,7 +275,9 @@ export function createRequestHandler({
   fetchImpl = fetch,
 } = {}) {
   const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
-  const profiles = new Map(Object.entries(DEFAULT_PROFILES));
+  const profiles = new Map(
+    Object.entries(DEFAULT_PROFILES).map(([k, v]) => [k, structuredClone(v)])
+  );
 
   function getOrBuildProfile(handle, fallback = {}) {
     const key = String(handle || '').trim().replace(/^@+/, '').toLowerCase();
@@ -151,6 +293,99 @@ export function createRequestHandler({
       color: fallback.color || '#2563eb',
       plan: 'free',
       lampBunnyPaired: Boolean(fallback.lampBunnyPaired),
+      activityVisibility: 'public',
+      currentActivity: {
+        kind: 'browsing',
+        label: 'Exploring Open Hop Pad',
+        detail: 'Live on the spatial desk',
+        tabId: null,
+        url: null,
+        updatedAt: Date.now(),
+      },
+      friends: ['maya', 'devon'],
+      libraries: [
+        {
+          id: `lib-${key}-starter`,
+          title: 'Everyday Desk Shelf',
+          description: 'Quick-launch links, streams, and working tabs.',
+          category: 'Inspo',
+          visibility: 'public',
+          updatedAt: Date.now(),
+          items: [
+            { id: `it-${key}-1`, kind: 'youtube', title: 'Lo-Fi Study & Build Stream', url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk', note: 'Background focus stream' },
+          ],
+        },
+      ],
+    };
+  }
+
+  function ensureProfile(handle, fallback = {}) {
+    const key = String(handle || '').trim().replace(/^@+/, '').toLowerCase();
+    if (!key) return null;
+    if (!profiles.has(key)) {
+      profiles.set(key, getOrBuildProfile(key, fallback));
+    }
+    return profiles.get(key);
+  }
+
+  function projectProfileForViewer(profile, viewerHandle = null, { asAudience = null } = {}) {
+    const viewer = viewerHandle ? String(viewerHandle).trim().replace(/^@+/, '').toLowerCase() : null;
+    const isOwner = Boolean(viewer && viewer === profile.handle);
+    const friendsList = Array.isArray(profile.friends) ? profile.friends : [];
+    const viewerProfile = viewer ? profiles.get(viewer) : null;
+    const isFriend = Boolean(
+      !isOwner &&
+        viewer &&
+        (friendsList.includes(viewer) || (Array.isArray(viewerProfile?.friends) && viewerProfile.friends.includes(profile.handle)))
+    );
+
+    let effectiveAudience = isOwner ? 'owner' : isFriend ? 'friend' : 'public';
+    if (isOwner && (asAudience === 'friend' || asAudience === 'public')) {
+      effectiveAudience = asAudience;
+    }
+
+    const allLibs = Array.isArray(profile.libraries) ? profile.libraries : [];
+    const visibleLibraries = [];
+    const lockedLibraries = [];
+    for (const lib of allLibs) {
+      const vis = lib.visibility || 'public';
+      if (effectiveAudience === 'owner') {
+        visibleLibraries.push(lib);
+      } else if (effectiveAudience === 'friend') {
+        if (vis === 'public' || vis === 'friends') visibleLibraries.push(lib);
+      } else {
+        if (vis === 'public') {
+          visibleLibraries.push(lib);
+        } else if (vis === 'friends') {
+          lockedLibraries.push({
+            id: lib.id,
+            title: lib.title,
+            category: lib.category || 'Collection',
+            visibility: 'friends',
+            itemCount: Array.isArray(lib.items) ? lib.items.length : 0,
+          });
+        }
+      }
+    }
+
+    const actVis = profile.activityVisibility || 'public';
+    const canSeeActivity =
+      effectiveAudience === 'owner' ||
+      actVis === 'public' ||
+      (actVis === 'friends' && effectiveAudience === 'friend');
+
+    return {
+      ...profile,
+      friends: isOwner || isFriend ? friendsList : [],
+      friendsCount: friendsList.length,
+      relationship: isOwner ? 'owner' : isFriend ? 'friend' : 'public',
+      effectiveAudience,
+      libraries: visibleLibraries,
+      lockedLibraries,
+      totalLibrariesCount: allLibs.length,
+      activityVisibility: actVis,
+      currentActivity: canSeeActivity ? profile.currentActivity || null : null,
+      activityLocked: !canSeeActivity && actVis === 'friends',
     };
   }
 
@@ -269,8 +504,9 @@ export function createRequestHandler({
           ? body.color
           : AVATAR_COLORS[rawHandle.length % AVATAR_COLORS.length];
         const handleKey = rawHandle.toLowerCase();
-        const existing = profiles.get(handleKey) || {};
+        const existing = ensureProfile(handleKey, { displayName: rawHandle, role, color });
         const nextProfile = {
+          ...existing,
           handle: handleKey,
           displayName: String(body.displayName || existing.displayName || rawHandle).trim().slice(0, 40),
           role,
@@ -279,6 +515,9 @@ export function createRequestHandler({
           color,
           plan: existing.plan || 'free',
           lampBunnyPaired: body.lampBunnyPaired !== undefined ? Boolean(body.lampBunnyPaired) : Boolean(existing.lampBunnyPaired),
+          activityVisibility: ['public', 'friends', 'hidden'].includes(body.activityVisibility)
+            ? body.activityVisibility
+            : existing.activityVisibility || 'public',
           updatedAt: Date.now(),
         };
         profiles.set(handleKey, nextProfile);
@@ -679,16 +918,172 @@ export function createRequestHandler({
         return send(res, 200, result);
       }
 
-      // GET /api/profiles -> list known profiles
+      // GET /api/profiles -> list known profiles (privacy-projected for viewer)
       if (method === 'GET' && pathname === '/api/profiles') {
-        return send(res, 200, { profiles: Array.from(profiles.values()) });
+        const viewer = getSession(req)?.handle || null;
+        return send(res, 200, {
+          profiles: Array.from(profiles.values()).map((p) => projectProfileForViewer(p, viewer)),
+        });
       }
 
-      // GET /api/profiles/:handle -> clickable @handle profile details + authored tabs/notes count
+      // POST /api/profiles/me/libraries -> create a curated content library with privacy setting
+      if (method === 'POST' && pathname === '/api/profiles/me/libraries') {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const session = getSession(req);
+        if (!session) return send(res, 401, { error: 'Sign in with a handle to create a content library.' });
+        const body = await readJson(req);
+        const title = String(body.title || '').trim().slice(0, 64);
+        if (!title) return send(res, 400, { error: 'Library title is required.' });
+        const visibility = ['public', 'friends', 'private'].includes(body.visibility) ? body.visibility : 'public';
+        const category = String(body.category || 'Inspo').trim().slice(0, 24) || 'Inspo';
+        const description = String(body.description || '').trim().slice(0, 180);
+        const profile = ensureProfile(session.handle, session);
+        const items = Array.isArray(body.items)
+          ? body.items.slice(0, 24).map((it, idx) => ({
+              id: String(it.id || `it-${Date.now()}-${idx}`),
+              kind: ['youtube', 'terminal', 'web', 'note'].includes(it.kind) ? it.kind : 'web',
+              title: String(it.title || 'Saved Item').trim().slice(0, 80),
+              url: String(it.url || '').trim().slice(0, 400),
+              note: String(it.note || '').trim().slice(0, 160),
+            }))
+          : [];
+        const library = {
+          id: `lib-${crypto.randomBytes(4).toString('hex')}`,
+          title,
+          description,
+          category,
+          visibility,
+          items,
+          updatedAt: Date.now(),
+        };
+        profile.libraries = [library, ...(profile.libraries || [])].slice(0, 20);
+        return send(res, 201, {
+          library,
+          profile: projectProfileForViewer(profile, session.handle),
+        });
+      }
+
+      // PATCH /api/profiles/me/libraries/:libraryId -> update metadata, privacy, or add/remove items
+      const libPatchMatch = pathname.match(/^\/api\/profiles\/me\/libraries\/([^/]+)$/);
+      if (method === 'PATCH' && libPatchMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const session = getSession(req);
+        if (!session) return send(res, 401, { error: 'Sign in first to edit your library.' });
+        const libId = decodeURIComponent(libPatchMatch[1]);
+        const profile = ensureProfile(session.handle, session);
+        const lib = (profile.libraries || []).find((l) => l.id === libId);
+        if (!lib) return send(res, 404, { error: 'Library not found.' });
+        const body = await readJson(req);
+        if (typeof body.title === 'string' && body.title.trim()) lib.title = body.title.trim().slice(0, 64);
+        if (typeof body.description === 'string') lib.description = body.description.trim().slice(0, 180);
+        if (typeof body.category === 'string' && body.category.trim()) lib.category = body.category.trim().slice(0, 24);
+        if (['public', 'friends', 'private'].includes(body.visibility)) lib.visibility = body.visibility;
+        if (body.addItem && typeof body.addItem === 'object') {
+          const it = body.addItem;
+          lib.items = [
+            {
+              id: `it-${crypto.randomBytes(4).toString('hex')}`,
+              kind: ['youtube', 'terminal', 'web', 'note'].includes(it.kind) ? it.kind : 'web',
+              title: String(it.title || 'Saved Item').trim().slice(0, 80),
+              url: String(it.url || '').trim().slice(0, 400),
+              note: String(it.note || '').trim().slice(0, 160),
+            },
+            ...(lib.items || []),
+          ].slice(0, 32);
+        }
+        if (body.removeItemId) {
+          lib.items = (lib.items || []).filter((i) => i.id !== String(body.removeItemId));
+        }
+        lib.updatedAt = Date.now();
+        return send(res, 200, {
+          library: lib,
+          profile: projectProfileForViewer(profile, session.handle),
+        });
+      }
+
+      // DELETE /api/profiles/me/libraries/:libraryId -> delete a curated content library
+      if (method === 'DELETE' && libPatchMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const session = getSession(req);
+        if (!session) return send(res, 401, { error: 'Sign in first to delete a library.' });
+        const libId = decodeURIComponent(libPatchMatch[1]);
+        const profile = ensureProfile(session.handle, session);
+        profile.libraries = (profile.libraries || []).filter((l) => l.id !== libId);
+        return send(res, 200, {
+          ok: true,
+          profile: projectProfileForViewer(profile, session.handle),
+        });
+      }
+
+      // POST /api/profiles/me/friends -> add or remove a friend @handle (unlocks Friends-Only libraries & activity)
+      if (method === 'POST' && pathname === '/api/profiles/me/friends') {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const session = getSession(req);
+        if (!session) return send(res, 401, { error: 'Sign in with a handle to manage friends.' });
+        const body = await readJson(req);
+        const targetHandle = String(body.handle || '').trim().replace(/^@+/, '').toLowerCase();
+        if (!targetHandle || targetHandle === session.handle) {
+          return send(res, 400, { error: 'Enter another valid @handle.' });
+        }
+        const me = ensureProfile(session.handle, session);
+        const target = ensureProfile(targetHandle);
+        const action = body.action === 'remove' ? 'remove' : 'add';
+        const myFriends = new Set(me.friends || []);
+        const theirFriends = new Set(target.friends || []);
+        if (action === 'add') {
+          myFriends.add(targetHandle);
+          theirFriends.add(session.handle);
+        } else {
+          myFriends.delete(targetHandle);
+          theirFriends.delete(session.handle);
+        }
+        me.friends = Array.from(myFriends);
+        target.friends = Array.from(theirFriends);
+        return send(res, 200, {
+          ok: true,
+          friends: me.friends,
+          targetProfile: projectProfileForViewer(target, session.handle),
+        });
+      }
+
+      // POST /api/profiles/me/activity -> update dynamic live activity & activity privacy setting
+      if (method === 'POST' && pathname === '/api/profiles/me/activity') {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const session = getSession(req);
+        if (!session) return send(res, 401, { error: 'Sign in first.' });
+        const body = await readJson(req);
+        const me = ensureProfile(session.handle, session);
+        if (['public', 'friends', 'hidden'].includes(body.activityVisibility)) {
+          me.activityVisibility = body.activityVisibility;
+        }
+        if (body.currentActivity && typeof body.currentActivity === 'object') {
+          me.currentActivity = {
+            kind: String(body.currentActivity.kind || 'browsing').slice(0, 24),
+            label: String(body.currentActivity.label || 'Live on Open Hop').slice(0, 80),
+            detail: String(body.currentActivity.detail || '').slice(0, 140),
+            tabId: body.currentActivity.tabId ? String(body.currentActivity.tabId).slice(0, 64) : null,
+            url: body.currentActivity.url ? String(body.currentActivity.url).slice(0, 400) : null,
+            updatedAt: Date.now(),
+          };
+        }
+        return send(res, 200, {
+          profile: projectProfileForViewer(me, session.handle),
+        });
+      }
+
+      // GET /api/profiles/:handle -> clickable @handle tabbed profile + privacy-scoped libraries & live activity
       const profMatch = pathname.match(/^\/api\/profiles\/([^/]+)$/);
       if (method === 'GET' && profMatch) {
         const handle = decodeURIComponent(profMatch[1]).replace(/^@+/, '').toLowerCase();
-        const profile = getOrBuildProfile(handle);
+        const viewer = getSession(req)?.handle || null;
+        const asAudience = url.searchParams.get('as') || null;
+        const rawProfile = getOrBuildProfile(handle);
+        const projected = projectProfileForViewer(rawProfile, viewer, { asAudience });
         const b = store.getBoard();
         const notesCount = (b.threads || []).reduce(
           (sum, t) => sum + (t.messages || []).filter((m) => m.author?.handle?.toLowerCase() === handle).length,
@@ -697,7 +1092,7 @@ export function createRequestHandler({
         const tabs = (b.threads || [])
           .filter((t) => (t.messages || []).some((m) => m.author?.handle?.toLowerCase() === handle))
           .map((t) => ({ id: t.id, computerId: t.computerId, title: t.title, url: t.browser?.url || t.contextUrl }));
-        return send(res, 200, { profile: { ...profile, notesCount, tabs } });
+        return send(res, 200, { profile: { ...projected, notesCount, tabs } });
       }
 
       // GET /api/youtube/meta?url=... -> real YouTube oEmbed lookup (no API key needed)
