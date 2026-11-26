@@ -1,0 +1,59 @@
+:root {
+  /* Core Pop Art x Clay tokens (matching Lamp Bunny Mini DESIGN.md) */
+  --clay-cream: #f4e9cf;
+  --clay-sand: #eadbc0;
+  --clay-sky: #e4f2f9;
+  --pop-ink: #090406;
+  --pop-red: #ef1f06;
+  --pop-yellow: #f5d311;
+  --pop-cobalt: #1254a1;
+
+  --color-bg: var(--clay-cream);
+  --color-surface: #fffdf6;
+  --color-surface-2: var(--clay-sand);
+  --color-peach: #fbf3cc;
+  --color-peach-soft: #fff6c9;
+  --color-ink: var(--pop-ink);
+  --color-ink-2: #3b352d;
+  --color-muted: #5a5246;
+  --color-line: #cbbba0;
+  --color-line-strong: var(--pop-ink);
+  --color-accent: var(--pop-red);
+  --color-accent-strong: #b82914;
+  --color-accent-hover: #8f1d0d;
+  --color-accent-on-dark: var(--pop-yellow);
+  --color-on-accent: #fffdf6;
+  --color-sage: #2b7a57;
+  --color-sage-soft: #dcf4e8;
+  --color-sage-ink: #144830;
+  --color-focus: var(--pop-ink);
+
+  /* Typography */
+  --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Brygada 1918', Georgia, serif;
+  --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Geometry & Tactile Elevation */
+  --radius-sm: 12px;
+  --radius-card: 22px;
+  --radius-lg: 30px;
+  --radius-pill: 999px;
+  --stroke-pop: 2px;
+  --shadow-offset: 4px;
+  --shadow-1: 2px 2px 0 var(--color-ink), inset 0 2px 0 rgba(255, 255, 255, 0.72);
+  --shadow-2: var(--shadow-offset) var(--shadow-offset) 0 var(--color-ink), inset 0 2px 0 rgba(255, 255, 255, 0.72);
+  --shadow-3: 7px 7px 0 var(--color-ink), inset 0 2px 0 rgba(255, 255, 255, 0.75);
+
+  /* Motion */
+  --dur-fast: 140ms;
+  --dur-base: 240ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --tap: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0.01ms;
+    --dur-base: 0.01ms;
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "open-hop",
+  "version": "0.2.0",
+  "description": "Open Hop by Robotic Discipline — tactile visual mind-map browser pad with Lamp Bunny Mini companion effects and Framer Motion studio experience.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server/dev.mjs",
+    "server": "node server/index.mjs",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4173",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "framer-motion": "^14.14.0",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^6.1.0"
+  }
+}

@@ -1,0 +1,157 @@
+let cachedCsrf = '';
+
+const channel =
+  typeof BroadcastChannel !== 'undefined'
+    ? new BroadcastChannel('lbm-openlane-sync')
+    : null;
+
+export function broadcastSync(type) {
+  try {
+    channel?.postMessage({ type, at: Date.now() });
+  } catch {
+    // ignore in restricted environments
+  }
+}
+
+export function onSync(handler) {
+  if (!channel) return () => {};
+  const listener = (ev) => handler(ev.data);
+  channel.addEventListener('message', listener);
+  return () => channel.removeEventListener('message', listener);
+}
+
+async function request(path, opts = {}) {
+  const method = (opts.method || 'GET').toUpperCase();
+  const headers = { ...(opts.headers || {}) };
+  if (opts.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+  if (method !== 'GET' && cachedCsrf) {
+    headers['X-CSRF-Token'] = cachedCsrf;
+  }
+
+  const res = await fetch(path, {
+    method,
+    credentials: 'include',
+    headers,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export async function fetchSession() {
+  const data = await request('/api/session');
+  if (data.csrfToken) cachedCsrf = data.csrfToken;
+  return data;
+}
+
+export async function signInHandle({ handle, role, color }) {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request('/api/session', {
+    method: 'POST',
+    body: { handle, role, color },
+  });
+  broadcastSync('session');
+  return data;
+}
+
+export async function signOutHandle() {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request('/api/session', { method: 'DELETE' });
+  broadcastSync('session');
+  return data;
+}
+
+export async function fetchBoard() {
+  return request('/api/board');
+}
+
+export async function createLane(payload) {
+  const data = await request('/api/lanes', { method: 'POST', body: payload });
+  broadcastSync('board');
+  return data;
+}
+
+export async function createThread(payload) {
+  const data = await request('/api/threads', { method: 'POST', body: payload });
+  broadcastSync('board');
+  return data;
+}
+
+export async function updateThread(threadId, patch) {
+  const data = await request(`/api/threads/${encodeURIComponent(threadId)}`, {
+    method: 'PATCH',
+    body: patch,
+  });
+  broadcastSync('board');
+  return data;
+}
+
+export async function postMessage(threadId, payload) {
+  const data = await request(`/api/threads/${encodeURIComponent(threadId)}/messages`, {
+    method: 'POST',
+    body: payload,
+  });
+  broadcastSync('board');
+  return data;
+}
+
+export async function deleteMessage(threadId, messageId) {
+  const data = await request(
+    `/api/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}`,
+    { method: 'DELETE' }
+  );
+  broadcastSync('board');
+  return data;
+}
+
+export async function toggleReaction(threadId, messageId, emoji) {
+  const data = await request(
+    `/api/threads/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}/reactions`,
+    { method: 'POST', body: { emoji } }
+  );
+  broadcastSync('board');
+  return data;
+}
+
+export async function createPin(payload) {
+  const data = await request('/api/pins', { method: 'POST', body: payload });
+  broadcastSync('board');
+  return data;
+}
+
+export async function createLink(payload) {
+  const data = await request('/api/links', { method: 'POST', body: payload });
+  broadcastSync('board');
+  return data;
+}
+
+export async function deleteLink(linkId) {
+  const data = await request(`/api/links/${encodeURIComponent(linkId)}`, { method: 'DELETE' });
+  broadcastSync('board');
+  return data;
+}
+
+export async function applyTemplate(templateId) {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request('/api/templates/apply', {
+    method: 'POST',
+    body: { templateId },
+  });
+  broadcastSync('board');
+  return data;
+}
+
+export async function fetchOverlayStatus() {
+  return request('/api/overlay/status');
+}
+
+export async function generateVariants(payload) {
+  if (!cachedCsrf) await fetchSession();
+  return request('/api/overlay/generate', { method: 'POST', body: payload });
+}

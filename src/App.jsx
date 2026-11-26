@@ -1,0 +1,724 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { MotionConfig, motion, AnimatePresence } from 'framer-motion';
+import {
+  Globe,
+  Plus,
+  LogOut,
+  UserCheck,
+  User,
+  X,
+  Compass,
+  Sparkles,
+  Info,
+  ShieldCheck,
+} from 'lucide-react';
+import {
+  fetchSession,
+  signInHandle,
+  signOutHandle,
+  fetchBoard,
+  createThread,
+  updateThread,
+  postMessage,
+  deleteMessage,
+  toggleReaction,
+  createPin,
+  createLink,
+  deleteLink,
+  applyTemplate,
+  onSync,
+} from './lib/api';
+import PadCanvas from './components/PadCanvas';
+import HopLabView from './components/HopLabView';
+import AboutView from './components/AboutView';
+import ThreadSplitModal from './components/ThreadSplitModal';
+import DesignOverlay from './components/DesignOverlay';
+
+const AVATAR_SWATCHES = ['#b82914', '#1254a1', '#2b7a57', '#7c3f1c', '#5b3a82'];
+
+const SITE_TABS = [
+  { id: 'pad', label: 'Pad', icon: Compass },
+  { id: 'lab', label: 'Hop Lab', icon: Sparkles },
+  { id: 'about', label: 'About', icon: Info },
+];
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState('pad'); // 'pad' | 'lab' | 'about'
+  const [user, setUser] = useState(null);
+  const [board, setBoard] = useState({ lanes: [], threads: [], links: [], pins: [] });
+  const [notice, setNotice] = useState('');
+  const [activeThreadId, setActiveThreadId] = useState(null);
+
+  // Lamp Bunny Mini Extra Effects state
+  const [bunnyEffects, setBunnyEffects] = useState({
+    glow2700k: false,
+    earCues: true,
+    consentGuard: true,
+  });
+  const [earPulseTick, setEarPulseTick] = useState(0);
+
+  // Simple browser-pad omnibar
+  const [omniInput, setOmniInput] = useState('');
+
+  // Compact handle popover (top-right)
+  const [showAuthPop, setShowAuthPop] = useState(false);
+  const [handleInput, setHandleInput] = useState('');
+  const [roleInput, setRoleInput] = useState('Designer');
+  const [colorInput, setColorInput] = useState('#b82914');
+
+  // Drop-on-paper modal (triggered by double-clicking paper)
+  const [dropPrompt, setDropPrompt] = useState(null);
+  const [dropTitle, setDropTitle] = useState('');
+  const [dropUrl, setDropUrl] = useState('');
+  const [dropBody, setDropBody] = useState('');
+  const [dropSpecimen, setDropSpecimen] = useState('custom-note');
+
+  const triggerEarCue = useCallback(() => {
+    setEarPulseTick((t) => t + 1);
+  }, []);
+
+  const loadAll = useCallback(async () => {
+    const [sess, b] = await Promise.all([fetchSession(), fetchBoard()]);
+    setUser(sess.user);
+    setBoard({ lanes: [], threads: [], links: [], pins: [], ...b });
+  }, []);
+
+  useEffect(() => {
+    loadAll().catch((e) => setNotice(e.message));
+    const unsub = onSync((msg) => {
+      if (msg?.type === 'session' || msg?.type === 'board') {
+        loadAll().catch(() => {});
+      }
+    });
+    return unsub;
+  }, [loadAll]);
+
+  // Reset scroll to top when switching between scrollable tabs
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [activeTab]);
+
+  // Auto-fade quiet status toasts
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(''), 3600);
+    return () => clearTimeout(t);
+  }, [notice]);
+
+  const activeThread = useMemo(
+    () => board.threads.find((t) => t.id === activeThreadId) || null,
+    [board.threads, activeThreadId]
+  );
+
+  const toggleBunnyEffect = (key) => {
+    setBunnyEffects((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      if (next[key]) triggerEarCue();
+      return next;
+    });
+  };
+
+  const toggleAllBunnyMode = () => {
+    const turningOn = !bunnyEffects.glow2700k;
+    setBunnyEffects((prev) => ({
+      ...prev,
+      glow2700k: turningOn,
+      earCues: true,
+    }));
+    triggerEarCue();
+    setNotice(
+      turningOn
+        ? 'Lamp Bunny Mini extra effects active · 2700K desk glow ON'
+        : 'Returned to standalone Open Hop mode'
+    );
+  };
+
+  const handleSignIn = async (e) => {
+    e.preventDefault();
+    setNotice('');
+    try {
+      const res = await signInHandle({ handle: handleInput, role: roleInput, color: colorInput });
+      setUser(res.user);
+      setHandleInput('');
+      setShowAuthPop(false);
+      triggerEarCue();
+      setNotice(`Hopped in as @${res.user.handle}`);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOutHandle();
+    setUser(null);
+    setShowAuthPop(false);
+    setNotice('Signed out');
+  };
+
+  const handleOmniSubmit = async (e) => {
+    e.preventDefault();
+    const raw = omniInput.trim();
+    if (!raw) {
+      setDropPrompt({ x: 340, y: 455 });
+      return;
+    }
+    if (!user) {
+      setShowAuthPop(true);
+      setNotice('Pick a quick handle first to drop tabs onto the pad.');
+      return;
+    }
+
+    const looksLikeUrl = /^(https?:\/\/|[a-z0-9-]+\.[a-z]{2,})/i.test(raw);
+    const contextUrl = looksLikeUrl
+      ? raw.startsWith('http')
+        ? raw
+        : `https://${raw}`
+      : 'hop://sketch-note';
+    const title = looksLikeUrl
+      ? raw.replace(/^https?:\/\//, '').replace(/\/.*$/, '')
+      : raw.slice(0, 80);
+    const body = looksLikeUrl
+      ? `Dropped ${contextUrl} onto Open Hop for live notes and spatial pins.`
+      : 'Quick sketch tab pinned onto the mind map — open to add pins or thread notes.';
+
+    const hub = board.threads[0];
+    const extraCount = Math.max(0, board.threads.length - 4);
+    try {
+      const res = await createThread({
+        laneId: 'lane-open',
+        title,
+        body,
+        contextUrl,
+        specimenId: 'custom-note',
+        x: 75 + (extraCount % 2) * 465,
+        y: 470 + Math.floor(extraCount / 2) * 280,
+        connectToId: hub?.id,
+        linkLabel: looksLikeUrl ? 'reference' : 'idea',
+      });
+      setBoard(res.board);
+      setOmniInput('');
+      triggerEarCue();
+      setNotice(`Dropped "${title}" onto Open Hop`);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handleCreateDroppedTab = async (e) => {
+    e.preventDefault();
+    if (!user) {
+      setShowAuthPop(true);
+      setNotice('Pick a quick handle first to drop tabs.');
+      return;
+    }
+    const hub = board.threads[0];
+    try {
+      const res = await createThread({
+        laneId: 'lane-open',
+        title: dropTitle,
+        body: dropBody || `Sketch tab for ${dropTitle}`,
+        contextUrl: dropUrl || 'hop://sketch-note',
+        specimenId: dropSpecimen,
+        x: dropPrompt?.x ?? 320,
+        y: dropPrompt?.y ?? 455,
+        connectToId: hub?.id,
+        linkLabel: 'branch',
+      });
+      setBoard(res.board);
+      setDropPrompt(null);
+      setDropTitle('');
+      setDropUrl('');
+      setDropBody('');
+      triggerEarCue();
+      setNotice(`Dropped "${res.thread.title}" onto Open Hop`);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handleMoveThreadPos = async (threadId, x, y) => {
+    setBoard((prev) => ({
+      ...prev,
+      threads: prev.threads.map((t) => (t.id === threadId ? { ...t, x, y } : t)),
+    }));
+    if (!user) return;
+    try {
+      const res = await updateThread(threadId, { x, y });
+      setBoard(res.board);
+    } catch {
+      // keep local position smoothly
+    }
+  };
+
+  const handleCreateLink = async (from, to) => {
+    if (!user) {
+      setShowAuthPop(true);
+      setNotice('Pick a quick handle first to save mind-map branches.');
+      return;
+    }
+    try {
+      const res = await createLink({ from, to, label: 'linked' });
+      setBoard(res.board);
+      triggerEarCue();
+      setNotice('Connected browser cards');
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handleDeleteLink = async (linkId) => {
+    if (!user) return;
+    try {
+      const res = await deleteLink(linkId);
+      setBoard(res.board);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handleLoadTemplate = async (templateId) => {
+    try {
+      const res = await applyTemplate(templateId);
+      setBoard({ lanes: [], threads: [], links: [], pins: [], ...res.board });
+      setActiveTab('pad');
+      triggerEarCue();
+      setNotice('Loaded starter mind map onto Open Hop');
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handlePostVariantThread = async (variant) => {
+    if (!user) {
+      setShowAuthPop(true);
+      setNotice('Pick a handle first to pin variants onto the pad.');
+      return;
+    }
+    try {
+      const tokenLines = Object.entries(variant.tokens)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join('\n');
+      const hub = board.threads[0];
+      const res = await createThread({
+        laneId: 'lane-crit',
+        title: `Study: ${variant.name}`,
+        body: `${variant.rationale}\n\nWCAG AA: body ${variant.audit.bodyContrast}:1 · CTA ${variant.audit.ctaContrast}:1\n\nTokens:\n${tokenLines}`,
+        contextUrl: 'hop://design-overlay',
+        specimenId: 'token-sheet',
+        x: 75,
+        y: 470,
+        connectToId: hub?.id,
+        linkLabel: 'style study',
+      });
+      setBoard(res.board);
+      setActiveTab('pad');
+      triggerEarCue();
+      setNotice(`Pinned "${variant.name}" onto Open Hop`);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const isPadMode = activeTab === 'pad';
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <div
+        className={`hop-shell ${isPadMode ? 'hop-shell--pad' : 'hop-shell--scroll'} ${bunnyEffects.glow2700k ? 'hop-shell--bunny-glow' : ''}`}
+      >
+        {/* Warm 2700K Lamp Bunny Mini Ambient Desk Glow Layer */}
+        {bunnyEffects.glow2700k && <div className="bunny-2700k-halo" aria-hidden="true" />}
+
+        {/* Quiet Floating Top Navigation Chrome */}
+        <header className="pad-topbar" data-overlay-ui="true">
+          <button
+            type="button"
+            className="pad-brand"
+            data-inspect="pad-brand"
+            onClick={() => setActiveTab('pad')}
+            title="Open Hop by Robotic Discipline"
+          >
+            <motion.span
+              key={earPulseTick}
+              className="pad-brand__dot"
+              animate={
+                bunnyEffects.earCues && earPulseTick > 0
+                  ? { scale: [1, 1.18, 0.94, 1], rotate: [0, -8, 6, 0] }
+                  : { scale: 1, rotate: 0 }
+              }
+              transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
+              aria-hidden="true"
+            >
+              OH
+            </motion.span>
+            <span className="pad-brand__stack">
+              <span className="pad-brand__name">
+                Open <em>Hop</em>
+              </span>
+              <span className="pad-brand__by">by Robotic Discipline</span>
+            </span>
+          </button>
+
+          {/* Animated Framer Motion Tab Switcher */}
+          <nav className="hop-nav" aria-label="Open Hop sections">
+            {SITE_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`hop-nav__tab ${active ? 'hop-nav__tab--active' : ''}`}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => setActiveTab(tab.id)}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="hop-nav-pill"
+                      className="hop-nav__bg"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    />
+                  )}
+                  <span className="hop-nav__label">
+                    <Icon size={14} /> {tab.label}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Compact Right Controls: Consent / Lamp Bunny Mini indicator + Handle Pill */}
+          <div className="pad-right-group">
+            {bunnyEffects.consentGuard && (
+              <button
+                type="button"
+                className={`bunny-chip ${bunnyEffects.glow2700k ? 'bunny-chip--lit' : ''}`}
+                onClick={toggleAllBunnyMode}
+                title="Toggle Lamp Bunny Mini 2700K extra desk effects"
+              >
+                <ShieldCheck size={13} />
+                <span>{bunnyEffects.glow2700k ? 'Bunny 2700K' : 'Local Safe'}</span>
+              </button>
+            )}
+
+            <div className="pad-auth-wrap">
+              <button
+                type="button"
+                className="pad-handle-pill"
+                aria-expanded={showAuthPop}
+                onClick={() => setShowAuthPop((v) => !v)}
+              >
+                {user ? (
+                  <>
+                    <span className="pad-avatar" style={{ background: user.color }}>
+                      {user.handle.slice(0, 2).toUpperCase()}
+                    </span>
+                    <span>@{user.handle}</span>
+                  </>
+                ) : (
+                  <>
+                    <User size={14} />
+                    <span>Pick Handle</span>
+                  </>
+                )}
+              </button>
+
+              <AnimatePresence>
+                {showAuthPop && (
+                  <motion.div
+                    className="pad-popover"
+                    role="dialog"
+                    aria-label="Session handle"
+                    initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                    transition={{ duration: 0.18 }}
+                  >
+                    {user ? (
+                      <div style={{ display: 'grid', gap: '0.6rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
+                          <span className="avatar-dot" style={{ background: user.color }}>
+                            {user.handle.slice(0, 2).toUpperCase()}
+                          </span>
+                          <div>
+                            <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>@{user.handle}</div>
+                            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: 'var(--color-muted)' }}>
+                              {user.role} · signed cookie
+                            </div>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                          <span className="mono-tag mono-tag--sage">
+                            <UserCheck size={12} /> ACTIVE
+                          </span>
+                          <button type="button" className="btn btn-sm" onClick={handleSignOut}>
+                            <LogOut size={13} /> Sign Out
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <form onSubmit={handleSignIn} style={{ display: 'grid', gap: '0.55rem' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <span className="brand-eyebrow">OPEN HOP HANDLE</span>
+                          <button
+                            type="button"
+                            className="pad-icon-close"
+                            onClick={() => setShowAuthPop(false)}
+                            aria-label="Close handle popover"
+                          >
+                            <X size={13} />
+                          </button>
+                        </div>
+                        <input
+                          className="field-input"
+                          style={{ minHeight: '38px' }}
+                          placeholder="your-handle (e.g. kendren)"
+                          value={handleInput}
+                          onChange={(e) => setHandleInput(e.target.value)}
+                          autoFocus
+                          required
+                        />
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem' }}>
+                          <div style={{ display: 'flex', gap: '0.3rem' }}>
+                            {AVATAR_SWATCHES.map((hex) => (
+                              <button
+                                key={hex}
+                                type="button"
+                                aria-label={`Avatar color ${hex}`}
+                                onClick={() => setColorInput(hex)}
+                                style={{
+                                  width: 22,
+                                  height: 22,
+                                  borderRadius: '50%',
+                                  background: hex,
+                                  border: colorInput === hex ? '3px solid #090406' : '1.5px solid #090406',
+                                  cursor: 'pointer',
+                                }}
+                              />
+                            ))}
+                          </div>
+                          <select
+                            aria-label="Role"
+                            className="field-select"
+                            style={{ width: 'auto', minHeight: '32px', padding: '0.15rem 0.5rem', fontSize: '0.78rem' }}
+                            value={roleInput}
+                            onChange={(e) => setRoleInput(e.target.value)}
+                          >
+                            <option value="Designer">Designer</option>
+                            <option value="Builder">Builder</option>
+                            <option value="Guest">Guest</option>
+                          </select>
+                        </div>
+                        <button type="submit" className="btn btn-ink btn-sm" style={{ width: '100%' }}>
+                          Join Open Hop
+                        </button>
+                      </form>
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          </div>
+        </header>
+
+        {/* Quiet Floating Browser Omnibar (only on the Pad tab) */}
+        {isPadMode && (
+          <div className="pad-omnibar-dock" data-overlay-ui="true">
+            <form className="pad-omnibar" onSubmit={handleOmniSubmit} data-inspect="pad-omnibar">
+              <Globe size={15} className="pad-omnibar__icon" aria-hidden="true" />
+              <input
+                type="text"
+                className="pad-omnibar__input"
+                placeholder="Paste a URL or sketch a thought onto Open Hop…"
+                value={omniInput}
+                onChange={(e) => setOmniInput(e.target.value)}
+                aria-label="Paste a URL or drop a new browser card onto the map"
+              />
+              <button type="submit" className="pad-omnibar__btn">
+                <Plus size={14} /> Drop
+              </button>
+            </form>
+          </div>
+        )}
+
+        {/* Subtle Floating Status Toast */}
+        <AnimatePresence>
+          {notice && (
+            <motion.div
+              className="pad-status-pill"
+              role="status"
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.18 }}
+            >
+              <span>{notice}</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* TAB 1: FULL-BLEED VISUAL MIND-MAP BROWSER PAD */}
+        {activeTab === 'pad' && (
+          <PadCanvas
+            threads={board.threads}
+            lanes={board.lanes}
+            links={board.links}
+            pins={board.pins}
+            user={user}
+            activeThreadId={activeThreadId}
+            onOpenThread={(id) => setActiveThreadId(id)}
+            onMoveThreadPos={handleMoveThreadPos}
+            onCreateLink={handleCreateLink}
+            onDeleteLink={handleDeleteLink}
+            onDoubleClickPaper={(x, y) => {
+              if (!user) {
+                setShowAuthPop(true);
+                setNotice('Pick a quick handle first to drop tabs on the paper.');
+                return;
+              }
+              setDropPrompt({ x, y });
+            }}
+          />
+        )}
+
+        {/* TAB 2: HOP LAB (ADDED FEATURES — TEMPLATES, LAMP BUNNY MINI BRIDGE, TOKEN LAB) */}
+        {activeTab === 'lab' && (
+          <HopLabView
+            bunnyEffects={bunnyEffects}
+            onToggleEffect={toggleBunnyEffect}
+            onLoadTemplate={handleLoadTemplate}
+            onGoPad={() => setActiveTab('pad')}
+          />
+        )}
+
+        {/* TAB 3: ABOUT (ROBOTIC DISCIPLINE · SCROLL-LINKED FRAMER MOTION & 3D SHOWCASE) */}
+        {activeTab === 'about' && (
+          <AboutView
+            onGoPad={() => setActiveTab('pad')}
+            onGoLab={() => setActiveTab('lab')}
+            bunnyMode={bunnyEffects.glow2700k}
+            onToggleBunnyMode={toggleAllBunnyMode}
+          />
+        )}
+
+        {/* Side-by-Side Split Sheet (Live Browser + Pins + Thread) */}
+        <ThreadSplitModal
+          thread={activeThread}
+          lanes={board.lanes}
+          pins={board.pins}
+          user={user}
+          onClose={() => setActiveThreadId(null)}
+          onMoveLane={async (threadId, laneId) => {
+            const res = await updateThread(threadId, { laneId });
+            setBoard(res.board);
+          }}
+          onTogglePinThread={async (threadId, pinned) => {
+            const res = await updateThread(threadId, { pinned });
+            setBoard(res.board);
+          }}
+          onToggleStar={async (threadId) => {
+            const res = await updateThread(threadId, { toggleStar: true });
+            setBoard(res.board);
+          }}
+          onToggleState={async (threadId, state) => {
+            const res = await updateThread(threadId, { state });
+            setBoard(res.board);
+          }}
+          onMarkResolution={async (threadId, msgId) => {
+            const res = await updateThread(threadId, { resolutionId: msgId });
+            setBoard(res.board);
+          }}
+          onPostReply={async (threadId, body) => {
+            const res = await postMessage(threadId, { body });
+            setBoard(res.board);
+            triggerEarCue();
+          }}
+          onDeleteMessage={async (threadId, msgId) => {
+            const res = await deleteMessage(threadId, msgId);
+            setBoard(res.board);
+            if (res.threadDeleted) setActiveThreadId(null);
+          }}
+          onToggleReaction={async (threadId, msgId, emoji) => {
+            const res = await toggleReaction(threadId, msgId, emoji);
+            setBoard(res.board);
+          }}
+          onDropPin={async (payload) => {
+            const res = await createPin(payload);
+            setBoard(res.board);
+            triggerEarCue();
+          }}
+        />
+
+        {/* Quick Drop Tab Dialog (on double-clicking empty paper) */}
+        {dropPrompt && (
+          <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setDropPrompt(null)}>
+            <form className="dialog-card" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateDroppedTab}>
+              <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Drop a Browser Tab on Open Hop</h2>
+              <div>
+                <label className="field-label" htmlFor="drop-title">Title or thought</label>
+                <input
+                  id="drop-title"
+                  className="field-input"
+                  placeholder="e.g., Warm 2700K ear hinge sketch"
+                  value={dropTitle}
+                  onChange={(e) => setDropTitle(e.target.value)}
+                  autoFocus
+                  required
+                />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+                <div>
+                  <label className="field-label" htmlFor="drop-url">URL (optional)</label>
+                  <input
+                    id="drop-url"
+                    className="field-input"
+                    placeholder="https://…"
+                    value={dropUrl}
+                    onChange={(e) => setDropUrl(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="field-label" htmlFor="drop-spec">Card style</label>
+                  <select
+                    id="drop-spec"
+                    className="field-select"
+                    value={dropSpecimen}
+                    onChange={(e) => setDropSpecimen(e.target.value)}
+                  >
+                    <option value="custom-note">Clean Sketch Note</option>
+                    <option value="lamp-hero">Lamp Hero Specimen</option>
+                    <option value="browser-rail">Side-by-Side Tab</option>
+                    <option value="memory-gate">Memory Consent Gate</option>
+                    <option value="token-sheet">Pop-Clay Token Sheet</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="field-label" htmlFor="drop-body">Opening note</label>
+                <textarea
+                  id="drop-body"
+                  className="field-textarea"
+                  style={{ minHeight: '72px' }}
+                  placeholder="Jot a quick note or @mention someone…"
+                  value={dropBody}
+                  onChange={(e) => setDropBody(e.target.value)}
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                <button type="button" className="btn btn-sm" onClick={() => setDropPrompt(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary btn-sm">
+                  Drop on Pad
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* Floating AI Design Overlay (bottom-right, Cmd/Ctrl + .) */}
+        <DesignOverlay user={user} onPostVariantThread={handlePostVariantThread} />
+      </div>
+    </MotionConfig>
+  );
+}

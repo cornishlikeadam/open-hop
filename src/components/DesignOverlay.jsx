@@ -1,0 +1,425 @@
+import React, { useEffect, useState } from 'react';
+import { Wand2, Crosshair, Sliders, Copy, RotateCcw, Check, X, Share2, Sparkles } from 'lucide-react';
+import { fetchOverlayStatus, generateVariants } from '../lib/api';
+import RichText from './RichText';
+
+const DEFAULT_TOKENS = {
+  '--color-bg': '#f4e9cf',
+  '--color-surface': '#fffdf6',
+  '--color-surface-2': '#eadbc0',
+  '--color-accent-strong': '#b82914',
+  '--color-ink': '#090406',
+  '--radius-card': '22px',
+  '--stroke-pop': '2px',
+  '--shadow-offset': '4px',
+};
+
+function applyTokensToRoot(tokens) {
+  const root = document.documentElement;
+  for (const [k, v] of Object.entries(tokens)) {
+    root.style.setProperty(k, v);
+  }
+}
+
+function describeElement(el) {
+  if (!el) return null;
+  const rect = el.getBoundingClientRect();
+  const cs = window.getComputedStyle(el);
+  const tag = el.tagName.toLowerCase();
+  const inspectKey = el.getAttribute('data-inspect');
+  const cls = typeof el.className === 'string' ? el.className.split(/\s+/).filter(Boolean).slice(0, 2).join('.') : '';
+  const selector = inspectKey ? `[data-inspect="${inspectKey}"]` : cls ? `${tag}.${cls}` : tag;
+  return {
+    selector,
+    rect: {
+      top: rect.top,
+      left: rect.left,
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
+    },
+    font: `${cs.fontFamily.split(',')[0].replace(/['"]/g, '')} ${cs.fontSize} / w${cs.fontWeight}`,
+    bg: cs.backgroundColor,
+    color: cs.color,
+    radius: cs.borderRadius,
+    padding: cs.padding,
+  };
+}
+
+export default function DesignOverlay({ user, onPostVariantThread }) {
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState('variants'); // 'inspect' | 'tokens' | 'variants'
+  const [inspecting, setInspecting] = useState(false);
+  const [hovered, setHovered] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [tokens, setTokens] = useState(DEFAULT_TOKENS);
+  const [copied, setCopied] = useState(false);
+
+  const [prompt, setPrompt] = useState('Warm sunlit studio clay with crisp blueprint clarity');
+  const [variants, setVariants] = useState([]);
+  const [genNote, setGenNote] = useState('');
+  const [genBusy, setGenBusy] = useState(false);
+  const [overlayStatus, setOverlayStatus] = useState({ configured: false, provider: null, model: null });
+
+  useEffect(() => {
+    if (!open) return;
+    fetchOverlayStatus().then(setOverlayStatus).catch(() => {});
+  }, [open]);
+
+  // Keyboard shortcut: Cmd/Ctrl + .
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === '.') {
+        e.preventDefault();
+        setOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // Live DOM inspection loop (ignores anything inside data-overlay-ui="true")
+  useEffect(() => {
+    if (!open || !inspecting) {
+      setHovered(null);
+      return;
+    }
+    const onMove = (e) => {
+      const target = e.target;
+      if (!target || target.closest?.('[data-overlay-ui="true"]')) {
+        setHovered(null);
+        return;
+      }
+      setHovered(describeElement(target));
+    };
+    const onClick = (e) => {
+      const target = e.target;
+      if (!target || target.closest?.('[data-overlay-ui="true"]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setSelected(describeElement(target));
+      setInspecting(false);
+    };
+    document.addEventListener('mousemove', onMove, true);
+    document.addEventListener('click', onClick, true);
+    return () => {
+      document.removeEventListener('mousemove', onMove, true);
+      document.removeEventListener('click', onClick, true);
+    };
+  }, [open, inspecting]);
+
+  const updateToken = (key, value) => {
+    const next = { ...tokens, [key]: value };
+    setTokens(next);
+    applyTokensToRoot(next);
+  };
+
+  const resetTokens = () => {
+    setTokens(DEFAULT_TOKENS);
+    applyTokensToRoot(DEFAULT_TOKENS);
+  };
+
+  const copyCss = async () => {
+    const css = `:root {\n${Object.entries(tokens)
+      .map(([k, v]) => `  ${k}: ${v};`)
+      .join('\n')}\n}`;
+    await navigator.clipboard?.writeText(css).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1600);
+  };
+
+  const runGenerate = async (e, overridePrompt) => {
+    e?.preventDefault();
+    const activePrompt = overridePrompt !== undefined ? overridePrompt : prompt;
+    if (overridePrompt !== undefined) setPrompt(overridePrompt);
+    setGenBusy(true);
+    try {
+      const data = await generateVariants({ prompt: activePrompt, currentTokens: tokens });
+      setVariants(data.variants || []);
+      setGenNote(data.note || '');
+    } finally {
+      setGenBusy(false);
+    }
+  };
+
+  const applyVariant = (variant) => {
+    const next = { ...tokens, ...variant.tokens };
+    setTokens(next);
+    applyTokensToRoot(next);
+  };
+
+  const quickPrompts = [
+    'Cobalt blueprint drafting studio',
+    'Calm sage consent notebook',
+    'Bold risograph warm terracotta',
+  ];
+
+  return (
+    <>
+      {hovered && (
+        <div
+          className="inspect-box-highlight"
+          data-overlay-ui="true"
+          style={{
+            top: hovered.rect.top,
+            left: hovered.rect.left,
+            width: hovered.rect.width,
+            height: hovered.rect.height,
+          }}
+        >
+          <span className="inspect-box-label">
+            {hovered.selector} · {hovered.rect.width}×{hovered.rect.height}
+          </span>
+        </div>
+      )}
+
+      {open && (
+        <aside className="overlay-dock" data-overlay-ui="true" aria-label="AI Design Overlay">
+          <div className="overlay-dock__head">
+            <div>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.66rem', letterSpacing: '0.1em' }}>
+                {overlayStatus.configured
+                  ? `LIVE AI · ${String(overlayStatus.provider).toUpperCase()} (${overlayStatus.model})`
+                  : 'LOCAL WCAG ENGINE · READY FOR API KEY'}
+              </div>
+              <strong>AI Design &amp; Token Studio</strong>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              style={{ minHeight: '32px', padding: '0.2rem 0.5rem' }}
+              onClick={() => {
+                setInspecting(false);
+                setOpen(false);
+              }}
+              aria-label="Close Design Overlay"
+            >
+              <X size={15} />
+            </button>
+          </div>
+
+          <div className="overlay-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              className={`chip ${tab === 'variants' ? 'chip--active' : ''}`}
+              aria-selected={tab === 'variants'}
+              onClick={() => setTab('variants')}
+              style={{ justifyContent: 'center' }}
+            >
+              <Wand2 size={13} /> Variants
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className={`chip ${tab === 'tokens' ? 'chip--active' : ''}`}
+              aria-selected={tab === 'tokens'}
+              onClick={() => setTab('tokens')}
+              style={{ justifyContent: 'center' }}
+            >
+              <Sliders size={13} /> Tokens
+            </button>
+            <button
+              type="button"
+              role="tab"
+              className={`chip ${tab === 'inspect' ? 'chip--active' : ''}`}
+              aria-selected={tab === 'inspect'}
+              onClick={() => setTab('inspect')}
+              style={{ justifyContent: 'center' }}
+            >
+              <Crosshair size={13} /> Inspect
+            </button>
+          </div>
+
+          <div className="overlay-body">
+            {tab === 'variants' && (
+              <>
+                <form onSubmit={runGenerate} style={{ display: 'grid', gap: '0.55rem' }}>
+                  <label className="field-label" htmlFor="overlay-prompt">
+                    Describe a design mood or critique goal
+                  </label>
+                  <textarea
+                    id="overlay-prompt"
+                    className="field-textarea"
+                    style={{ minHeight: '64px' }}
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    placeholder="e.g., High-contrast cobalt blueprint with sharp corners…"
+                  />
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                    {quickPrompts.map((qp) => (
+                      <button
+                        key={qp}
+                        type="button"
+                        className="react-pill"
+                        onClick={() => runGenerate(null, qp)}
+                      >
+                        <Sparkles size={11} style={{ marginRight: 3, verticalAlign: '-1px' }} />
+                        {qp}
+                      </button>
+                    ))}
+                  </div>
+                  <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    <button type="submit" className="btn btn-primary btn-sm" disabled={genBusy}>
+                      <Wand2 size={14} /> {genBusy ? 'Generating…' : 'Generate 3 Variants'}
+                    </button>
+                    <button type="button" className="btn btn-sm" onClick={resetTokens}>
+                      <RotateCcw size={13} /> Reset Pop-Clay
+                    </button>
+                  </div>
+                </form>
+
+                {genNote && (
+                  <p style={{ margin: 0, fontSize: '0.76rem', color: 'var(--color-muted)' }}>{genNote}</p>
+                )}
+
+                {variants.map((v) => (
+                  <div key={v.id} className="variant-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: '0.92rem' }}>{v.name}</strong>
+                      <span className="mono-tag mono-tag--sage">
+                        AA {v.audit.bodyContrast}:1 / {v.audit.ctaContrast}:1{v.audit.wcagHealed ? ' · HEALED' : ''}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--color-muted)' }}>{v.mood}</div>
+                    <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--color-ink-2)' }}>
+                      <RichText text={v.rationale} />
+                    </p>
+                    <div className="swatch-strip">
+                      {['--color-bg', '--color-surface', '--color-accent-strong', '--color-ink'].map((tk) => (
+                        <span
+                          key={tk}
+                          className="swatch-chip"
+                          title={`${tk}: ${v.tokens[tk]}`}
+                          style={{ background: v.tokens[tk] }}
+                        />
+                      ))}
+                    </div>
+                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
+                      <button type="button" className="btn btn-sm" onClick={() => applyVariant(v)}>
+                        Apply Live
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-soft"
+                        disabled={!user}
+                        title={user ? 'Pin this variant onto the visual mind-map pad' : 'Pick a handle first'}
+                        onClick={() => onPostVariantThread(v)}
+                      >
+                        <Share2 size={13} /> Pin to Pad
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </>
+            )}
+
+            {tab === 'tokens' && (
+              <>
+                <div style={{ display: 'grid', gap: '0.6rem' }}>
+                  {[
+                    { key: '--color-bg', label: 'Studio Field (--color-bg)', type: 'color' },
+                    { key: '--color-surface', label: 'Clay Card (--color-surface)', type: 'color' },
+                    { key: '--color-accent-strong', label: 'Primary CTA (--color-accent-strong)', type: 'color' },
+                    { key: '--color-ink', label: 'Pop Ink (--color-ink)', type: 'color' },
+                  ].map((item) => (
+                    <label
+                      key={item.key}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                        fontSize: '0.82rem',
+                        fontWeight: 600,
+                      }}
+                    >
+                      <span>{item.label}</span>
+                      <input
+                        type="color"
+                        value={tokens[item.key]}
+                        onChange={(e) => updateToken(item.key, e.target.value)}
+                        style={{ width: 42, height: 32, border: '2px solid #090406', borderRadius: 8, cursor: 'pointer' }}
+                      />
+                    </label>
+                  ))}
+
+                  <label style={{ display: 'grid', gap: '0.2rem', fontSize: '0.82rem', fontWeight: 600 }}>
+                    <span>Card Radius ({tokens['--radius-card']})</span>
+                    <input
+                      type="range"
+                      min="6"
+                      max="32"
+                      value={parseInt(tokens['--radius-card'], 10)}
+                      onChange={(e) => updateToken('--radius-card', `${e.target.value}px`)}
+                    />
+                  </label>
+
+                  <label style={{ display: 'grid', gap: '0.2rem', fontSize: '0.82rem', fontWeight: 600 }}>
+                    <span>Comic Shadow Offset ({tokens['--shadow-offset']})</span>
+                    <input
+                      type="range"
+                      min="0"
+                      max="8"
+                      value={parseInt(tokens['--shadow-offset'], 10)}
+                      onChange={(e) => updateToken('--shadow-offset', `${e.target.value}px`)}
+                    />
+                  </label>
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <button type="button" className="btn btn-sm" onClick={copyCss}>
+                    {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied CSS!' : 'Copy CSS Tokens'}
+                  </button>
+                  <button type="button" className="btn btn-sm btn-soft" onClick={resetTokens}>
+                    <RotateCcw size={13} /> Reset
+                  </button>
+                </div>
+              </>
+            )}
+
+            {tab === 'inspect' && (
+              <>
+                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--color-ink-2)' }}>
+                  Click the picker, then click any element on the page to read its box size, typography, radius, and
+                  computed colors without touching the DOM.
+                </p>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${inspecting ? 'btn-ink--active' : 'btn-ink'}`}
+                  onClick={() => setInspecting((v) => !v)}
+                >
+                  <Crosshair size={14} /> {inspecting ? 'Click any element on page…' : 'Pick Element on Page'}
+                </button>
+
+                {selected && (
+                  <div className="variant-card">
+                    <span className="mono-tag">{selected.selector}</span>
+                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', display: 'grid', gap: '0.25rem' }}>
+                      <div>Box: {selected.rect.width}px × {selected.rect.height}px</div>
+                      <div>Type: {selected.font}</div>
+                      <div>Radius: {selected.radius}</div>
+                      <div>Padding: {selected.padding}</div>
+                      <div>Text: {selected.color}</div>
+                      <div>Fill: {selected.bg}</div>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </aside>
+      )}
+
+      <div className="overlay-fab" data-overlay-ui="true">
+        <button
+          type="button"
+          className={`btn ${open ? 'btn-ink--active' : 'btn-ink'}`}
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+        >
+          <Wand2 size={16} /> {open ? 'Hide Overlay' : 'Design Overlay'} <span style={{ opacity: 0.72, fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}>⌘.</span>
+        </button>
+      </div>
+    </>
+  );
+}
