@@ -40,7 +40,11 @@ export function createRoomDocStore({ env = process.env, fetchImpl = globalThis.f
     kind: 'supabase-storage',
 
     async load(roomId) {
-      const res = await fetchImpl(`${url}/storage/v1/object/authenticated/${objectPath(roomId)}`, {
+      // Supabase serves Storage through a CDN that can answer a plain URL with an
+      // older copy for a while after an update. A unique query string always reaches
+      // the origin, so every instance reads the room as it is right now.
+      const fresh = `v=${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+      const res = await fetchImpl(`${url}/storage/v1/object/authenticated/${objectPath(roomId)}?${fresh}`, {
         headers: { ...headers, 'Cache-Control': 'no-cache' },
       });
       if (res.status === 404 || res.status === 400) return null;
