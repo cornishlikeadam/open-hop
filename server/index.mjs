@@ -13,9 +13,10 @@ import {
 } from './crypto.mjs';
 import { BoardStore } from './store.mjs';
 import { generateDesignVariants } from './generator.mjs';
-import { loadLocalEnv, detectConfiguredProvider } from './env.mjs';
+import { loadLocalEnv, detectConfiguredProvider, listOrchestratorEngines } from './env.mjs';
 import { OPENBOT_HARNESSES } from './computer-runtime.mjs';
-import { runScreenAwareTabChat, fetchYouTubeMeta } from './tab-ai.mjs';
+import { fetchYouTubeMeta } from './tab-ai.mjs';
+import { runOrchestratedTask } from './ai-orchestrator.mjs';
 
 loadLocalEnv();
 
@@ -447,6 +448,7 @@ export function createRequestHandler({
           computers: { active: b.threads.length, max: b.maxComputers || 20 },
           approvalsWaiting: (b.approvals || []).filter((a) => a.status === 'waiting').length,
           aiProvider: cfg ? { provider: cfg.provider, model: cfg.model } : null,
+          orchestratorEngines: listOrchestratorEngines(process.env),
           supabaseConfigured: Boolean(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL),
           upstreamComputerSupervisor: Boolean(
             process.env.COMPUTER_SUPERVISOR_URL || process.env.OPENBOT_URL || process.env.OPEN_HOP_VM_SUPERVISOR_URL
@@ -575,17 +577,16 @@ export function createRequestHandler({
         return send(res, 201, { lane, board: store.getBoard() });
       }
 
-      // POST /api/threads -> spawn a new agentic computer on the pad (max 20)
+      // POST /api/threads -> spawn a new agentic computer on the pad (max 20, works for guests too)
       if (method === 'POST' && pathname === '/api/threads') {
         const guard = verifyWriteGuard(req);
         if (!guard.ok) return send(res, guard.status, { error: guard.error });
-        const session = getSession(req);
-        if (!session) return send(res, 401, { error: 'Pick a handle first to spawn a computer.' });
+        const actor = actorFromReq(req);
         const body = await readJson(req);
         if (!String(body.title || '').trim() || !String(body.body || '').trim()) {
           return send(res, 400, { error: 'Computer name and initial task are required.' });
         }
-        const author = { id: session.uid, handle: session.handle, role: session.role, color: session.color };
+        const author = { id: actor.id, handle: actor.handle, role: actor.role, color: actor.color };
         try {
           const thread = store.createThread({ ...body, author });
           return send(res, 201, { thread, board: store.getBoard() });
@@ -1103,18 +1104,28 @@ export function createRequestHandler({
         return send(res, 200, { youtube: meta });
       }
 
-      // POST /api/ai/tab-chat -> real Screen-Aware AI inside any tab (supports Groq/Gemini/OpenRouter/OpenAI/Anthropic/Ollama + BYOK)
-      if (method === 'POST' && pathname === '/api/ai/tab-chat') {
+      // GET /api/ai/engines -> list open-source + free cloud + local Ollama engines
+      if (method === 'GET' && pathname === '/api/ai/engines') {
+        const active = detectConfiguredProvider(process.env);
+        return send(res, 200, {
+          active: active ? { provider: active.provider, model: active.model, source: active.source } : null,
+          engines: listOrchestratorEngines(process.env),
+          architecture: 'OpenMOSS (Planner→Executor→Reviewer) + Muse (Local-first) + Grokbot/OpenMausBot (Specialist Workers)',
+        });
+      }
+
+      // POST /api/ai/tab-chat & /api/ai/orchestrate -> Screen-Aware Multi-Agent AI (OpenMOSS + Muse + Grok/Groq/Ollama)
+      if (method === 'POST' && (pathname === '/api/ai/tab-chat' || pathname === '/api/ai/orchestrate')) {
         const guard = verifyWriteGuard(req);
         if (!guard.ok) return send(res, guard.status, { error: guard.error });
         const body = await readJson(req);
         const threadId = String(body.threadId || '');
-        const question = String(body.question || '').trim();
+        const question = String(body.question || body.prompt || '').trim();
         if (!question) return send(res, 400, { error: 'Ask a question for the screen-aware AI.' });
         const b = store.getBoard();
         const thread = (b.threads || []).find((t) => t.id === threadId) || body.tabContext || null;
         const byok = body.byok && body.byok.apiKey ? body.byok : null;
-        const result = await runScreenAwareTabChat({
+        const result = await runOrchestratedTask({
           thread,
           question,
           terminalOutput: body.terminalOutput || '',
@@ -1122,7 +1133,10 @@ export function createRequestHandler({
           env: process.env,
           fetchImpl,
         });
-        return send(res, 200, result);
+        return send(res, 200, {
+          ...result,
+          answer: result.reply,
+        });
       }
 
       return send(res, 404, { error: 'Endpoint not found.' });

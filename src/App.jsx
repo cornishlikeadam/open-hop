@@ -19,6 +19,11 @@ import {
   Crown,
   Video,
   Mic,
+  Shuffle,
+  Users,
+  BookOpen,
+  Cpu,
+  FolderOpen,
 } from 'lucide-react';
 import {
   fetchSession,
@@ -27,6 +32,7 @@ import {
   fetchBoard,
   fetchHealth,
   fetchHarnesses,
+  fetchAiEngines,
   createThread,
   updateThread,
   postMessage,
@@ -65,48 +71,86 @@ import DesignOverlay from './components/DesignOverlay';
 
 const SITE_TABS = [
   { id: 'pad', label: 'Pad', icon: Compass },
-  { id: 'lab', label: 'Hop Lab', icon: Sparkles },
+  { id: 'lab', label: 'Lab', icon: Sparkles },
   { id: 'about', label: 'About', icon: Info },
 ];
 
-const QUICK_SPAWN_PRESETS = [
+const PREPARED_DEMOS = [
   {
     id: 'youtube',
     label: 'YouTube',
     icon: Youtube,
-    title: 'YouTube Watch + AI',
+    title: 'YouTube · Lo-Fi Beats & Study Live',
     url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
-    specimenId: 'custom-note',
-    body: 'Live YouTube watch tab with Screen-Aware AI — paste any YouTube URL in the address bar and ask AI anything about it.',
+    specimenId: 'youtube-live',
+    body: 'Play this video right inside the box and ask the AI below for a quick breakdown or study notes.',
+  },
+  {
+    id: 'hangout',
+    label: 'Hangout',
+    icon: Users,
+    title: 'Hangout · Free Voice, Stranger 3+3 & FaceTime',
+    url: 'hop://hangout-live',
+    specimenId: 'hangout-demo',
+    body: 'Try Free Voice with live avatars, match 3+3 boards in Stranger Mode, or preview Pro FaceTime bubbles.',
   },
   {
     id: 'terminal',
     label: 'Terminal',
     icon: Terminal,
-    title: 'Live Dev Terminal',
+    title: 'Live Terminal · Interactive Shell',
     url: 'vm://webcontainer-shell',
     specimenId: 'terminal-tab',
-    body: 'Real interactive in-browser terminal (xterm.js + WebContainer). Open the Shell & Policy tab to run live commands.',
-  },
-  {
-    id: 'inspo',
-    label: 'Inspo',
-    icon: Sparkles,
-    title: 'Design & Culture Inspo',
-    url: 'https://news.ycombinator.com',
-    specimenId: 'custom-note',
-    body: 'Daily scroll & inspiration desk tab — swap in any X, Instagram, Are.na, or HN link and capture DOM notes with AI.',
+    body: 'Real interactive shell right in your browser. Type ls, cat README.md, or help.',
   },
   {
     id: 'errand',
     label: 'DoorDash',
     icon: ShoppingBag,
-    title: 'Late-Night Fuel (DoorDash)',
+    title: 'DoorDash · Group Lunch Picker Utility',
     url: 'https://www.doordash.com',
-    specimenId: 'custom-note',
-    body: 'Everyday errand tab right beside your work — ask AI to compare spots or coordinate a group order.',
+    specimenId: 'doordash-utility',
+    body: 'Tap items to build a group order, split the total 2 ways, or ask AI for picks under $20.',
+  },
+  {
+    id: 'inspo',
+    label: 'Inspo',
+    icon: Sparkles,
+    title: '90s Clay & Arcade Moodboard',
+    url: 'https://www.are.na/explore',
+    specimenId: 'inspo-board',
+    body: 'Tap any color swatch to copy its hex code and compare Clay Light vs Dark Arcade palettes.',
+  },
+  {
+    id: 'study',
+    label: 'Study',
+    icon: BookOpen,
+    title: 'Study Coach · 15-Min Sprint Utility',
+    url: 'hop://study-coach',
+    specimenId: 'study-coach',
+    body: 'Check off your 3 quick study steps and hit Quiz Me for a 10-second AI practice question.',
+  },
+  {
+    id: 'ai',
+    label: 'AI Crew',
+    icon: Cpu,
+    title: 'Open-Source AI Crew · OpenMOSS + Muse + Grok',
+    url: 'hop://ai-orchestrator',
+    specimenId: 'ai-orchestrator',
+    body: 'See how OpenMOSS (Planner) + Muse (Local Ollama / Free Cloud) + Grokbot (Reviewer) work together.',
+  },
+  {
+    id: 'tutorial',
+    label: 'Guide',
+    icon: Compass,
+    title: 'Start Here · How Open Hop Works',
+    url: 'hop://start-here',
+    specimenId: 'tutorial-guide',
+    body: 'Super easy 3-step guide: click any box, ask AI inside, and try Voice, Stranger 3+3, or Profile & Libraries.',
   },
 ];
+
+const QUICK_SPAWN_PRESETS = PREPARED_DEMOS.slice(0, 7);
 
 function readSavedTheme() {
   try {
@@ -144,6 +188,8 @@ export default function App() {
   });
   const [health, setHealth] = useState(null);
   const [harnesses, setHarnesses] = useState([]);
+  const [aiEngines, setAiEngines] = useState([]);
+  const demoCycleRef = useRef(0);
   const [notice, setNotice] = useState('');
   const [activeThreadId, setActiveThreadId] = useState(null);
 
@@ -212,11 +258,12 @@ export default function App() {
   }, []);
 
   const loadAll = useCallback(async () => {
-    const [sess, b, h, hReg] = await Promise.all([
+    const [sess, b, h, hReg, engRes] = await Promise.all([
       fetchSession(),
       fetchBoard(),
       fetchHealth().catch(() => null),
       fetchHarnesses().catch(() => null),
+      fetchAiEngines().catch(() => null),
     ]);
     setUser(sess.user);
     setBoard({
@@ -233,6 +280,7 @@ export default function App() {
     });
     if (h) setHealth(h);
     if (hReg?.harnesses) setHarnesses(hReg.harnesses);
+    if (engRes?.engines) setAiEngines(engRes.engines);
     mergeLivePeers(b?.room?.livePeers);
   }, [mergeLivePeers]);
 
@@ -665,18 +713,13 @@ export default function App() {
     });
   };
 
-  const spawnPresetOrUrl = async ({ title, contextUrl, body, specimenId = 'custom-note', linkLabel = 'browser vm' }) => {
+  const spawnPresetOrUrl = async ({ title, contextUrl, body, specimenId = 'ai-orchestrator', linkLabel = 'demo box' }) => {
     if (board.threads.length >= (board.maxComputers || 20)) {
-      setNotice(`This pad is at capacity (${board.maxComputers || 20} live agentic computers).`);
-      return;
-    }
-    if (!user) {
-      setProfileModal({ mode: 'onboarding', handle: null });
-      setNotice('Pick a quick handle first to spawn a live tab onto the pad.');
+      setNotice(`This pad is full (${board.maxComputers || 20} live boxes max).`);
       return;
     }
     const hub = board.threads[0];
-    const extraCount = Math.max(0, board.threads.length - 4);
+    const extraCount = Math.max(0, board.threads.length - 6);
     try {
       const res = await createThread({
         laneId: 'lane-open',
@@ -684,18 +727,30 @@ export default function App() {
         body,
         contextUrl,
         specimenId,
-        x: 75 + (extraCount % 2) * 465,
-        y: 470 + Math.floor(extraCount / 2) * 280,
+        x: 64 + (extraCount % 3) * 356,
+        y: 660 + Math.floor(extraCount / 3) * 296,
         connectToId: hub?.id,
         linkLabel,
       });
       setBoard(res.board);
       triggerEarCue();
-      setNotice(`Spawned ${res.thread?.computerId || 'VM'} "${title}" onto Open Hop`);
+      setNotice(`Added "${title}" — open & ready!`);
       if (res.thread?.id) setActiveThreadId(res.thread.id);
     } catch (err) {
       setNotice(err.message);
     }
+  };
+
+  const handleSpawnNextDemo = async () => {
+    const preset = PREPARED_DEMOS[demoCycleRef.current % PREPARED_DEMOS.length];
+    demoCycleRef.current += 1;
+    await spawnPresetOrUrl({
+      title: preset.title,
+      contextUrl: preset.url,
+      body: preset.body,
+      specimenId: preset.specimenId,
+      linkLabel: preset.id,
+    });
   };
 
   const handleOmniSubmit = async (e) => {
@@ -703,7 +758,7 @@ export default function App() {
     if (omniMode === 'search') return;
     const raw = omniInput.trim();
     if (!raw) {
-      setDropPrompt({ x: 340, y: 455 });
+      await handleSpawnNextDemo();
       return;
     }
     const looksLikeUrl = /^(https?:\/\/|[a-z0-9-]+\.[a-z]{2,})/i.test(raw);
@@ -711,20 +766,21 @@ export default function App() {
       ? raw.startsWith('http')
         ? raw
         : `https://${raw}`
-      : 'vm://open-hop-agent';
+      : 'hop://ai-orchestrator';
+    const isYt = /youtube\.com|youtu\.be/i.test(contextUrl);
     const title = looksLikeUrl
       ? raw.replace(/^https?:\/\//, '').replace(/\/.*$/, '')
       : raw.slice(0, 80);
     const body = looksLikeUrl
-      ? `Spawned live tab on ${contextUrl} — open to watch, inspect DOM, or ask the screen-aware AI.`
-      : 'Live agentic computer booted on Open Hop — open to run commands, code in the terminal, or ask AI.';
+      ? `Live demo tab on ${contextUrl} — open to watch, explore, or ask the screen-aware AI.`
+      : `AI Crew box for "${raw}" — open to run our OpenMOSS + Muse + Grok specialist workers.`;
     setOmniInput('');
     await spawnPresetOrUrl({
       title,
       contextUrl,
       body,
-      specimenId: 'custom-note',
-      linkLabel: looksLikeUrl ? 'browser vm' : 'agent task',
+      specimenId: isYt ? 'youtube-live' : looksLikeUrl ? 'custom-note' : 'ai-orchestrator',
+      linkLabel: looksLikeUrl ? 'web box' : 'ai box',
     });
   };
 
@@ -740,23 +796,18 @@ export default function App() {
 
   const handleCreateDroppedTab = async (e) => {
     e.preventDefault();
-    if (!user) {
-      setProfileModal({ mode: 'onboarding', handle: null });
-      setNotice('Pick a quick handle first to spawn an agentic computer.');
-      return;
-    }
     const hub = board.threads[0];
     try {
       const res = await createThread({
         laneId: 'lane-open',
         title: dropTitle,
-        body: dropBody || `Agentic computer session for ${dropTitle}`,
-        contextUrl: dropUrl || 'vm://open-hop-agent',
+        body: dropBody || `Live demo box for ${dropTitle}`,
+        contextUrl: dropUrl || 'hop://ai-orchestrator',
         specimenId: dropSpecimen,
         x: dropPrompt?.x ?? 320,
         y: dropPrompt?.y ?? 455,
         connectToId: hub?.id,
-        linkLabel: 'vm branch',
+        linkLabel: 'box',
       });
       setBoard(res.board);
       setDropPrompt(null);
@@ -764,7 +815,8 @@ export default function App() {
       setDropUrl('');
       setDropBody('');
       triggerEarCue();
-      setNotice(`Spawned ${res.thread?.computerId || 'VM'} "${res.thread.title}" onto Open Hop`);
+      setNotice(`Added "${res.thread.title}" onto Open Hop`);
+      if (res.thread?.id) setActiveThreadId(res.thread.id);
     } catch (err) {
       setNotice(err.message);
     }
@@ -1098,7 +1150,7 @@ export default function App() {
             })}
           </nav>
 
-          {/* Compact Right Controls: Day/Night Clay↔Arcade Switch + Approvals + Lamp Bunny + Handle Pill */}
+          {/* Unmistakable Teen-Friendly Action Bar: Free Voice · Stranger 3+3 · FaceTime Pro · Profile & Libraries · Dark/Light */}
           <div className="pad-right-group">
             {waitingApprovals.length > 0 && (
               <button
@@ -1112,42 +1164,54 @@ export default function App() {
                 title="Pending OpenBot approvals awaiting human review"
               >
                 <ShieldAlert size={13} />
-                <span>{waitingApprovals.length} Approval{waitingApprovals.length === 1 ? '' : 's'}</span>
+                <span>{waitingApprovals.length}</span>
               </button>
             )}
 
             <button
               type="button"
-              className="theme-chip"
-              onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-              title={
-                theme === 'light'
-                  ? 'Switch to Dark 90s Arcade CRT mode'
-                  : 'Switch to Warm Sculpted Clay daylight mode'
-              }
-              aria-label="Toggle light and dark theme"
+              className={`top-mode-pill top-mode-pill--voice ${voiceOn ? 'top-mode-pill--voice-on' : ''}`}
+              onClick={handleToggleVoice}
+              title="Free live WebRTC voice with everyone in this pad"
             >
-              {theme === 'light' ? <Moon size={13} /> : <Sun size={13} />}
-              <span>{theme === 'light' ? 'Arcade Dark' : 'Clay Light'}</span>
+              <Mic size={13} />
+              <span>{voiceOn ? (voiceSpeaking ? 'Talking' : 'Voice ON') : 'Voice'}</span>
             </button>
 
-            {bunnyEffects.consentGuard && (
-              <button
-                type="button"
-                className={`bunny-chip ${bunnyEffects.glow2700k ? 'bunny-chip--lit' : ''}`}
-                onClick={toggleAllBunnyMode}
-                title="Toggle Lamp Bunny Mini 2700K extra desk effects"
-              >
-                <ShieldCheck size={13} />
-                <span>{bunnyEffects.glow2700k ? 'Bunny 2700K' : 'Local Safe'}</span>
-              </button>
-            )}
+            <button
+              type="button"
+              className={`top-mode-pill top-mode-pill--stranger ${strangerActive ? 'top-mode-pill--active' : ''}`}
+              onClick={() => {
+                setActiveTab('pad');
+                handleToggleStranger();
+              }}
+              title="Stranger 3+3 Mode: match randomly & share up to 3 boxes each (6 total)"
+            >
+              <Shuffle size={13} />
+              <span>Stranger 3+3</span>
+            </button>
+
+            <button
+              type="button"
+              className="top-mode-pill top-mode-pill--pro"
+              onClick={() => setShowProGate(true)}
+              title="Interactive FaceTime Video Bubbles (Open Hop Pro)"
+            >
+              <Video size={13} />
+              <span>FaceTime</span>
+              <em className="top-pro-tag">PRO</em>
+            </button>
 
             <button
               type="button"
               className="pad-handle-pill"
-              onClick={() => setProfileModal({ mode: 'onboarding', handle: null })}
-              title={user ? 'Edit your Open Hop profile & AI keys' : 'Create your Open Hop profile'}
+              onClick={() =>
+                setProfileModal({
+                  mode: 'view',
+                  handle: user?.handle || 'kendren',
+                })
+              }
+              title="Open Tabbed Profile Studio: Public & Friends-Only Libraries + Live Activity"
             >
               {user ? (
                 <>
@@ -1158,10 +1222,25 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <User size={14} />
-                  <span>Pick Handle</span>
+                  <FolderOpen size={13} />
+                  <span>Profile &amp; Libraries</span>
                 </>
               )}
+            </button>
+
+            <button
+              type="button"
+              className="theme-chip"
+              onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+              title={
+                theme === 'light'
+                  ? 'Switch to Dark Arcade Mode (zero brown/amber)'
+                  : 'Switch to Clay Light Mode'
+              }
+              aria-label="Toggle light and dark theme"
+            >
+              {theme === 'light' ? <Moon size={13} /> : <Sun size={13} />}
+              <span>{theme === 'light' ? 'Dark' : 'Light'}</span>
             </button>
           </div>
         </header>
@@ -1190,7 +1269,7 @@ export default function App() {
           />
         )}
 
-        {/* Prominent Search + Spawn Arcade Omnibar + Everyday Quick-Spawn Pills (Pad tab) */}
+        {/* Prominent Search + Spawn Arcade Omnibar + 8 Prepared Working Demos (Pad tab) */}
         {isPadMode && (
           <div className="pad-omnibar-dock" data-overlay-ui="true">
             <form className="pad-omnibar" onSubmit={handleOmniSubmit} data-inspect="pad-omnibar">
@@ -1199,17 +1278,17 @@ export default function App() {
                   type="button"
                   className={`omni-mode-pill ${omniMode === 'spawn' ? 'omni-mode-pill--active' : ''}`}
                   onClick={() => setOmniMode('spawn')}
-                  title="Paste a YouTube link, URL, or task to spawn a tab"
+                  title="Add a YouTube link, website, or AI demo box"
                 >
-                  <Globe size={12} /> Spawn
+                  <Globe size={12} /> Add Box
                 </button>
                 <button
                   type="button"
                   className={`omni-mode-pill ${omniMode === 'search' ? 'omni-mode-pill--active' : ''}`}
                   onClick={() => setOmniMode('search')}
-                  title="Search open tabs on your pad"
+                  title="Filter open boxes on your pad"
                 >
-                  <Search size={12} /> Search
+                  <Search size={12} /> Find
                 </button>
               </div>
               <input
@@ -1217,12 +1296,12 @@ export default function App() {
                 className="pad-omnibar__input"
                 placeholder={
                   omniMode === 'search'
-                    ? `Search ${board.threads.length} open tabs by title, URL, or VM id…`
-                    : `Paste YouTube, URL, or task to spawn (${board.threads.length}/${board.maxComputers || 20} live)…`
+                    ? `Find any of your ${board.threads.length} boxes…`
+                    : `Paste YouTube link, website, or leave blank for +Demo (${board.threads.length}/${board.maxComputers || 20})…`
                 }
                 value={omniInput}
                 onChange={(e) => setOmniInput(e.target.value)}
-                aria-label="Search or spawn an agentic tab onto the Open Hop pad"
+                aria-label="Search or add a demo box onto the Open Hop pad"
               />
               {omniInput && (
                 <button
@@ -1241,17 +1320,17 @@ export default function App() {
                   disabled={board.threads.length >= (board.maxComputers || 20)}
                   title={
                     board.threads.length >= (board.maxComputers || 20)
-                      ? 'Pad reached max 20 live agentic computers'
-                      : 'Spawn a new live tab'
+                      ? 'Pad reached max 20 live boxes'
+                      : 'Add a live working demo box'
                   }
                 >
-                  <Plus size={14} /> Spawn
+                  <Plus size={14} /> Add
                 </button>
               )}
             </form>
 
-            {/* 1-Click Everyday Hangout Tabs */}
-            <div className="quick-spawn-strip" aria-label="Quick spawn everyday tabs">
+            {/* 1-Click Prepared Working Demo Boxes (Zero blank pages!) */}
+            <div className="quick-spawn-strip" aria-label="Add prepared demo boxes">
               {QUICK_SPAWN_PRESETS.map((preset) => {
                 const Icon = preset.icon;
                 return (
@@ -1261,12 +1340,21 @@ export default function App() {
                     className={`arcade-pill arcade-pill--${preset.id}`}
                     onClick={() => handleQuickSpawn(preset)}
                     disabled={board.threads.length >= (board.maxComputers || 20)}
-                    title={`Spawn ${preset.title}`}
+                    title={`Add ${preset.title}`}
                   >
                     <Icon size={12} /> {preset.label}
                   </button>
                 );
               })}
+              <button
+                type="button"
+                className="arcade-pill arcade-pill--next"
+                onClick={handleSpawnNextDemo}
+                disabled={board.threads.length >= (board.maxComputers || 20)}
+                title="Cycle through all 8 prepared working demos"
+              >
+                <Plus size={12} /> Next Demo
+              </button>
             </div>
           </div>
         )}
@@ -1318,13 +1406,8 @@ export default function App() {
             onPingGroup={handlePingGroup}
             onVotePoll={handleVotePoll}
             onDoubleClickPaper={(x, y) => {
-              if (!user) {
-                setProfileModal({ mode: 'onboarding', handle: null });
-                setNotice('Pick a quick handle first to spawn an agentic computer on the pad.');
-                return;
-              }
               if (board.threads.length >= (board.maxComputers || 20)) {
-                setNotice(`This pad is at capacity (${board.maxComputers || 20} live agentic computers).`);
+                setNotice(`This pad is full (${board.maxComputers || 20} live boxes max).`);
                 return;
               }
               setDropPrompt({ x, y });
@@ -1369,7 +1452,7 @@ export default function App() {
           />
         )}
 
-        {/* Side-by-Side Split Sheet (YouTube + Live DOM + Real Terminal + Screen-Aware AI + Group Thread) */}
+        {/* Side-by-Side Split Sheet (Interactive Demos + YouTube + Real Terminal + Open-Source AI Crew + Group Thread) */}
         <ThreadSplitModal
           thread={activeThread}
           allThreads={board.threads}
@@ -1380,7 +1463,14 @@ export default function App() {
           audit={board.audit || []}
           skills={board.skills || []}
           user={user}
+          voiceOn={voiceOn}
+          strangerActive={strangerActive}
+          aiEngines={aiEngines}
           onClose={() => setActiveThreadId(null)}
+          onToggleVoice={handleToggleVoice}
+          onToggleStranger={handleToggleStranger}
+          onOpenProGate={() => setShowProGate(true)}
+          onOpenProfile={() => setProfileModal({ mode: 'view', handle: user?.handle || 'kendren' })}
           onMoveLane={async (threadId, laneId) => {
             const res = await updateThread(threadId, { laneId });
             setBoard(res.board);
@@ -1408,7 +1498,7 @@ export default function App() {
           }}
           onRunComputer={handleRunComputer}
           onAskTabAi={handleAskTabAi}
-          onOpenAiSettings={() => setProfileModal({ mode: 'onboarding', handle: null })}
+          onOpenAiSettings={() => setProfileModal({ mode: 'onboarding', handle: user?.handle || 'kendren' })}
           onSelectHandle={handleSelectHandle}
           onComputerLifecycle={handleComputerLifecycle}
           onUpdatePermissions={handleUpdatePermissions}

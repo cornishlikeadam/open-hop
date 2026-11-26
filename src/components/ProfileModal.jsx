@@ -159,10 +159,10 @@ export default function ProfileModal({
   const targetHandle = useMemo(() => {
     if (mode === 'view' && viewHandle) return String(viewHandle).replace(/^@+/, '').toLowerCase();
     if (user?.handle) return String(user.handle).replace(/^@+/, '').toLowerCase();
-    return null;
+    return 'kendren';
   }, [mode, viewHandle, user]);
 
-  const isGuestOnboarding = mode === 'onboarding' && !user;
+  const isGuestOnboarding = false;
   const isOwner = Boolean(user?.handle && targetHandle && user.handle.toLowerCase() === targetHandle);
   const canEdit = isOwner && previewAudience === 'owner';
 
@@ -174,9 +174,11 @@ export default function ProfileModal({
     setShowNewLib(false);
     setAddingToLibId(null);
     setPreviewAudience('owner');
-    if (mode === 'onboarding' && user) {
-      setActiveTab('overview');
-    } else if (mode === 'view') {
+    if (mode === 'onboarding' && !user) {
+      setActiveTab('settings');
+    } else if (mode === 'libraries') {
+      setActiveTab('libraries');
+    } else {
       setActiveTab('overview');
     }
   }, [mode, targetHandle, Boolean(user)]);
@@ -709,17 +711,30 @@ export default function ProfileModal({
                 <Users size={13} /> Friends & Privacy
                 <span className="profile-tab-count">{profile.friendsCount ?? (profile.friends || []).length}</span>
               </button>
-              {isOwner && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'settings'}
+                className={`profile-tab-btn ${activeTab === 'settings' ? 'profile-tab-btn--active' : ''}`}
+                onClick={() => setActiveTab('settings')}
+              >
+                <Settings size={13} /> {isOwner ? 'Edit & Keys' : 'Claim @Handle & Keys'}
+              </button>
+            </div>
+
+            {/* Quick Member Demo Switcher so anyone can inspect Public vs Friends-Only profiles in 1 click */}
+            <div className="profile-switcher-bar">
+              <span className="profile-audience-bar__label">Browse profiles:</span>
+              {['kendren', 'maya', 'devon', 'aria'].map((h) => (
                 <button
+                  key={h}
                   type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'settings'}
-                  className={`profile-tab-btn ${activeTab === 'settings' ? 'profile-tab-btn--active' : ''}`}
-                  onClick={() => setActiveTab('settings')}
+                  className={`chip ${targetHandle === h ? 'chip--active' : ''}`}
+                  onClick={() => onSwitchProfile?.(h)}
                 >
-                  <Settings size={13} /> Edit & Keys
+                  @{h}
                 </button>
-              )}
+              ))}
             </div>
 
             {notice && <div className="profile-notice">{notice}</div>}
@@ -1191,15 +1206,21 @@ export default function ProfileModal({
               </div>
             )}
 
-            {/* TAB 4: EDIT & BYOK KEYS (OWNER ONLY) */}
-            {activeTab === 'settings' && isOwner && (
+            {/* TAB 4: EDIT / CLAIM HANDLE & FREE AI KEYS */}
+            {activeTab === 'settings' && (
               <form className="profile-form" onSubmit={handleSubmitProfile}>
+                {!user && (
+                  <div className="profile-notice">
+                    Pick any @handle below to create your own profile, save Public or Friends-Only Libraries, and add friends!
+                  </div>
+                )}
                 <div className="profile-form__row">
                   <div style={{ flex: 1 }}>
                     <label className="field-label" htmlFor="prof-handle-edit">Handle (@username)</label>
                     <input
                       id="prof-handle-edit"
                       className="field-input"
+                      placeholder="yourname"
                       value={handle}
                       onChange={(e) => setHandle(e.target.value)}
                       required
@@ -1210,6 +1231,7 @@ export default function ProfileModal({
                     <input
                       id="prof-name-edit"
                       className="field-input"
+                      placeholder="Your Name"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                     />
@@ -1233,6 +1255,7 @@ export default function ProfileModal({
                     <input
                       id="prof-vibe-edit"
                       className="field-input"
+                      placeholder="Watching YouTube + coding"
                       value={vibe}
                       onChange={(e) => setVibe(e.target.value)}
                     />
@@ -1245,6 +1268,7 @@ export default function ProfileModal({
                     id="prof-bio-edit"
                     className="field-textarea"
                     style={{ minHeight: '60px' }}
+                    placeholder="What are you building, watching, or collecting?"
                     value={bio}
                     onChange={(e) => setBio(e.target.value)}
                   />
@@ -1290,7 +1314,7 @@ export default function ProfileModal({
                     onClick={() => setShowAiKeys((v) => !v)}
                   >
                     <span>
-                      <KeyRound size={13} /> Real Screen-Aware AI Key (Free Groq / Gemini / OpenRouter)
+                      <KeyRound size={13} /> Free AI Key (Groq · xAI Grok · OpenRouter · HuggingFace · Local Ollama)
                     </span>
                     <span className="mono-tag">{byok?.apiKey ? `${byok.provider.toUpperCase()} SET` : 'OPTIONAL'}</span>
                   </button>
@@ -1303,11 +1327,13 @@ export default function ProfileModal({
                           onChange={(e) => setLlmProvider(e.target.value)}
                         >
                           <option value="groq">Groq (Free Llama 3.3)</option>
+                          <option value="xai">xAI Grok (Grok-3-Mini)</option>
+                          <option value="openrouter">OpenRouter (:free Open Models)</option>
+                          <option value="huggingface">HuggingFace (Free Qwen2.5)</option>
                           <option value="gemini">Google Gemini (Free Flash)</option>
-                          <option value="openrouter">OpenRouter (Free models)</option>
+                          <option value="ollama">Local Ollama (100% Free Local)</option>
                           <option value="openai">OpenAI</option>
                           <option value="anthropic">Anthropic</option>
-                          <option value="ollama">Local Ollama</option>
                         </select>
                         <input
                           className="field-input field-input--compact"
@@ -1329,18 +1355,22 @@ export default function ProfileModal({
                 </div>
 
                 <div className="profile-form__foot">
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => {
-                      onSignOut?.();
-                      onClose();
-                    }}
-                  >
-                    <LogOut size={13} /> Sign Out
-                  </button>
+                  {user ? (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => {
+                        onSignOut?.();
+                        onClose();
+                      }}
+                    >
+                      <LogOut size={13} /> Sign Out
+                    </button>
+                  ) : (
+                    <span className="mono-tag">{isSupabaseLive() ? 'SUPABASE SYNC LIVE' : 'INSTANT LOCAL PROFILE'}</span>
+                  )}
                   <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
-                    {busy ? 'Saving…' : 'Save Profile'}
+                    {busy ? 'Saving…' : user ? 'Save Profile' : 'Claim @Handle & Start'}
                   </button>
                 </div>
               </form>

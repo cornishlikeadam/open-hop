@@ -35,14 +35,18 @@ export function detectConfiguredProvider(env = process.env, byok = null) {
     const p = String(byok.provider).toLowerCase();
     const defaultModels = {
       groq: 'llama-3.3-70b-versatile',
+      xai: 'grok-3-mini',
+      grok: 'grok-3-mini',
       gemini: 'gemini-2.5-flash',
       openrouter: 'meta-llama/llama-3.3-70b-instruct:free',
+      huggingface: 'Qwen/Qwen2.5-72B-Instruct',
       openai: 'gpt-4o-mini',
       anthropic: 'claude-3-5-haiku-latest',
       ollama: 'llama3.2',
     };
+    const normalizedProvider = p === 'grok' ? 'xai' : p;
     return {
-      provider: p,
+      provider: normalizedProvider,
       model: byok.model || defaultModels[p] || 'llama-3.3-70b-versatile',
       apiKey: byok.apiKey,
       baseUrl: byok.baseUrl || null,
@@ -50,6 +54,24 @@ export function detectConfiguredProvider(env = process.env, byok = null) {
     };
   }
 
+  // Local-first priority if explicitly configured for local Ollama/vLLM
+  if (env.OLLAMA_BASE_URL && env.PREFER_LOCAL_AI === 'true') {
+    return {
+      provider: 'ollama',
+      model: env.OLLAMA_MODEL || 'llama3.2',
+      apiKey: 'ollama',
+      baseUrl: env.OLLAMA_BASE_URL,
+      source: 'local',
+    };
+  }
+  if (env.XAI_API_KEY || env.GROK_API_KEY) {
+    return {
+      provider: 'xai',
+      model: env.XAI_MODEL || 'grok-3-mini',
+      apiKey: env.XAI_API_KEY || env.GROK_API_KEY,
+      source: 'env',
+    };
+  }
   if (env.GROQ_API_KEY) {
     return {
       provider: 'groq',
@@ -71,6 +93,14 @@ export function detectConfiguredProvider(env = process.env, byok = null) {
       provider: 'openrouter',
       model: env.OPENROUTER_MODEL || 'meta-llama/llama-3.3-70b-instruct:free',
       apiKey: env.OPENROUTER_API_KEY,
+      source: 'env',
+    };
+  }
+  if (env.HF_API_KEY || env.HUGGINGFACE_API_KEY) {
+    return {
+      provider: 'huggingface',
+      model: env.HF_MODEL || 'Qwen/Qwen2.5-72B-Instruct',
+      apiKey: env.HF_API_KEY || env.HUGGINGFACE_API_KEY,
       source: 'env',
     };
   }
@@ -96,8 +126,18 @@ export function detectConfiguredProvider(env = process.env, byok = null) {
       model: env.OLLAMA_MODEL || 'llama3.2',
       apiKey: 'ollama',
       baseUrl: env.OLLAMA_BASE_URL,
-      source: 'env',
+      source: 'local',
     };
   }
   return null;
+}
+
+export function listOrchestratorEngines(env = process.env) {
+  return [
+    { id: 'xai', name: 'xAI Grok Orchestrator', tier: 'Orchestrator', local: false, configured: Boolean(env.XAI_API_KEY || env.GROK_API_KEY), model: env.XAI_MODEL || 'grok-3-mini' },
+    { id: 'groq', name: 'Groq (Open-Source Llama 3.3 70B)', tier: 'Free Cloud', local: false, configured: Boolean(env.GROQ_API_KEY), model: env.GROQ_MODEL || 'llama-3.3-70b-versatile' },
+    { id: 'openrouter', name: 'OpenRouter (:free Qwen / DeepSeek / Llama)', tier: 'Free Cloud', local: false, configured: Boolean(env.OPENROUTER_API_KEY), model: env.OPENROUTER_MODEL || 'meta-llama/llama-3.3-70b-instruct:free' },
+    { id: 'huggingface', name: 'HuggingFace Inference (Qwen 2.5)', tier: 'Free Open-Source', local: false, configured: Boolean(env.HF_API_KEY || env.HUGGINGFACE_API_KEY), model: env.HF_MODEL || 'Qwen/Qwen2.5-72B-Instruct' },
+    { id: 'ollama', name: 'Local Ollama (100% Private / Offline)', tier: 'Local-First', local: true, configured: Boolean(env.OLLAMA_BASE_URL), model: env.OLLAMA_MODEL || 'llama3.2' },
+  ];
 }

@@ -78,6 +78,7 @@ export async function createLane(payload) {
 }
 
 export async function createThread(payload) {
+  if (!cachedCsrf) await fetchSession();
   const data = await request('/api/threads', { method: 'POST', body: payload });
   broadcastSync('board');
   return data;
@@ -345,6 +346,10 @@ export async function updateMyActivity({ currentActivity, activityVisibility } =
 
 export async function fetchYouTubeMeta(url) {
   return request(`/api/youtube/meta?url=${encodeURIComponent(url)}`);
+}
+
+export async function fetchAiEngines() {
+  return request('/api/ai/engines');
 }
 
 export async function askScreenAwareAi({ threadId, question, terminalOutput = '', byok = null, tabContext = null }) {

@@ -26,6 +26,15 @@ import {
   SlidersHorizontal,
   ExternalLink,
   KeyRound,
+  Mic,
+  Shuffle,
+  Video,
+  User,
+  Check,
+  BookOpen,
+  Utensils,
+  Palette,
+  Cpu,
 } from 'lucide-react';
 import ContextStage from './ContextStage';
 import RichText from './RichText';
@@ -34,15 +43,15 @@ import RealTerminal from './RealTerminal';
 const QUICK_REACTIONS = ['+1', 'Seen', 'Ship'];
 
 const QUICK_AI_PROMPTS = [
-  { label: 'What’s on screen?', cmd: 'Summarize what is on this tab right now and give me 3 sharp next steps.' },
-  { label: 'Review files', cmd: 'Review the workspace files in this tab and flag anything missing.' },
-  { label: 'Explain terminal', cmd: 'Look at my recent terminal output and explain what happened or what to run next.' },
+  { label: 'What’s here?', cmd: 'Explain what is inside this box in 3 simple bullet points.' },
+  { label: 'Next ideas', cmd: 'Give me 3 fun things to try next in this box.' },
+  { label: 'Help me', cmd: 'Help me use this box step by step like I am 14.' },
 ];
 
 const QUICK_YT_PROMPTS = [
-  { label: 'Video rundown', cmd: 'Based on this YouTube tab, give me a fast breakdown and questions to watch for.' },
-  { label: 'Turn into notes', cmd: 'Draft structured study/builder notes I can save to this tab’s workspace.' },
-  { label: 'Related angle', cmd: 'Give me 3 creative startup or build angles inspired by this video.' },
+  { label: 'Video rundown', cmd: 'Give me a quick breakdown of this YouTube video and 3 things to look for.' },
+  { label: 'Study notes', cmd: 'Turn this video into short notes I can save to my Library.' },
+  { label: 'Build ideas', cmd: 'Give me 3 cool project ideas inspired by this video.' },
 ];
 
 const QUICK_TOOL_PROMPTS = [
@@ -53,6 +62,23 @@ const QUICK_TOOL_PROMPTS = [
 ];
 
 const QUICK_SHELL = ['ls', 'pwd', 'cat README.md', 'uname', 'env'];
+
+const DEMO_FOOD_ITEMS = [
+  { id: 'ramen', name: 'Spicy Ramen Bowl', price: 13.5, tag: 'Hot' },
+  { id: 'tacos', name: 'Crispy Street Tacos (2)', price: 6.5, tag: 'Fast' },
+  { id: 'boba', name: 'Brown Sugar Boba', price: 4.5, tag: 'Drink' },
+  { id: 'dumplings', name: 'Crispy Veggie Dumplings', price: 5.5, tag: 'Share' },
+  { id: 'cookie', name: 'Matcha Choco Cookie', price: 3.5, tag: 'Sweet' },
+];
+
+const DEMO_SWATCHES = [
+  { hex: '#f5efe2', name: 'Clay Cream' },
+  { hex: '#e03c31', name: 'Arcade Red' },
+  { hex: '#2563eb', name: 'Cobalt Pop' },
+  { hex: '#22c55e', name: 'Mint Signal' },
+  { hex: '#a855f7', name: 'Neon Violet' },
+  { hex: '#38bdf8', name: 'CRT Cyan' },
+];
 
 function extractYouTubeId(rawUrl) {
   if (!rawUrl) return null;
@@ -94,7 +120,14 @@ export default function ThreadSplitModal({
   audit = [],
   skills = [],
   user,
+  voiceOn = false,
+  strangerActive = false,
+  aiEngines = [],
   onClose,
+  onToggleVoice,
+  onToggleStranger,
+  onOpenProGate,
+  onOpenProfile,
   onMoveLane,
   onTogglePinThread,
   onToggleStar,
@@ -134,6 +167,11 @@ export default function ThreadSplitModal({
   const [fileDraft, setFileDraft] = useState('');
   const [newFileName, setNewFileName] = useState('');
 
+  // Interactive demo box state (DoorDash cart, Moodboard hex copy, Study checklist)
+  const [cartIds, setCartIds] = useState(['ramen', 'tacos', 'boba']);
+  const [copiedHex, setCopiedHex] = useState('');
+  const [studyDone, setStudyDone] = useState(['s1', 's2']);
+
   // Shell & Handoff state
   const [shellInput, setShellInput] = useState('ls');
   const [shellActor, setShellActor] = useState('owner'); // 'owner' | 'agent'
@@ -155,6 +193,7 @@ export default function ThreadSplitModal({
     setUrlInput(thread.browser?.url || thread.contextUrl || 'https://example.com');
     setShowMetaPop(false);
     setAiReply(null);
+    setWorkbenchTab(thread.specimenId === 'terminal-tab' ? 'shell' : 'browser');
     const firstFile = Object.keys(thread.files || {}).sort()[0] || '';
     setSelectedFile((prev) => (prev && thread.files?.[prev] !== undefined ? prev : firstFile));
     setFileDraft((prev) => {
@@ -227,10 +266,13 @@ export default function ThreadSplitModal({
         if (res) {
           setAiReply({
             question: clean,
-            answer: res.answer,
+            answer: res.answer || res.reply,
             mode: res.mode,
             provider: res.provider,
             model: res.model,
+            worker: res.worker || null,
+            trace: res.trace || null,
+            needsKey: Boolean(res.needsKey),
           });
         }
       } else if (onRunComputer) {
@@ -678,6 +720,261 @@ export default function ThreadSplitModal({
                       </div>
                     )}
 
+                    {/* INTERACTIVE DEMO STAGE 1: 10-YEAR-OLD TUTORIAL */}
+                    {thread.specimenId === 'tutorial-guide' && (
+                      <div className="demo-stage demo-stage--tutorial">
+                        <div className="demo-stage__head">
+                          <span className="mono-tag mono-tag--cobalt">START HERE · SUPER SIMPLE GUIDE</span>
+                          <span className="mono-tag mono-tag--sage">NO SIGN-IN NEEDED</span>
+                        </div>
+                        <h3 className="demo-stage__title">Welcome to Open Hop — your live desk of playable boxes</h3>
+                        <div className="demo-steps-grid">
+                          <div className="demo-step-card">
+                            <span className="demo-step-num">1</span>
+                            <strong>Click &amp; drag any box</strong>
+                            <p>Each box is its own mini-computer: watch YouTube, run terminal commands, pick lunch, or study.</p>
+                          </div>
+                          <div className="demo-step-card">
+                            <span className="demo-step-num">2</span>
+                            <strong>Ask the AI right inside</strong>
+                            <p>Type anything in the Ask AI bar below — our OpenMOSS + Muse + Grok AI crew sees what’s in this box.</p>
+                          </div>
+                          <div className="demo-step-card">
+                            <span className="demo-step-num">3</span>
+                            <strong>Hang out &amp; share Libraries</strong>
+                            <p>Try Free Voice, Stranger 3+3 Mode (3 of your boxes + 3 of theirs), or build Public / Friends-Only Libraries.</p>
+                          </div>
+                        </div>
+                        <div className="demo-action-row">
+                          <button type="button" className="btn btn-sm btn-primary" onClick={() => onToggleVoice?.()}>
+                            <Mic size={13} /> {voiceOn ? 'Voice is ON' : 'Try Free Voice'}
+                          </button>
+                          <button type="button" className="btn btn-sm btn-ink" onClick={() => { onToggleStranger?.(); onClose(); }}>
+                            <Shuffle size={13} /> {strangerActive ? 'Exit Stranger 3+3' : 'Try Stranger 3+3'}
+                          </button>
+                          <button type="button" className="btn btn-sm" onClick={() => onOpenProGate?.()}>
+                            <Video size={13} /> FaceTime (Pro)
+                          </button>
+                          <button type="button" className="btn btn-sm" onClick={() => { onOpenProfile?.(); onClose(); }}>
+                            <User size={13} /> Open Profile &amp; Libraries
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* INTERACTIVE DEMO STAGE 2: HANGOUT VOICE + STRANGER 3+3 + FACETIME PRO */}
+                    {(thread.specimenId === 'hangout-demo' || thread.specimenId === 'browser-rail') && (
+                      <div className="demo-stage demo-stage--hangout">
+                        <div className="demo-stage__head">
+                          <span className="mono-tag mono-tag--sage">FREE LIVE VOICE + AVATARS</span>
+                          <span className="mono-tag mono-tag--cobalt">STRANGER 3+3</span>
+                          <span className="mono-tag mono-tag--warn">FACETIME VIDEO · PRO</span>
+                        </div>
+                        <h3 className="demo-stage__title">Hang out on the same pad — talk, match 3+3, or preview Pro FaceTime</h3>
+                        <div className="demo-roster">
+                          {[
+                            { handle: 'maya', role: 'Watching Lo-Fi YouTube', color: '#2563eb' },
+                            { handle: 'devon', role: 'Running Live Terminal', color: '#16a34a' },
+                            { handle: 'aria', role: 'Curating Moodboard', color: '#a855f7' },
+                          ].map((p) => (
+                            <button
+                              key={p.handle}
+                              type="button"
+                              className="demo-roster-card"
+                              onClick={() => onSelectHandle?.(p.handle)}
+                            >
+                              <span className="avatar-dot" style={{ background: p.color }}>
+                                {p.handle.slice(0, 2).toUpperCase()}
+                              </span>
+                              <div>
+                                <strong>@{p.handle}</strong>
+                                <span>{p.role}</span>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                        <div className="demo-action-row">
+                          <button type="button" className="btn btn-sm btn-primary" onClick={() => onToggleVoice?.()}>
+                            <Mic size={13} /> {voiceOn ? 'Leave Free Voice' : 'Join Free Voice'}
+                          </button>
+                          <button type="button" className="btn btn-sm btn-ink" onClick={() => { onToggleStranger?.(); onClose(); }}>
+                            <Shuffle size={13} /> {strangerActive ? 'Leave Stranger 3+3' : 'Start Stranger 3+3'}
+                          </button>
+                          <button type="button" className="btn btn-sm" onClick={() => onOpenProGate?.()}>
+                            <Video size={13} /> Interactive FaceTime (Pro)
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* INTERACTIVE DEMO STAGE 3: DOORDASH GROUP LUNCH PICKER */}
+                    {thread.specimenId === 'doordash-utility' && (() => {
+                      const picked = DEMO_FOOD_ITEMS.filter((it) => cartIds.includes(it.id));
+                      const total = picked.reduce((s, it) => s + it.price, 0);
+                      return (
+                        <div className="demo-stage demo-stage--food">
+                          <div className="demo-stage__head">
+                            <span className="mono-tag mono-tag--cobalt"><Utensils size={11} /> INTERACTIVE GROUP CART</span>
+                            <span className="mono-tag mono-tag--sage">TOTAL ${total.toFixed(2)} · 2-WAY ${(total / 2).toFixed(2)} ea</span>
+                          </div>
+                          <h3 className="demo-stage__title">Tap items to add/remove from the group lunch cart</h3>
+                          <div className="demo-food-grid">
+                            {DEMO_FOOD_ITEMS.map((item) => {
+                              const on = cartIds.includes(item.id);
+                              return (
+                                <button
+                                  key={item.id}
+                                  type="button"
+                                  className={`demo-food-btn ${on ? 'demo-food-btn--on' : ''}`}
+                                  onClick={() =>
+                                    setCartIds((prev) =>
+                                      prev.includes(item.id)
+                                        ? prev.filter((x) => x !== item.id)
+                                        : [...prev, item.id]
+                                    )
+                                  }
+                                >
+                                  <span>{on ? '✓ ' : '+ '}{item.name}</span>
+                                  <strong>${item.price.toFixed(2)}</strong>
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <div className="demo-action-row">
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              disabled={busy}
+                              onClick={() => handleQuickPrompt(`Our cart total is $${total.toFixed(2)}. Give us a tasty combo under $20 for 2 people.`)}
+                            >
+                              <Sparkles size={13} /> Ask AI: Keep it under $20
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* INTERACTIVE DEMO STAGE 4: 90s CLAY & ARCADE MOODBOARD */}
+                    {(thread.specimenId === 'inspo-board' || thread.specimenId === 'token-sheet') && (
+                      <div className="demo-stage demo-stage--inspo">
+                        <div className="demo-stage__head">
+                          <span className="mono-tag mono-tag--cobalt"><Palette size={11} /> 90s CLAY × DARK ARCADE</span>
+                          {copiedHex && <span className="mono-tag mono-tag--sage">COPIED {copiedHex}</span>}
+                        </div>
+                        <h3 className="demo-stage__title">Tap any swatch to copy its color hex</h3>
+                        <div className="demo-swatch-grid">
+                          {DEMO_SWATCHES.map((sw) => (
+                            <button
+                              key={sw.hex}
+                              type="button"
+                              className="demo-swatch-card"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(sw.hex).catch(() => {});
+                                setCopiedHex(sw.hex);
+                              }}
+                            >
+                              <span className="demo-swatch-chip" style={{ background: sw.hex }} />
+                              <strong>{sw.name}</strong>
+                              <code>{sw.hex}</code>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* INTERACTIVE DEMO STAGE 5: 10-SECOND STUDY COACH */}
+                    {thread.specimenId === 'study-coach' && (
+                      <div className="demo-stage demo-stage--study">
+                        <div className="demo-stage__head">
+                          <span className="mono-tag mono-tag--cobalt"><BookOpen size={11} /> STUDY UTILITY</span>
+                          <span className="mono-tag mono-tag--sage">{studyDone.length}/3 DONE</span>
+                        </div>
+                        <h3 className="demo-stage__title">Quick 15-Minute Homework Sprint</h3>
+                        <div className="demo-check-grid">
+                          {[
+                            { id: 's1', label: '1. Skim the main headings (5 mins)' },
+                            { id: 's2', label: '2. Write 3 bullet points in your own words' },
+                            { id: 's3', label: '3. Hit “Quiz Me” below to test what stuck' },
+                          ].map((task) => {
+                            const done = studyDone.includes(task.id);
+                            return (
+                              <button
+                                key={task.id}
+                                type="button"
+                                className={`demo-check-btn ${done ? 'demo-check-btn--done' : ''}`}
+                                onClick={() =>
+                                  setStudyDone((prev) =>
+                                    prev.includes(task.id)
+                                      ? prev.filter((x) => x !== task.id)
+                                      : [...prev, task.id]
+                                  )
+                                }
+                              >
+                                <span className="demo-check-box">{done ? <Check size={12} /> : null}</span>
+                                <span>{task.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="demo-action-row">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            disabled={busy}
+                            onClick={() => handleQuickPrompt('Quiz me with 1 fun question on how the internet works, like I am 14!')}
+                          >
+                            <Sparkles size={13} /> Quiz Me Now
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* INTERACTIVE DEMO STAGE 6: OPEN-SOURCE AI CREW (OPENMOSS + MUSE + GROK/OLLAMA) */}
+                    {thread.specimenId === 'ai-orchestrator' && (
+                      <div className="demo-stage demo-stage--ai">
+                        <div className="demo-stage__head">
+                          <span className="mono-tag mono-tag--cobalt"><Cpu size={11} /> OPEN-SOURCE MULTI-AGENT CREW</span>
+                          <span className="mono-tag mono-tag--sage">LOCAL + FREE CLOUD READY</span>
+                        </div>
+                        <h3 className="demo-stage__title">OpenMOSS Planner → Muse Executor → Grok / Ollama Reviewer</h3>
+                        <div className="demo-pipe-cards">
+                          <div><strong>1. Planner</strong><span>OpenMOSS pattern picks the best specialist worker for your box.</span></div>
+                          <div><strong>2. Executor</strong><span>Muse local-first router runs Local Ollama or free Groq / Grok / OpenRouter.</span></div>
+                          <div><strong>3. Reviewer</strong><span>Grokbot safety &amp; clarity check keeps answers crisp and teen-friendly.</span></div>
+                        </div>
+                        <div className="demo-engines-row">
+                          {(aiEngines.length
+                            ? aiEngines
+                            : [
+                                { id: 'ollama', label: 'Local Ollama', freeTier: true, configured: false },
+                                { id: 'groq', label: 'Groq Free Llama 3.3', freeTier: true, configured: false },
+                                { id: 'xai', label: 'xAI Grok', freeTier: false, configured: false },
+                                { id: 'openrouter', label: 'OpenRouter :free', freeTier: true, configured: false },
+                              ]
+                          ).map((eng) => (
+                            <span key={eng.id} className={`mono-tag ${eng.configured ? 'mono-tag--sage' : ''}`}>
+                              {eng.configured ? '● ' : '○ '}{eng.label}
+                            </span>
+                          ))}
+                        </div>
+                        <div className="demo-action-row">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-primary"
+                            disabled={busy}
+                            onClick={() => handleQuickPrompt('Show me how the OpenMOSS, Muse, and Grokbot workers help me build a cool project.')}
+                          >
+                            <Sparkles size={13} /> Run AI Crew Demo
+                          </button>
+                          {onOpenAiSettings && (
+                            <button type="button" className="btn btn-sm" onClick={onOpenAiSettings}>
+                              <KeyRound size={12} /> Connect Free Key / Local Ollama
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
                     {thread.browser?.description && (
                       <p className="browser-viewport__desc">{thread.browser.description}</p>
                     )}
@@ -997,12 +1294,14 @@ export default function ThreadSplitModal({
                 <div className="ai-tab-reply__head">
                   <span className="mono-tag mono-tag--cobalt">
                     <Sparkles size={11} />{' '}
-                    {aiReply.provider
-                      ? `${aiReply.provider.toUpperCase()} · ${aiReply.model}`
-                      : 'SCREEN-AWARE AI'}
+                    {aiReply.worker?.name
+                      ? `${aiReply.worker.name} · ${(aiReply.provider || 'local').toUpperCase()}`
+                      : aiReply.provider
+                        ? `${aiReply.provider.toUpperCase()} · ${aiReply.model}`
+                        : 'SCREEN-AWARE AI'}
                   </span>
                   <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
-                    {aiReply.mode === 'needs-key' && onOpenAiSettings && (
+                    {(aiReply.mode === 'needs-key' || aiReply.needsKey) && onOpenAiSettings && (
                       <button
                         type="button"
                         className="btn btn-sm btn-primary"
@@ -1021,7 +1320,7 @@ export default function ThreadSplitModal({
                           try {
                             await onPostReply(
                               thread.id,
-                              `[Screen-Aware AI · ${aiReply.provider || 'local'}]\nQ: ${aiReply.question}\n\n${aiReply.answer}`
+                              `[Screen-Aware AI · ${aiReply.worker?.name || aiReply.provider || 'local'}]\nQ: ${aiReply.question}\n\n${aiReply.answer}`
                             );
                           } finally {
                             setBusy(false);
@@ -1041,6 +1340,15 @@ export default function ThreadSplitModal({
                     </button>
                   </div>
                 </div>
+                {Array.isArray(aiReply.trace) && aiReply.trace.length > 0 && (
+                  <div className="ai-trace-strip">
+                    {aiReply.trace.map((step) => (
+                      <span key={step.stage} className="ai-trace-pill" title={step.note}>
+                        <strong>{step.stage}</strong>: {step.pattern}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <div className="ai-tab-reply__q">Q: {aiReply.question}</div>
                 <div className="ai-tab-reply__body">{aiReply.answer}</div>
               </div>

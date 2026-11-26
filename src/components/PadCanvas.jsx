@@ -64,11 +64,27 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
   const activeUrl = browser?.url || thread.contextUrl || '';
   const ytId = extractYouTubeId(activeUrl);
 
-  if (ytId) {
+  if (thread.specimenId === 'tutorial-guide') {
+    return (
+      <div className="mini-page mini-page--tutorial">
+        <div className="mini-page__tags">
+          <span className="mini-pill mini-pill--red">START HERE · 3 EASY STEPS</span>
+        </div>
+        <ol className="mini-steps">
+          <li><strong>1</strong> Tap any box to open &amp; play</li>
+          <li><strong>2</strong> Ask the AI inside any box</li>
+          <li><strong>3</strong> Try Voice, Stranger 3+3 &amp; Profile</li>
+        </ol>
+      </div>
+    );
+  }
+
+  if (ytId || thread.specimenId === 'youtube-live') {
+    const thumbId = ytId || 'jfKfPfyJRdk';
     return (
       <div className="mini-page mini-page--youtube">
         <img
-          src={`https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`}
+          src={`https://i.ytimg.com/vi/${thumbId}/hqdefault.jpg`}
           alt={browser?.title || thread.title}
           className="mini-yt-thumb"
           loading="lazy"
@@ -76,7 +92,27 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
         <span className="mini-yt-play" aria-hidden="true">
           <Play size={16} fill="currentColor" />
         </span>
-        <span className="mini-yt-badge">YOUTUBE · LIVE AI</span>
+        <span className="mini-yt-badge">YOUTUBE · CLICK TO WATCH</span>
+      </div>
+    );
+  }
+
+  if (thread.specimenId === 'hangout-demo' || thread.specimenId === 'browser-rail') {
+    return (
+      <div className="mini-page mini-page--hangout">
+        <div className="mini-page__tags">
+          <span className="mini-pill mini-pill--sage">FREE VOICE</span>
+          <span className="mini-pill mini-pill--cobalt">STRANGER 3+3</span>
+          <span className="mini-pill mini-pill--violet">FACETIME · PRO</span>
+        </div>
+        <div className="mini-avatar-row">
+          <span className="mini-avatar-chip" style={{ '--av': '#2563eb' }}>@maya</span>
+          <span className="mini-avatar-chip" style={{ '--av': '#16a34a' }}>@devon</span>
+          <span className="mini-avatar-chip" style={{ '--av': '#a855f7' }}>@aria</span>
+        </div>
+        <div className="mini-page__sub">
+          Talk free with live avatars, match 3+3 boards with strangers, or preview Pro FaceTime.
+        </div>
       </div>
     );
   }
@@ -85,9 +121,80 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
     return (
       <div className="mini-page mini-page--terminal">
         <div className="mini-term-head">
-          <Terminal size={11} /> <span>jsh · webcontainer</span>
+          <Terminal size={11} /> <span>jsh · live browser shell</span>
         </div>
-        <pre className="mini-term-code">{`$ ls -la\nREADME.md  notes.md\n$ node -v\nv20.x · ready for live commands_`}</pre>
+        <pre className="mini-term-code">{`$ ls\nREADME.md  notes.md\n$ echo "Open Hop ready"\nOpen Hop ready_`}</pre>
+      </div>
+    );
+  }
+
+  if (thread.specimenId === 'doordash-utility') {
+    return (
+      <div className="mini-page mini-page--food">
+        <div className="mini-page__tags">
+          <span className="mini-pill mini-pill--red">GROUP CART UTILITY</span>
+          <span className="mini-pill">$24.50</span>
+        </div>
+        <div className="mini-food-list">
+          <div><span>Spicy Ramen</span><strong>$13.50</strong></div>
+          <div><span>Crispy Tacos</span><strong>$6.50</strong></div>
+          <div><span>Brown Sugar Boba</span><strong>$4.50</strong></div>
+        </div>
+      </div>
+    );
+  }
+
+  if (thread.specimenId === 'inspo-board' || thread.specimenId === 'token-sheet') {
+    const dots = ['#f5efe2', '#e03c31', '#2563eb', '#22c55e', '#a855f7', '#38bdf8'];
+    return (
+      <div className="mini-page mini-page--linen">
+        <div className="mini-page__tags">
+          <span className="mini-pill mini-pill--cobalt">90s CLAY × ARCADE</span>
+        </div>
+        <div className="mini-swatches">
+          {dots.map((hex) => (
+            <span key={hex} className="mini-swatch" style={{ background: hex }} title={hex} />
+          ))}
+        </div>
+        <div className="mini-page__sub">
+          Click to copy palette hex codes, compare Light Clay vs Dark Arcade, or ask AI for vibes.
+        </div>
+      </div>
+    );
+  }
+
+  if (thread.specimenId === 'study-coach') {
+    return (
+      <div className="mini-page mini-page--study">
+        <div className="mini-page__tags">
+          <span className="mini-pill mini-pill--cobalt">STUDY UTILITY</span>
+          <span className="mini-pill mini-pill--sage">QUIZ AI</span>
+        </div>
+        <div className="mini-check-list">
+          <div className="mini-check-done">✓ Read chapter summary (5m)</div>
+          <div className="mini-check-done">✓ Write 3 bullet takeaways</div>
+          <div>○ Hit “Quiz Me” inside this box</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (thread.specimenId === 'ai-orchestrator') {
+    return (
+      <div className="mini-page mini-page--ai">
+        <div className="mini-page__tags">
+          <span className="mini-pill mini-pill--violet">OPEN-SOURCE AI CREW</span>
+        </div>
+        <div className="mini-pipe-row">
+          <span>OpenMOSS<br /><em>Planner</em></span>
+          <span>→</span>
+          <span>Muse<br /><em>Executor</em></span>
+          <span>→</span>
+          <span>Grok / Ollama<br /><em>Reviewer</em></span>
+        </div>
+        <div className="mini-page__sub">
+          Free open-source agent pipeline — works now locally &amp; upgrades to Groq/Grok/Ollama.
+        </div>
       </div>
     );
   }
@@ -125,7 +232,7 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
           Agents have rooms. <em>Give one a desk.</em>
         </div>
         <div className="mini-page__sub">
-          Open this tab for live DOM refs, real terminal commands, and screen-aware AI chat.
+          Open this box for live controls, real terminal commands, and screen-aware AI chat.
         </div>
       </div>
     );
@@ -135,52 +242,13 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
     return (
       <div className="mini-page mini-page--sage">
         <div className="mini-page__tags">
-          <span className="mini-pill mini-pill--sage">FAIL-CLOSED POLICY</span>
+          <span className="mini-pill mini-pill--sage">SAFETY APPROVAL GATE</span>
         </div>
         <div className="mini-page__h">
-          “Allow VM-03 to sync lighting state?”
+          “Allow this bot to run a shell command?”
         </div>
         <div className="mini-page__sub">
-          Pauses autonomous shell or state writes until a human approves once or per session.
-        </div>
-      </div>
-    );
-  }
-
-  if (thread.specimenId === 'browser-rail') {
-    return (
-      <div className="mini-page mini-page--sky">
-        <div className="mini-page__tags">
-          <span className="mini-pill mini-pill--cobalt">SHARED LIVE VIEWPORT</span>
-        </div>
-        <div className="mini-split-sketch">
-          <div className="mini-split-box mini-split-box--warm">
-            <strong>Browser Engine</strong>
-            <span>YouTube · DOM · AI</span>
-          </div>
-          <div className="mini-split-box mini-split-box--sky">
-            <strong>Group Sight</strong>
-            <span>Voice · Cursors · Pins</span>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (thread.specimenId === 'token-sheet') {
-    const dots = ['#f5efe2', '#fffdf9', '#141210', '#e03c31', '#2563eb', '#22c55e'];
-    return (
-      <div className="mini-page mini-page--linen">
-        <div className="mini-page__tags">
-          <span className="mini-pill">CLAY × 90s ARCADE</span>
-        </div>
-        <div className="mini-swatches">
-          {dots.map((hex) => (
-            <span key={hex} className="mini-swatch" style={{ background: hex }} title={hex} />
-          ))}
-        </div>
-        <div className="mini-page__sub">
-          Warm ceramic clay light mode + multicolor retro arcade dark mode verified at AA contrast.
+          Pauses risky agent actions until a human clicks Allow or Deny.
         </div>
       </div>
     );
@@ -189,15 +257,17 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
   return (
     <div className="mini-page mini-page--cream">
       <div className="mini-page__tags">
-        <span className="mini-pill">
-          {activeUrl.startsWith('http') ? 'LIVE WEB TAB' : 'AGENTIC COMPUTER'}
+        <span className="mini-pill mini-pill--cobalt">
+          {activeUrl.startsWith('http') ? 'LIVE WEB DEMO' : 'INTERACTIVE DEMO'}
         </span>
       </div>
+      <div className="mini-page__h">{thread.title}</div>
       <div className="mini-page__sub">
         <RichText
           text={
             thread.summary ||
-            'Open this tab to watch, browse, run terminal commands, or ask the screen-aware AI.'
+            thread.messages?.[0]?.body ||
+            'Click Open to explore this box, test the AI, or run commands.'
           }
           onSelectHandle={onSelectHandle}
         />
