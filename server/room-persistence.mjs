@@ -53,12 +53,18 @@ export function createRoomDocStore({ env = process.env, fetchImpl = globalThis.f
     },
 
     async save(room) {
-      await ensureBucket();
-      const res = await fetchImpl(`${url}/storage/v1/object/${objectPath(room.id)}`, {
-        method: 'POST',
-        headers: { ...headers, 'Content-Type': 'application/json', 'x-upsert': 'true', 'Cache-Control': 'no-cache' },
-        body: JSON.stringify(room),
-      });
+      const put = () =>
+        fetchImpl(`${url}/storage/v1/object/${objectPath(room.id)}`, {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json', 'x-upsert': 'true', 'Cache-Control': 'no-cache' },
+          body: JSON.stringify(room),
+        });
+      // Save first; only a missing bucket costs the extra round trip to create it.
+      let res = await put();
+      if (res.status === 400 || res.status === 404) {
+        await ensureBucket();
+        res = await put();
+      }
       if (!res.ok) throw new Error(`room save failed (${res.status})`);
     },
   };

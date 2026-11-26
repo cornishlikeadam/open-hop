@@ -168,6 +168,7 @@ export default function StudyRoomWorkspace({
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [pinError, setPinError] = useState('');
+  const [pinningUrl, setPinningUrl] = useState('');
   // Pin landing: the node that just arrived and a pan target for the embedded map.
   const [landedNodeId, setLandedNodeId] = useState(null);
   const [mapFocus, setMapFocus] = useState(null);
@@ -697,8 +698,9 @@ export default function StudyRoomWorkspace({
 
   // Pin a search result or video timestamp quote onto the Mind Map
   const handlePinSource = async (item) => {
-    if (!room?.id) return;
+    if (!room?.id || pinningUrl) return;
     setPinError('');
+    setPinningUrl(item.url || item.title);
     const payload = {
       kind: 'source',
       title: item.title,
@@ -722,6 +724,8 @@ export default function StudyRoomWorkspace({
     } catch (err) {
       setRetryPinPayload(item);
       setPinError(err.message || 'Could not pin source right now. Retry when ready.');
+    } finally {
+      setPinningUrl('');
     }
   };
 
@@ -1799,8 +1803,11 @@ export default function StudyRoomWorkspace({
                       type="button"
                       className="btn btn-primary btn-sm"
                       onClick={() => handlePinSource(item)}
+                      disabled={Boolean(pinningUrl)}
+                      aria-busy={pinningUrl === (item.url || item.title)}
                     >
-                      <Pin size={12} /> Pin Source to Mind Map
+                      <Pin size={12} />{' '}
+                      {pinningUrl === (item.url || item.title) ? 'Pinning…' : 'Pin Source to Mind Map'}
                     </button>
                     {item.kiwixSlug ? (
                       <button
