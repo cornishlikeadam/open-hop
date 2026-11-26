@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { detectConfiguredProvider } from './env.mjs';
 import { runOrchestratedTask } from './ai-orchestrator.mjs';
 import { queryLocalKiwix, LOCAL_LIBRARY_VIDEOS } from './local-library.mjs';
+import { createRoomDocStore } from './room-persistence.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_ROOMS_FILE = process.env.VERCEL
@@ -174,11 +175,16 @@ export class StudyRoomManager {
   constructor({
     filePath = DEFAULT_ROOMS_FILE,
     persist = true,
+    docStore = createRoomDocStore(),
     aiRateLimitMax = Number(process.env.AI_RATE_LIMIT_MAX || 12),
     aiRateLimitWindowMs = Number(process.env.AI_RATE_LIMIT_WINDOW_MS || 60_000),
   } = {}) {
     this.filePath = filePath;
     this.persist = persist;
+    // Shared durable store (Supabase Storage) when configured; null keeps the local file only.
+    this.docStore = persist ? docStore : null;
+    this.lastSynced = new Map(); // roomId -> JSON last loaded from or written to docStore
+    this.pendingSync = Promise.resolve();
     this.aiRateLimitMax = aiRateLimitMax;
     this.aiRateLimitWindowMs = aiRateLimitWindowMs;
     this.rateBuckets = new Map(); // key -> number[] timestamps
@@ -202,7 +208,47 @@ export class StudyRoomManager {
     }
   }
 
+  /**
+   * Pull the latest copy of a room from the shared store so every instance
+   * sees the same room. No-op without a doc store.
+   */
+  async hydrate(roomId) {
+    if (!this.docStore || !roomId) return;
+    const doc = await this.docStore.load(roomId);
+    if (doc?.id === roomId) {
+      this.rooms.set(roomId, doc);
+      this.lastSynced.set(roomId, JSON.stringify(doc));
+    }
+  }
+
+  /** Resolves once every change made so far has reached the shared store. */
+  async settle() {
+    await this.pendingSync;
+  }
+
+  #queueRemoteSync() {
+    if (!this.docStore) return;
+    const changed = [];
+    for (const room of this.rooms.values()) {
+      const json = JSON.stringify(room);
+      if (this.lastSynced.get(room.id) !== json) {
+        this.lastSynced.set(room.id, json);
+        changed.push(room);
+      }
+    }
+    if (!changed.length) return;
+    const prev = this.pendingSync;
+    this.pendingSync = prev
+      .catch(() => {})
+      .then(() => Promise.all(changed.map((room) => this.docStore.save(room))))
+      .catch((err) => {
+        for (const room of changed) this.lastSynced.delete(room.id);
+        throw err;
+      });
+  }
+
   #save() {
+    this.#queueRemoteSync();
     if (!this.persist) return;
     try {
       fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
@@ -958,9 +1004,9 @@ export class StudyRoomManager {
         fetchImpl,
       });
 
-      const usedLiveCloudOrOllama =
-        orchestrated?.live === true ||
-        (orchestrated?.provider && !String(orchestrated.provider).includes('fallback') && !String(orchestrated.provider).includes('offline'));
+      // LIVE only when a configured provider actually answered; the local skill and
+      // provider errors are SAMPLE, so the badge matches what really happened.
+      const usedLiveCloudOrOllama = orchestrated?.mode === 'live' && Boolean(orchestrated?.reply);
 
       const groundedFallback = buildGroundedStudyAnswer({
         question: cleanQ,

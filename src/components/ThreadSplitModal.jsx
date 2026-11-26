@@ -490,7 +490,7 @@ export default function ThreadSplitModal({
               {showMetaPop && (
                 <div className="pad-popover" style={{ width: 236 }}>
                   <div style={{ display: 'grid', gap: '0.55rem' }}>
-                    <span className="brand-eyebrow">COMPUTER CARD DETAILS</span>
+                    <span className="brand-eyebrow">Computer card details</span>
                     <select
                       aria-label="Move computer to lane"
                       className="field-select"
@@ -724,10 +724,10 @@ export default function ThreadSplitModal({
                     {thread.specimenId === 'tutorial-guide' && (
                       <div className="demo-stage demo-stage--tutorial">
                         <div className="demo-stage__head">
-                          <span className="mono-tag mono-tag--cobalt">START HERE · SUPER SIMPLE GUIDE</span>
-                          <span className="mono-tag mono-tag--sage">NO SIGN-IN NEEDED</span>
+                          <span className="mono-tag mono-tag--cobalt">Start here, super simple guide</span>
+                          <span className="mono-tag mono-tag--sage">No sign-in needed</span>
                         </div>
-                        <h3 className="demo-stage__title">Welcome to Open Hop — your live desk of playable boxes</h3>
+                        <h3 className="demo-stage__title">Welcome to Open Hop, your live desk of playable boxes</h3>
                         <div className="demo-steps-grid">
                           <div className="demo-step-card">
                             <span className="demo-step-num">1</span>
@@ -737,7 +737,7 @@ export default function ThreadSplitModal({
                           <div className="demo-step-card">
                             <span className="demo-step-num">2</span>
                             <strong>Ask the AI right inside</strong>
-                            <p>Type anything in the Ask AI bar below — our OpenMOSS + Muse + Grok AI crew sees what’s in this box.</p>
+                            <p>Type anything in the Ask AI bar below. Our OpenMOSS + Muse + Grok AI crew sees what’s in this box.</p>
                           </div>
                           <div className="demo-step-card">
                             <span className="demo-step-num">3</span>
@@ -766,15 +766,15 @@ export default function ThreadSplitModal({
                     {(thread.specimenId === 'hangout-demo' || thread.specimenId === 'browser-rail') && (
                       <div className="demo-stage demo-stage--hangout">
                         <div className="demo-stage__head">
-                          <span className="mono-tag mono-tag--sage">FREE LIVE VOICE + AVATARS</span>
-                          <span className="mono-tag mono-tag--cobalt">STRANGER 3+3</span>
-                          <span className="mono-tag mono-tag--warn">FACETIME VIDEO · PRO</span>
+                          <span className="mono-tag mono-tag--sage">Free live voice + avatars</span>
+                          <span className="mono-tag mono-tag--cobalt">Stranger 3+3</span>
+                          <span className="mono-tag mono-tag--warn">FaceTime video, Pro</span>
                         </div>
-                        <h3 className="demo-stage__title">Hang out on the same pad — talk, match 3+3, or preview Pro FaceTime</h3>
+                        <h3 className="demo-stage__title">Hang out on the same pad: talk, match 3+3, or preview Pro FaceTime</h3>
                         <div className="demo-roster">
                           {[
                             { handle: 'maya', role: 'Watching Lo-Fi YouTube', color: '#2563eb' },
-                            { handle: 'devon', role: 'Running Live Terminal', color: '#16a34a' },
+                            { handle: 'devon', role: 'Running Live Terminal', color: '#15803d' },
                             { handle: 'aria', role: 'Curating Moodboard', color: '#a855f7' },
                           ].map((p) => (
                             <button
@@ -814,7 +814,7 @@ export default function ThreadSplitModal({
                       return (
                         <div className="demo-stage demo-stage--food">
                           <div className="demo-stage__head">
-                            <span className="mono-tag mono-tag--cobalt"><Utensils size={11} /> INTERACTIVE GROUP CART</span>
+                            <span className="mono-tag mono-tag--cobalt"><Utensils size={11} /> Interactive group cart</span>
                             <span className="mono-tag mono-tag--sage">TOTAL ${total.toFixed(2)} · 2-WAY ${(total / 2).toFixed(2)} ea</span>
                           </div>
                           <h3 className="demo-stage__title">Tap items to add/remove from the group lunch cart</h3>
@@ -858,7 +858,7 @@ export default function ThreadSplitModal({
                     {(thread.specimenId === 'inspo-board' || thread.specimenId === 'token-sheet') && (
                       <div className="demo-stage demo-stage--inspo">
                         <div className="demo-stage__head">
-                          <span className="mono-tag mono-tag--cobalt"><Palette size={11} /> 90s CLAY × DARK ARCADE</span>
+                          <span className="mono-tag mono-tag--cobalt"><Palette size={11} /> 90s clay × dark arcade</span>
                           {copiedHex && <span className="mono-tag mono-tag--sage">COPIED {copiedHex}</span>}
                         </div>
                         <h3 className="demo-stage__title">Tap any swatch to copy its color hex</h3>
@@ -886,7 +886,7 @@ export default function ThreadSplitModal({
                     {thread.specimenId === 'study-coach' && (
                       <div className="demo-stage demo-stage--study">
                         <div className="demo-stage__head">
-                          <span className="mono-tag mono-tag--cobalt"><BookOpen size={11} /> STUDY UTILITY</span>
+                          <span className="mono-tag mono-tag--cobalt"><BookOpen size={11} /> Study utility</span>
                           <span className="mono-tag mono-tag--sage">{studyDone.length}/3 DONE</span>
                         </div>
                         <h3 className="demo-stage__title">Quick 15-Minute Homework Sprint</h3>
@@ -933,8 +933,8 @@ export default function ThreadSplitModal({
                     {thread.specimenId === 'ai-orchestrator' && (
                       <div className="demo-stage demo-stage--ai">
                         <div className="demo-stage__head">
-                          <span className="mono-tag mono-tag--cobalt"><Cpu size={11} /> OPEN-SOURCE MULTI-AGENT CREW</span>
-                          <span className="mono-tag mono-tag--sage">LOCAL + FREE CLOUD READY</span>
+                          <span className="mono-tag mono-tag--cobalt"><Cpu size={11} /> Open-source multi-agent crew</span>
+                          <span className="mono-tag mono-tag--sage">Local + free cloud ready</span>
                         </div>
                         <h3 className="demo-stage__title">OpenMOSS Planner → Muse Executor → Grok / Ollama Reviewer</h3>
                         <div className="demo-pipe-cards">
@@ -1008,7 +1008,7 @@ export default function ThreadSplitModal({
                     </div>
 
                     <div className="browser-viewport__section">
-                      <span className="brand-eyebrow">LIVE PAGE EXTRACT</span>
+                      <span className="brand-eyebrow">Live page extract</span>
                       <pre className="browser-extract">
                         {thread.browser?.textPreview || 'No snapshot captured yet.'}
                       </pre>
@@ -1143,7 +1143,7 @@ export default function ThreadSplitModal({
 
                 <div className="wb-card">
                   <div className="wb-card__head">
-                    <span className="brand-eyebrow">HARNESS &amp; PERMISSIONS</span>
+                    <span className="brand-eyebrow">Harness &amp; permissions</span>
                     <select
                       aria-label="Select agent harness"
                       className="field-select"
@@ -1189,7 +1189,7 @@ export default function ThreadSplitModal({
 
                 <div className="wb-card">
                   <span className="brand-eyebrow">
-                    <ArrowRightLeft size={12} /> COMPUTER-TO-COMPUTER HANDOFF
+                    <ArrowRightLeft size={12} /> Computer-to-computer handoff
                   </span>
                   {peerComputers.length > 0 ? (
                     <form className="handoff-form" onSubmit={handleHandoff}>
@@ -1224,7 +1224,7 @@ export default function ThreadSplitModal({
                 {skills.length > 0 && (
                   <div className="wb-card">
                     <span className="brand-eyebrow">
-                      <Sparkles size={12} /> REPLAY LEARNED SKILL
+                      <Sparkles size={12} /> Replay learned skill
                     </span>
                     <div className="handoff-form">
                       <select

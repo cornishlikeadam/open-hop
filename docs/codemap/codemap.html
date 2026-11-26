@@ -1,0 +1,796 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Interactive code map of Open Hop by Robotic Discipline: modules, boundaries, data paths, verified flows and the words the team uses for each part.">
+<title>Open Hop code map</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0e1014;
+    --surface: #161920;
+    --surface-2: #1d212a;
+    --line: #2c313c;
+    --line-strong: #464c59;
+    --text: #ebe7df;
+    --muted: #a9adb7;
+    --focus: #ffd166;
+    --brand: #e0473a;
+    --mismatch: #ff7b72;
+    --t-shell: #f2c14e;
+    --t-screen: #f6a96b;
+    --t-client: #6cb6ff;
+    --t-router: #7ee2a8;
+    --t-domain: #c4a7ff;
+    --t-storage: #d9d4c7;
+    --t-external: #5fd0cf;
+    --dim: 0.18;
+    --radius: 10px;
+    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow-x: clip; }
+  body { background: var(--bg); color: var(--text); font: 15px/1.45 var(--font); display: grid; grid-template-rows: auto 1fr; }
+  button, input, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+  header.top { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .brand { display: flex; align-items: baseline; gap: 8px; margin-right: auto; }
+  .brand h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+  .brand span { color: var(--muted); font-size: 13px; }
+  .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--brand); align-self: center; }
+  .search { position: relative; }
+  .search input { width: min(320px, 70vw); padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--bg); }
+  .search-results { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: min(440px, 92vw); max-height: 60vh; overflow: auto; margin: 0; padding: 4px; list-style: none; background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 12px 30px rgb(0 0 0 / 0.45); }
+  .search-results[hidden] { display: none; }
+  .search-results li { padding: 6px 8px; border-radius: 6px; cursor: pointer; }
+  .search-results li[aria-selected="true"] { background: #2b3140; outline: 1px solid var(--focus); }
+  .search-results .kind { color: var(--muted); font-size: 12px; }
+  .search-results code { font-family: var(--mono); font-size: 12.5px; }
+  .tool-row { display: flex; gap: 6px; align-items: center; }
+  .btn { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface-2); cursor: pointer; }
+  .btn:hover { border-color: var(--muted); }
+  .btn[aria-pressed="true"] { background: #2e2a1a; border-color: var(--focus); }
+
+  main.layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: 0; }
+  @media (max-width: 980px) { main.layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(420px, 62vh) auto; } }
+
+  .stage-wrap { position: relative; min-height: 0; overflow: hidden; border-right: 1px solid var(--line); }
+  .stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; }
+  .stage.panning { cursor: grabbing; }
+  .world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  svg.edges { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .lane { position: absolute; top: 0; border-radius: 14px; border: 1px dashed var(--line-strong); }
+  .lane h2 { position: absolute; top: 10px; left: 14px; margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .lane p { position: absolute; top: 28px; left: 14px; margin: 0; font-size: 12px; color: var(--muted); }
+
+  .edge path { fill: none; stroke: var(--line-strong); stroke-width: 1.6; }
+  .edge.gap path { stroke-dasharray: 6 5; stroke: var(--mismatch); }
+  .edge text { font: 11px var(--font); fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+  .edge.minor text { display: none; }
+  .edge.minor.hl text, .edge.minor.up text, .edge.minor.down text, .zoomed .edge.minor text { display: inline; }
+  .edge.hl path { stroke: var(--focus); stroke-width: 2.6; }
+  .edge.hl text { fill: var(--text); }
+  .edge.up path { stroke: var(--t-client); stroke-width: 2.2; }
+  .edge.down path { stroke: var(--t-router); stroke-width: 2.2; }
+  .has-focus .edge:not(.hl):not(.up):not(.down) { opacity: var(--dim); }
+
+  .nodes { position: absolute; left: 0; top: 0; margin: 0; padding: 0; list-style: none; }
+  .node { position: absolute; width: 200px; padding: 8px 10px 9px; border-radius: var(--radius); background: var(--surface); border: 1.5px solid var(--line-strong); border-left: 6px solid var(--type); cursor: pointer; user-select: none; touch-action: none; }
+  .node:hover { border-color: var(--muted); border-left-color: var(--type); }
+  .node[aria-selected="true"] { box-shadow: 0 0 0 2px var(--focus); }
+  .node .type { font-size: 11.5px; color: var(--type); }
+  .node .name { display: block; font: 600 13px/1.3 var(--mono); margin: 2px 0 4px; overflow-wrap: anywhere; }
+  .node .word { display: inline-block; font-size: 12px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line-strong); color: var(--text); }
+  .node .word.diff { border-color: var(--mismatch); color: var(--mismatch); }
+  .node .word.diff::before { content: "≠ "; }
+  .has-focus .node:not(.hl):not(.up):not(.down) { opacity: 0.32; }
+  .node.up { box-shadow: 0 0 0 2px var(--t-client); }
+  .node.down { box-shadow: 0 0 0 2px var(--t-router); }
+  .node.hl { box-shadow: 0 0 0 2px var(--focus); }
+  .node.filtered-out { display: none; }
+
+  .zoom-ctrl { position: absolute; right: 12px; bottom: 12px; display: flex; gap: 6px; z-index: 5; }
+  .legend { position: absolute; left: 12px; bottom: 12px; z-index: 5; margin: 0; padding: 8px 10px; background: rgb(22 25 32 / 0.94); border: 1px solid var(--line); border-radius: 10px; font-size: 12px; max-width: calc(100% - 200px); }
+  .legend legend { padding: 0 4px; color: var(--muted); }
+  .legend .items { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+  .legend label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .legend .sw { width: 12px; height: 12px; border-radius: 3px; background: var(--type); }
+  .legend .key { color: var(--muted); }
+  .crossings { margin: 2px 0 0; color: var(--muted); }
+
+  aside.side { overflow: auto; min-height: 0; background: var(--surface); }
+  .panel { padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .panel h2 { margin: 0 0 8px; font-size: 17px; font-weight: 650; }
+  .panel h3 { margin: 12px 0 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .flows { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .flows .btn { width: 100%; text-align: left; display: grid; gap: 2px; }
+  .flows .status { font-size: 12px; color: var(--muted); }
+  .steps { margin: 8px 0 0; padding-left: 20px; font-size: 13px; }
+  .steps li { margin-bottom: 4px; }
+  .steps button { all: unset; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .steps button:focus-visible { outline: 2px solid var(--focus); }
+  code, .path { font-family: var(--mono); font-size: 12.5px; }
+  .detail dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: 13px; }
+  .detail dt { color: var(--muted); }
+  .detail dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .detail ul { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+  .detail li { margin-bottom: 3px; overflow-wrap: anywhere; }
+  .detail .note { font-size: 13px; color: var(--text); background: var(--surface-2); padding: 8px 10px; border-radius: 8px; border-left: 3px solid var(--mismatch); }
+  .muted { color: var(--muted); }
+  .linklike { all: unset; cursor: pointer; font-family: var(--mono); font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px; }
+  .linklike:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .chip-diff { color: var(--mismatch); }
+
+  table.words { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.words th, table.words td { text-align: left; vertical-align: top; padding: 6px 6px; border-top: 1px solid var(--line); }
+  table.words th { color: var(--muted); font-weight: 600; }
+  table.words td:first-child { width: 2ch; color: var(--muted); }
+  table.words .term { color: var(--mismatch); font-weight: 600; }
+  table.words .term::after { content: " (differs)"; font-weight: 400; color: var(--muted); }
+  table.words .risk { display: block; color: var(--muted); }
+  details.wv summary { cursor: pointer; font-weight: 650; font-size: 14px; }
+
+  @media (prefers-reduced-motion: no-preference) { .world.animate { transition: transform 220ms ease; } }
+  @media (forced-colors: active) { .node { border: 2px solid CanvasText; } .node[aria-selected="true"], .node.hl { outline: 3px solid Highlight; } .edge path { stroke: CanvasText; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="dot" aria-hidden="true"></span><h1>Open Hop code map</h1><span>by Robotic Discipline · baseline at <code id="rev">5a27510</code></span></div>
+  <div class="search" role="search">
+    <label class="sr-only" for="q">Search product words, symbols and paths</label>
+    <input id="q" type="search" autocomplete="off" placeholder="Search words, symbols, paths" role="combobox" aria-expanded="false" aria-controls="q-results" aria-autocomplete="list">
+    <ul id="q-results" class="search-results" role="listbox" aria-label="Search results" hidden></ul>
+  </div>
+  <div class="tool-row">
+    <button class="btn" type="button" id="clear">Clear highlight</button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="stage-wrap" aria-label="Module map">
+    <div class="stage" id="stage">
+      <div class="world" id="world">
+        <div id="lanes"></div>
+        <svg class="edges" id="edges" aria-hidden="true"></svg>
+        <ul class="nodes" id="nodes" role="listbox" aria-label="Modules. Use arrow keys to move between modules; the selection shows its callers, dependencies, tests and code."></ul>
+      </div>
+    </div>
+    <fieldset class="legend" id="legend">
+      <legend>Module types · filter</legend>
+      <div class="items" id="legend-items"></div>
+      <div class="key">Highlight: <span style="color:var(--t-client)">blue = callers</span>, <span style="color:var(--t-router)">green = dependencies</span>, <span style="color:var(--mismatch)">≠ red = team word differs from code name</span>. Labels on boundary-crossing edges stay on; the rest show when highlighted or zoomed in.</div>
+      <p class="crossings" id="crossings" aria-live="polite"></p>
+    </fieldset>
+    <div class="zoom-ctrl">
+      <button class="btn" type="button" id="zoom-out" aria-label="Zoom out">−</button>
+      <button class="btn" type="button" id="zoom-in" aria-label="Zoom in">+</button>
+      <button class="btn" type="button" id="fit">Fit</button>
+      <button class="btn" type="button" id="relayout">Re-layout</button>
+    </div>
+  </section>
+
+  <aside class="side">
+    <section class="panel" aria-labelledby="flows-h">
+      <h2 id="flows-h">Verified flows</h2>
+      <ul class="flows" id="flows"></ul>
+      <ol class="steps" id="flow-steps" aria-label="Steps of the selected flow"></ol>
+    </section>
+    <section class="panel detail" id="detail" aria-live="polite" aria-labelledby="detail-h">
+      <h2 id="detail-h">Select a module</h2>
+      <p class="muted">Pick a module on the map or from search. Its callers turn blue and its dependencies turn green. This panel then shows its code symbols, tests and flows.</p>
+    </section>
+    <section class="panel">
+      <details class="wv" open>
+        <summary>Words vs names</summary>
+        <p class="muted" style="font-size:12.5px">Ranked by how likely the team's word is to send someone to the wrong file.</p>
+        <table class="words" id="words"><thead><tr><th>#</th><th>Team says</th><th>Code has</th></tr></thead><tbody></tbody></table>
+      </details>
+    </section>
+  </aside>
+</main>
+
+<script>
+"use strict";
+// ---------- Model (every symbol and line verified against the checkout at 5a27510) ----------
+const TYPES = {
+  shell:    { label: 'App shell',        color: 'var(--t-shell)',    lane: 0 },
+  screen:   { label: 'Screen / UI',      color: 'var(--t-screen)',   lane: 0 },
+  client:   { label: 'Client library',   color: 'var(--t-client)',   lane: 0 },
+  router:   { label: 'HTTP router',      color: 'var(--t-router)',   lane: 1 },
+  domain:   { label: 'Server module',    color: 'var(--t-domain)',   lane: 1 },
+  storage:  { label: 'Storage',          color: 'var(--t-storage)',  lane: 2 },
+  external: { label: 'External service', color: 'var(--t-external)', lane: 2 },
+};
+const LANES = [
+  { title: 'Browser', sub: 'React SPA (Vite)', layers: [0, 1, 2] },
+  { title: 'Server', sub: 'Node dev server · Vercel function api/index.mjs', layers: [3, 4] },
+  { title: 'Storage & external', sub: 'files, Supabase, third parties', layers: [5] },
+];
+
+const NODES = [
+  { id: 'app-shell', type: 'shell', layer: 0, name: 'App.jsx', words: ['Open Hop', 'Pad tab', 'Stranger 3+3'], diff: false,
+    files: ['src/App.jsx', 'src/main.jsx', 'src/components/StrangerModePanel.jsx', 'src/styles/app.css', 'src/styles/tokens.css', 'index.html'],
+    symbols: [['App', 'src/App.jsx', 189], ['SITE_TABS', 'src/App.jsx', 73], ['readUrlStudyParams', 'src/App.jsx', 81], ['handleOpenTryStudyRoom', 'src/App.jsx', 278], ['handleToggleVoice', 'src/App.jsx', 697], ['startStrangerSearch', 'src/App.jsx', 739], ['handleQuickPost', 'src/App.jsx', 831], ['handlePingGroup', 'src/App.jsx', 1020], ['StrangerModePanel', 'src/components/StrangerModePanel.jsx', 22]],
+    tests: [], note: 'Owns every tab, the URL ?room= handling, Pad voice, Stranger Mode and Ping. Both "Study Room" and "Try a Study Room" call handleOpenTryStudyRoom.' },
+  { id: 'pad-canvas', type: 'screen', layer: 1, name: 'PadCanvas.jsx', words: ['Pad', 'map', 'desk'], diff: false,
+    files: ['src/components/PadCanvas.jsx', 'src/components/RichText.jsx'],
+    symbols: [['PadCanvas', 'src/components/PadCanvas.jsx', 321], ['focusNodeInView', 'src/components/PadCanvas.jsx', 586], ['handleSubmitQuickPost', 'src/components/PadCanvas.jsx', 607]],
+    tests: [], note: 'The spatial map. It is also the Study Room map (embeddedMode). Data comes in as "threads", not boxes. The outline drawer classes (pad-outline-*) have no CSS.' },
+  { id: 'study-room', type: 'screen', layer: 1, name: 'StudyRoomWorkspace.jsx', words: ['Study Room', 'Try a Study Room'], diff: false,
+    files: ['src/components/StudyRoomWorkspace.jsx', 'src/components/PanelShell.jsx'],
+    symbols: [['StudyRoomWorkspace', 'src/components/StudyRoomWorkspace.jsx', 95], ['bootstrapRoom', 'src/components/StudyRoomWorkspace.jsx', 298], ['handleCopyInvite', 'src/components/StudyRoomWorkspace.jsx', 519], ['handleSearchSubmit', 'src/components/StudyRoomWorkspace.jsx', 612], ['handlePinSource', 'src/components/StudyRoomWorkspace.jsx', 643], ['handleAddManualNote', 'src/components/StudyRoomWorkspace.jsx', 730], ['PanelShell', 'src/components/PanelShell.jsx', 17]],
+    tests: [], note: '88 of its 100 class names have no CSS, so the split layout never renders and the map has zero height. Any load error, 404 included, shows "Room Membership Required".' },
+  { id: 'box-workstation', type: 'screen', layer: 1, name: 'ThreadSplitModal.jsx', words: ['Box', 'card', 'VM'], diff: true,
+    files: ['src/components/ThreadSplitModal.jsx', 'src/components/ContextStage.jsx', 'src/components/RealTerminal.jsx'],
+    symbols: [['ThreadSplitModal', 'src/components/ThreadSplitModal.jsx', 113], ['ContextStage', 'src/components/ContextStage.jsx', 198], ['RealTerminal', 'src/components/RealTerminal.jsx', 47]],
+    tests: [], note: 'What opens when you press "Open" on a box. The code calls a box a thread; the server calls it a computer.' },
+  { id: 'profiles', type: 'screen', layer: 1, name: 'ProfileModal.jsx', words: ['Profiles', 'My Profile', '@handle'], diff: true,
+    files: ['src/components/ProfileModal.jsx'],
+    symbols: [['ProfileModal', 'src/components/ProfileModal.jsx', 101]],
+    tests: ['tests/profiles.test.mjs'], note: 'One component serves the Profiles tab (as a page) and the @handle popover (as a modal).' },
+  { id: 'hop-lab', type: 'screen', layer: 1, name: 'HopLabView.jsx', words: ['Lab', 'Hop Lab'], diff: true,
+    files: ['src/components/HopLabView.jsx'],
+    symbols: [['HopLabView', 'src/components/HopLabView.jsx', 63]],
+    tests: [], note: 'The "Lab" tab and "Hop Lab" are the same screen. Its heading reads "Hop Lab · OpenBot / OpenDots control console".' },
+  { id: 'about', type: 'screen', layer: 1, name: 'AboutView.jsx', words: ['About'], diff: false,
+    files: ['src/components/AboutView.jsx'],
+    symbols: [['AboutView', 'src/components/AboutView.jsx', 258]],
+    tests: [], note: 'Marketing story. Holds most of the eyebrows and italic-word headings that Hallmark flagged.' },
+  { id: 'studio', type: 'screen', layer: 1, name: 'DesignOverlay.jsx', words: ['Studio ⌘.'], diff: true,
+    files: ['src/components/DesignOverlay.jsx'],
+    symbols: [['DesignOverlay', 'src/components/DesignOverlay.jsx', 55]],
+    tests: ['tests/api.test.mjs'], note: 'The floating "Studio" button opens the design overlay; the server side is /api/overlay/*.' },
+  { id: 'api-client', type: 'client', layer: 2, name: 'lib/api.js', words: ['(none)'], diff: false,
+    files: ['src/lib/api.js'],
+    symbols: [['request', 'src/lib/api.js', 23], ['createThread', 'src/lib/api.js', 98], ['triggerRoomBeacon', 'src/lib/api.js', 279], ['getSavedRoomToken', 'src/lib/api.js', 385], ['createStudyRoom', 'src/lib/api.js', 423], ['fetchStudyRoom', 'src/lib/api.js', 435], ['createStudyRoomInvite', 'src/lib/api.js', 450], ['joinStudyRoomByInvite', 'src/lib/api.js', 459], ['addStudyRoomNode', 'src/lib/api.js', 472], ['searchStudySources', 'src/lib/api.js', 551]],
+    tests: [], note: 'Every /api call goes through request(), which adds the CSRF header and retries once on a CSRF refresh.' },
+  { id: 'realtime', type: 'client', layer: 2, name: 'lib/supabase.js', words: ['Live', 'Ping', 'Pulse'], diff: true,
+    files: ['src/lib/supabase.js'],
+    symbols: [['createPacketDeduper', 'src/lib/supabase.js', 96], ['joinRoomRealtime', 'src/lib/supabase.js', 115], ['joinScopedStudyRealtime', 'src/lib/supabase.js', 241]],
+    tests: [], note: 'Supabase Realtime broadcast and presence, mirrored over a BroadcastChannel so two tabs work without Supabase. Ping is the "ping" event; Pulse is "poll".' },
+  { id: 'voice-mesh', type: 'client', layer: 2, name: 'lib/voiceRtc.js', words: ['Voice'], diff: false,
+    files: ['src/lib/voiceRtc.js'],
+    symbols: [['createVoiceMesh', 'src/lib/voiceRtc.js', 11]],
+    tests: [], note: 'Peer-to-peer WebRTC audio. Signals travel through the realtime channel. The Study Room video call is a separate system (Jitsi).' },
+  { id: 'http-router', type: 'router', layer: 3, name: 'server/index.mjs', words: ['API'], diff: false,
+    files: ['server/index.mjs', 'server/dev.mjs', 'server/crypto.mjs', 'api/index.mjs', 'vercel.json', 'vite.config.js'],
+    symbols: [['createRequestHandler', 'server/index.mjs', 276], ['getOrBuildProfile', 'server/index.mjs', 290], ['projectProfileForViewer', 'server/index.mjs', 384], ['createAppServer', 'server/index.mjs', 1498], ['vercelHandler', 'api/index.mjs', 10]],
+    tests: ['tests/api.test.mjs', 'tests/orchestrator-and-guest.test.mjs', 'tests/profiles.test.mjs'],
+    note: 'A single if-chain router (about 70 routes). On Vercel, api/index.mjs keeps one store per warm instance in globalThis, and instances share nothing.' },
+  { id: 'board-store', type: 'domain', layer: 4, name: 'BoardStore', words: ['Pad', 'group desk'], diff: true,
+    files: ['server/store.mjs'],
+    symbols: [['BoardStore', 'server/store.mjs', 374], ['getBoard', 'server/store.mjs', 435], ['createThread', 'server/store.mjs', 469], ['addPin', 'server/store.mjs', 694], ['triggerBeacon', 'server/store.mjs', 1307], ['votePoll', 'server/store.mjs', 1324]],
+    tests: ['tests/api.test.mjs', 'tests/orchestrator-and-guest.test.mjs'], note: 'Pad state: lanes, threads (boxes), links, pins, room beacon and poll. Written to data/ locally and os.tmpdir() on Vercel.' },
+  { id: 'room-manager', type: 'domain', layer: 4, name: 'StudyRoomManager', words: ['Study Room'], diff: false,
+    files: ['server/study-rooms.mjs'],
+    symbols: [['DEFAULT_ROOMS_FILE', 'server/study-rooms.mjs', 11], ['StudyRoomManager', 'server/study-rooms.mjs', 173], ['createRoom', 'server/study-rooms.mjs', 241], ['verifyMember', 'server/study-rooms.mjs', 358], ['createInvite', 'server/study-rooms.mjs', 383], ['joinByInvite', 'server/study-rooms.mjs', 411], ['addNode', 'server/study-rooms.mjs', 527], ['postChat', 'server/study-rooms.mjs', 680], ['usedLiveCloudOrOllama', 'server/study-rooms.mjs', 961], ['executeConfigurableSearch', 'server/study-rooms.mjs', 1129]],
+    tests: [], note: 'No tests. Rooms live in one instance\'s memory and file, so on Vercel the next request can return 404. joinByInvite is not idempotent. The AI badge reports LIVE when no key is configured.' },
+  { id: 'ai-engine', type: 'domain', layer: 4, name: 'ai-orchestrator.mjs', words: ['AI Crew', 'AI Study Coach', 'Studio'], diff: true,
+    files: ['server/ai-orchestrator.mjs', 'server/tab-ai.mjs', 'server/env.mjs', 'server/generator.mjs'],
+    symbols: [['detectConfiguredProvider', 'server/env.mjs', 33], ['fetchYouTubeMeta', 'server/tab-ai.mjs', 30], ['runOrchestratedTask', 'server/ai-orchestrator.mjs', 239], ['generateDesignVariants', 'server/generator.mjs', 403]],
+    tests: ['tests/api.test.mjs', 'tests/orchestrator-and-guest.test.mjs'], note: 'Picks the first configured LLM key, otherwise a local engine named OpenMOSS, Muse or Grok. That name is what makes the room AI badge say LIVE.' },
+  { id: 'computer-runtime', type: 'domain', layer: 4, name: 'computer-runtime.mjs', words: ['VM', 'agentic computer'], diff: true,
+    files: ['server/computer-runtime.mjs'],
+    symbols: [['OPENBOT_HARNESSES', 'server/computer-runtime.mjs', 11]],
+    tests: ['tests/api.test.mjs'], note: 'Harnesses, permissions, the sandboxed shell and live page fetch behind each box (computer).' },
+  { id: 'local-library', type: 'domain', layer: 4, name: 'local-library.mjs', words: ['Lamp Bunny Local', 'Kiwix'], diff: true,
+    files: ['server/local-library.mjs', 'public/local-library/study-sprint-intro.mp4', 'public/local-library/study-sprint-intro.vtt'],
+    symbols: [['LOCAL_LIBRARY_VIDEOS', 'server/local-library.mjs', 12], ['queryLocalKiwix', 'server/local-library.mjs', 131]],
+    tests: [], note: 'Offline library for the Lamp Bunny Mini milestone. The hardware path was not verified.' },
+  { id: 'instance-storage', type: 'storage', layer: 5, name: 'data/*.json · os.tmpdir()', words: ['saved room', 'Pad state'], diff: true,
+    files: ['data/study-rooms.json (local)', 'data/open-hop-board-state.json (local)', '/tmp/* (Vercel)'],
+    symbols: [['DATA_DIR', 'server/store.mjs', 22], ['DEFAULT_ROOMS_FILE', 'server/study-rooms.mjs', 11]],
+    tests: [], note: 'JSON files local to one process. Durable on a laptop; on Vercel each instance has its own copy, wiped when the instance goes cold.' },
+  { id: 'supabase', type: 'external', layer: 5, name: 'Supabase', words: ['realtime', 'profiles'], diff: false,
+    files: ['supabase/schema.sql', 'supabase/migrations/20261126_study_rooms_rls.sql'],
+    symbols: [['getSupabaseClient', 'src/lib/supabase.js', 30], ['upsertSupabaseProfile', 'src/lib/supabase.js', 42]],
+    tests: [], note: 'Used from the browser only: realtime and profiles. The study-room tables in the migration exist, but the server never reads or writes them.' },
+  { id: 'external-web', type: 'external', layer: 5, name: 'Third-party web', words: ['YouTube', 'Search', 'Call'], diff: false,
+    files: ['YouTube IFrame API', 'Wikipedia API (SEARCH_API_URL default)', 'meet.jit.si', 'LLM providers (Groq, Gemini, OpenRouter, OpenAI, Anthropic, xAI)'],
+    symbols: [['SEARCH_API_URL', 'server/study-rooms.mjs', 1061], ['jitsiRoomName', 'server/study-rooms.mjs', 293]],
+    tests: [], note: 'Everything leaves through here. Search falls back to a labelled sample pack, and a blocked embed falls back to the local captioned video.' },
+];
+
+const EDGES = [
+  ['e1', 'app-shell', 'pad-canvas', 'board, beacon, pingFocus'],
+  ['e36', 'pad-canvas', 'app-shell', 'onQuickPost, onPingGroup'],
+  ['e2', 'app-shell', 'study-room', 'roomId + invite from URL'],
+  ['e3', 'app-shell', 'box-workstation', 'open box (activeThread)'],
+  ['e4', 'app-shell', 'profiles', '@handle'],
+  ['e5', 'app-shell', 'hop-lab', 'computers, approvals'],
+  ['e6', 'app-shell', 'about', 'onGoPad, onGoLab'],
+  ['e7', 'app-shell', 'studio', 'Studio ⌘.'],
+  ['e8', 'study-room', 'pad-canvas', 'room nodes as embedded map'],
+  ['e9', 'app-shell', 'api-client', 'board, threads, beacon, session'],
+  ['e10', 'study-room', 'api-client', 'rooms, invites, nodes, chat, AI, search'],
+  ['e11', 'box-workstation', 'api-client', 'messages, computer actions, tab AI'],
+  ['e12', 'profiles', 'api-client', 'profiles, libraries, friends'],
+  ['e13', 'studio', 'api-client', 'overlay status, generate'],
+  ['e14', 'app-shell', 'realtime', 'cursor, ping, poll, stranger, rtc'],
+  ['e15', 'study-room', 'realtime', 'room-sync, room-chat, room-game'],
+  ['e16', 'app-shell', 'voice-mesh', 'Pad voice'],
+  ['e17', 'study-room', 'voice-mesh', 'room voice'],
+  ['e18', 'voice-mesh', 'realtime', 'SDP + ICE signals'],
+  ['e19', 'profiles', 'supabase', 'profile upsert, fetch'],
+  ['e20', 'realtime', 'supabase', 'broadcast + presence'],
+  ['e21', 'api-client', 'http-router', 'fetch /api/* (cookie, CSRF)'],
+  ['e22', 'http-router', 'board-store', 'board, threads, pins, beacon'],
+  ['e23', 'http-router', 'room-manager', '/api/rooms/* + member token'],
+  ['e24', 'http-router', 'ai-engine', 'tab-chat, orchestrate, overlay'],
+  ['e25', 'http-router', 'local-library', '/api/local-library/*'],
+  ['e34', 'http-router', 'computer-runtime', 'harness list'],
+  ['e26', 'room-manager', 'ai-engine', 'room AI answers'],
+  ['e27', 'room-manager', 'local-library', 'Kiwix, local videos'],
+  ['e28', 'board-store', 'computer-runtime', 'sandboxed shell, page fetch'],
+  ['e29', 'board-store', 'instance-storage', 'Pad state JSON'],
+  ['e30', 'room-manager', 'instance-storage', 'rooms JSON, per instance'],
+  ['e31', 'room-manager', 'external-web', 'source search'],
+  ['e32', 'ai-engine', 'external-web', 'LLM APIs when keyed'],
+  ['e33', 'study-room', 'external-web', 'YouTube, Jitsi iframes'],
+  ['e35', 'room-manager', 'supabase', 'not wired: rooms tables unused', 'gap'],
+].map(([id, from, to, label, kind]) => ({ id, from, to, label, kind: kind || 'call' }));
+
+const FLOWS = [
+  { id: 'guest-entry', title: 'Guest opens a Study Room', status: 'Verified locally (pass). Live on Vercel: intermittent 404 → "Room Membership Required".',
+    edges: ['e2', 'e10', 'e21', 'e23', 'e30'],
+    steps: [['app-shell', 'handleOpenTryStudyRoom', 'Both the nav tab and the button call it; with no room id the URL becomes /study.'], ['study-room', 'bootstrapRoom', 'No room id, so it creates one; otherwise it fetches the room or joins by invite.'], ['api-client', 'createStudyRoom', 'POST /api/rooms, then fetchStudyRoom with the saved member token.'], ['http-router', 'createRequestHandler', 'POST /api/rooms (index.mjs:1276), GET /api/rooms/:id (index.mjs:1302).'], ['room-manager', 'verifyMember', 'Returns 404 ROOM_NOT_FOUND when this instance never saw the room.'], ['instance-storage', 'DEFAULT_ROOMS_FILE', 'Per-instance file: the root cause on Vercel.']] },
+  { id: 'pin-source', title: 'Pin a source to the map', status: 'Verified locally: node saved and synced; the map is hidden (0px tall) and nothing highlights the new card.',
+    edges: ['e10', 'e21', 'e23', 'e31', 'e30', 'e15', 'e8'],
+    steps: [['study-room', 'handleSearchSubmit', 'Search panel submits the query.'], ['api-client', 'searchStudySources', 'GET /api/search.'], ['room-manager', 'executeConfigurableSearch', 'SEARCH_API_URL, else Wikipedia, else a labelled sample pack.'], ['external-web', 'SEARCH_API_URL', 'Third-party search.'], ['study-room', 'handlePinSource', 'Pin Source to Mind Map.'], ['api-client', 'addStudyRoomNode', 'POST /api/rooms/:id/nodes (index.mjs:1368).'], ['room-manager', 'addNode', 'Adds a node and a link to the hub; saves to instance storage.'], ['realtime', 'joinScopedStudyRealtime', 'room-sync tells other members to refresh.'], ['pad-canvas', 'PadCanvas', 'Embedded map renders the node, but its container is 0px tall.']] },
+  { id: 'invite-collab', title: 'Invite a partner and collaborate', status: 'Verified locally with two isolated sessions: 403 without invite, 410 on expired, join, note sync, chat, refresh re-entry. One join created two members (not idempotent).',
+    edges: ['e10', 'e21', 'e23', 'e30', 'e2', 'e15', 'e20'],
+    steps: [['study-room', 'handleCopyInvite', 'Mints an invite and copies the link. It announces "Copied" even if the clipboard is blocked.'], ['api-client', 'createStudyRoomInvite', 'POST /api/rooms/:id/invites (index.mjs:1327).'], ['room-manager', 'createInvite', '24h TTL, 10 uses.'], ['app-shell', 'readUrlStudyParams', 'Partner opens ?room=&invite=.'], ['api-client', 'joinStudyRoomByInvite', 'POST /api/rooms/:id/join (index.mjs:1339).'], ['room-manager', 'joinByInvite', 'Creates a member and token; a second call creates a second member.'], ['room-manager', 'postChat', 'POST /api/rooms/:id/chat (index.mjs:1457).'], ['realtime', 'joinScopedStudyRealtime', 'Private topic returned only to members.'], ['supabase', 'getSupabaseClient', 'Realtime broadcast across devices.']] },
+  { id: 'quick-post', title: 'Post a note to the Pad', status: 'Verified locally and on the live site.',
+    edges: ['e36', 'e9', 'e21', 'e22', 'e29'],
+    steps: [['pad-canvas', 'handleSubmitQuickPost', 'Post composer above the Pad toolbar.'], ['app-shell', 'handleQuickPost', 'Places the card and links it to the active box.'], ['api-client', 'createThread', 'POST /api/threads (index.mjs:635).'], ['board-store', 'createThread', 'A note is a thread with specimenId "custom-note".'], ['instance-storage', 'DATA_DIR', 'Saved Pad state.']] },
+  { id: 'ping', title: 'Ping teammates on the Pad', status: 'Verified locally with two tabs: the receiver pans to the beacon.',
+    edges: ['e36', 'e9', 'e21', 'e22', 'e14', 'e20'],
+    steps: [['pad-canvas', 'PadCanvas', 'Ping sends the centre of your view.'], ['app-shell', 'handlePingGroup', 'Optimistic beacon, then the realtime "ping" event.'], ['api-client', 'triggerRoomBeacon', 'POST /api/room/beacon (index.mjs:918).'], ['board-store', 'triggerBeacon', 'Stores room.activeBeacon.'], ['realtime', 'joinRoomRealtime', 'Peers receive "ping" and their Pad pans to it.'], ['supabase', 'getSupabaseClient', 'Cross-device delivery when Supabase is configured.']] },
+];
+
+const WORDS = [
+  ['Pin (Study Room)', 'addStudyRoomNode → POST /api/rooms/:id/nodes, StudyRoomManager.addNode (study-rooms.mjs:527)', 'High: "pins" on the Pad are a different feature, BoardStore.addPin and /api/pins (store.mjs:694). Searching "pin" lands in the wrong store.'],
+  ['Room / Study Room', 'StudyRoomManager, ?room=, /api/rooms/* (study-rooms.mjs:173)', 'High: board.room is the Pad\'s group desk (beacon, poll) and room:<id> is a realtime channel. Three "rooms" in three files.'],
+  ['Box / card / VM', 'thread (createThread, board.threads, /api/threads), computerId, /api/computers/:id', 'High: no file or symbol is named "box". The UI says Add Box, the client says thread and the server says computer.'],
+  ['Lab / Hop Lab', 'tab id "lab" → HopLabView (src/components/HopLabView.jsx:63)', 'High: they sound like two screens but are one. "Studio" is a third, unrelated thing (DesignOverlay).'],
+  ['Pad', 'PadCanvas (map UI), BoardStore + /api/board (data), embedded again inside StudyRoomWorkspace', 'Medium: "Pad" is the UI; its data is the "board". Changes to the Study Room map land in PadCanvas.'],
+  ['Studio', 'DesignOverlay.jsx, /api/overlay/*, generateDesignVariants (generator.mjs:403)', 'Medium: nothing is named "studio" in code.'],
+  ['Call (Study Room) vs Voice (Pad)', 'Jitsi iframe via jitsiRoomName (study-rooms.mjs:293) vs createVoiceMesh (voiceRtc.js:11)', 'Medium: two unrelated call systems, and the room has its own voice-only mesh as well.'],
+  ['Ping / Pulse', 'triggerBeacon + "ping" event / activePoll + votePoll (store.mjs:1307, 1324)', 'Medium: the code says beacon and poll.'],
+  ['Stranger 3+3', 'strangerActive, "stranger" packets in joinRoomRealtime, StrangerModePanel', 'Medium: matching is client broadcast only; there is no server matchmaking to look for.'],
+  ['Note', 'Pad: thread with specimenId "custom-note" · Room: node kind "note"', 'Low: same word, two data shapes.'],
+  ['AI Crew / AI Study Coach', 'specimenId "ai-orchestrator" → runOrchestratedTask (ai-orchestrator.mjs:239)', 'Low: engines are named OpenMOSS, Muse and Grok in code and copy.'],
+  ['Profiles', 'ProfileModal.jsx (page and modal), getOrBuildProfile (index.mjs:290), Supabase profiles table', 'Low: server profile logic lives in the router, not a profiles module.'],
+];
+
+// ---------- Layout: layered, barycentre ordering to reduce crossings ----------
+const COL_W = 258, ROW_H = 112, TOP = 70, LEFT = 40, LANE_GAP = 30;
+const byId = Object.fromEntries(NODES.map((n) => [n.id, n]));
+const pos = {};
+const layers = [...new Set(NODES.map((n) => n.layer))].sort((a, b) => a - b);
+let order = Object.fromEntries(layers.map((l) => [l, NODES.filter((n) => n.layer === l).map((n) => n.id)]));
+
+function laneOf(layer) { return LANES.findIndex((l) => l.layers.includes(layer)); }
+function laneX(layer) {
+  const laneIdx = LANES.findIndex((l) => l.layers.includes(layer));
+  return LEFT + layer * COL_W + laneIdx * LANE_GAP;
+}
+function neighbours(id, dir) {
+  return EDGES.filter((e) => e.kind !== 'gap' && (dir === 'in' ? e.to === id : e.from === id)).map((e) => (dir === 'in' ? e.from : e.to)).filter((o) => byId[o].layer !== byId[id].layer);
+}
+function countCrossings(ord) {
+  const idx = {};
+  for (const l of layers) ord[l].forEach((id, i) => { idx[id] = i; });
+  const segs = EDGES.filter((e) => byId[e.from].layer !== byId[e.to].layer).map((e) => {
+    const a = byId[e.from], b = byId[e.to];
+    return a.layer < b.layer ? [a.layer, idx[e.from], b.layer, idx[e.to]] : [b.layer, idx[e.to], a.layer, idx[e.from]];
+  });
+  let c = 0;
+  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+    const [l1, a1, r1, b1] = segs[i], [l2, a2, r2, b2] = segs[j];
+    if (l1 !== l2 || r1 !== r2) continue;
+    if ((a1 - a2) * (b1 - b2) < 0) c++;
+  }
+  return c;
+}
+function layout() {
+  let best = JSON.parse(JSON.stringify(order)), bestC = countCrossings(order);
+  for (let pass = 0; pass < 24; pass++) {
+    const down = pass % 2 === 0;
+    const seq = down ? layers : [...layers].reverse();
+    for (const l of seq) {
+      const idx = {};
+      for (const k of layers) order[k].forEach((id, i) => { idx[id] = i; });
+      const bary = (id) => {
+        const ns = neighbours(id, down ? 'in' : 'out').concat(neighbours(id, down ? 'out' : 'in'));
+        return ns.length ? ns.reduce((s, n) => s + idx[n], 0) / ns.length : idx[id];
+      };
+      order[l] = [...order[l]].sort((a, b) => bary(a) - bary(b));
+    }
+    const c = countCrossings(order);
+    if (c < bestC) { bestC = c; best = JSON.parse(JSON.stringify(order)); }
+  }
+  order = best;
+  const tallest = Math.max(...layers.map((l) => order[l].length));
+  for (const l of layers) {
+    const off = ((tallest - order[l].length) * ROW_H) / 2;
+    order[l].forEach((id, i) => { pos[id] = { x: laneX(l), y: TOP + off + i * ROW_H }; });
+  }
+  document.getElementById('crossings').textContent = `Layout: ${bestC} edge crossing${bestC === 1 ? '' : 's'} (layered, barycentre-ordered)`;
+  return tallest;
+}
+
+// ---------- Rendering ----------
+const nodesEl = document.getElementById('nodes');
+const edgesEl = document.getElementById('edges');
+const lanesEl = document.getElementById('lanes');
+const world = document.getElementById('world');
+const stage = document.getElementById('stage');
+const NODE_W = 200, NODE_H = 84;
+let view = { x: 0, y: 0, k: 1 };
+const hidden = new Set();
+let worldH = 0;
+
+function renderLanes(tallest) {
+  worldH = TOP + tallest * ROW_H + 20;
+  lanesEl.innerHTML = '';
+  for (const lane of LANES) {
+    const x0 = laneX(lane.layers[0]) - 18;
+    const x1 = laneX(lane.layers[lane.layers.length - 1]) + NODE_W + 18;
+    const d = document.createElement('div');
+    d.className = 'lane';
+    d.style.cssText = `left:${x0}px;width:${x1 - x0}px;height:${worldH}px`;
+    d.innerHTML = `<h2>${lane.title}</h2><p>${lane.sub}</p>`;
+    lanesEl.appendChild(d);
+  }
+}
+
+function renderNodes() {
+  nodesEl.innerHTML = '';
+  NODES.forEach((n, i) => {
+    const li = document.createElement('li');
+    li.className = 'node';
+    li.id = `node-${n.id}`;
+    li.dataset.id = n.id;
+    li.setAttribute('role', 'option');
+    li.setAttribute('aria-selected', 'false');
+    li.tabIndex = i === 0 ? 0 : -1;
+    li.style.setProperty('--type', TYPES[n.type].color);
+    const word = n.words[0];
+    const wordLabel = n.diff ? `team says "${word}", code differs` : `team says "${word}"`;
+    li.setAttribute('aria-label', `${n.name}, ${TYPES[n.type].label}, ${wordLabel}`);
+    li.innerHTML = `<span class="type">${TYPES[n.type].label}</span><span class="name">${n.name}</span><span class="word${n.diff ? ' diff' : ''}">${word}</span>`;
+    nodesEl.appendChild(li);
+  });
+  placeNodes();
+}
+function placeNodes() {
+  for (const n of NODES) {
+    const el = document.getElementById(`node-${n.id}`);
+    el.style.transform = `translate(${pos[n.id].x}px, ${pos[n.id].y}px)`;
+  }
+}
+function edgePath(e) {
+  const a = pos[e.from], b = pos[e.to];
+  const same = byId[e.from].layer === byId[e.to].layer;
+  if (same) {
+    const x = a.x + NODE_W, y1 = a.y + NODE_H / 2, y2 = b.y + NODE_H / 2;
+    const bulge = 46 + Math.abs(y2 - y1) * 0.12;
+    return { d: `M${x},${y1} C${x + bulge},${y1} ${x + bulge},${y2} ${x},${y2}`, lx: x + bulge * 0.78, ly: (y1 + y2) / 2 };
+  }
+  const forward = a.x < b.x;
+  const x1 = forward ? a.x + NODE_W : a.x, x2 = forward ? b.x : b.x + NODE_W;
+  const y1 = a.y + NODE_H / 2 + (forward ? 0 : 10), y2 = b.y + NODE_H / 2 + (forward ? 0 : 10);
+  const dx = (x2 - x1) * 0.5;
+  return { d: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`, lx: (x1 + x2) / 2, ly: (y1 + y2) / 2 - 4 };
+}
+function renderEdges() {
+  const maxX = Math.max(...NODES.map((n) => pos[n.id].x)) + NODE_W + 80;
+  edgesEl.setAttribute('width', maxX);
+  edgesEl.setAttribute('height', worldH);
+  edgesEl.innerHTML = `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8a909c"/></marker></defs>`;
+  for (const e of EDGES) {
+    if (hidden.has(byId[e.from].type) || hidden.has(byId[e.to].type)) continue;
+    const { d, lx, ly } = edgePath(e);
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    const crossesBoundary = laneOf(byId[e.from].layer) !== laneOf(byId[e.to].layer);
+    g.setAttribute('class', `edge${e.kind === 'gap' ? ' gap' : ''}${crossesBoundary || e.kind === 'gap' ? '' : ' minor'}`);
+    g.dataset.id = e.id;
+    g.innerHTML = `<path d="${d}" marker-end="url(#arrow)"/><text x="${lx}" y="${ly}" text-anchor="middle">${e.label}</text>`;
+    edgesEl.appendChild(g);
+  }
+  applyHighlight();
+}
+
+// ---------- View transform: pan, zoom, fit ----------
+function applyView(animate = false) {
+  world.classList.toggle('animate', animate);
+  world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.k})`;
+  world.classList.toggle('zoomed', view.k >= 1.05);
+}
+function fit(animate = true) {
+  const visible = NODES.filter((n) => !hidden.has(n.type));
+  if (!visible.length) return;
+  const minX = Math.min(...visible.map((n) => pos[n.id].x)) - 30, maxX = Math.max(...visible.map((n) => pos[n.id].x)) + NODE_W + 80;
+  const minY = 0, maxY = worldH + 10;
+  const r = stage.getBoundingClientRect();
+  const legendH = document.getElementById('legend').getBoundingClientRect().height + 20;
+  const k = Math.min(1.25, Math.max(0.3, Math.min(r.width / (maxX - minX), (r.height - legendH) / (maxY - minY))));
+  view = { k, x: (r.width - (maxX - minX) * k) / 2 - minX * k, y: 8 - minY * k };
+  applyView(animate);
+}
+function zoomBy(f, cx, cy) {
+  const r = stage.getBoundingClientRect();
+  cx ??= r.width / 2; cy ??= r.height / 2;
+  const k = Math.min(2.5, Math.max(0.25, view.k * f));
+  view.x = cx - ((cx - view.x) * k) / view.k;
+  view.y = cy - ((cy - view.y) * k) / view.k;
+  view.k = k;
+  applyView();
+}
+document.getElementById('zoom-in').onclick = () => zoomBy(1.2);
+document.getElementById('zoom-out').onclick = () => zoomBy(1 / 1.2);
+document.getElementById('fit').onclick = () => fit(true);
+document.getElementById('relayout').onclick = () => { const t = layout(); renderLanes(t); placeNodes(); renderEdges(); fit(true); };
+stage.addEventListener('wheel', (ev) => {
+  ev.preventDefault();
+  const r = stage.getBoundingClientRect();
+  if (ev.ctrlKey || ev.metaKey) zoomBy(Math.exp(-ev.deltaY * 0.01), ev.clientX - r.left, ev.clientY - r.top);
+  else { view.x -= ev.deltaX; view.y -= ev.deltaY; applyView(); }
+}, { passive: false });
+
+// Pointer: drag a node to move it; drag the background to pan. Both directions at once.
+let drag = null;
+stage.addEventListener('pointerdown', (ev) => {
+  if (ev.button !== 0) return;
+  const nodeEl = ev.target.closest('.node');
+  stage.setPointerCapture(ev.pointerId);
+  drag = nodeEl
+    ? { kind: 'node', id: nodeEl.dataset.id, sx: ev.clientX, sy: ev.clientY, ox: pos[nodeEl.dataset.id].x, oy: pos[nodeEl.dataset.id].y, moved: false }
+    : { kind: 'pan', sx: ev.clientX, sy: ev.clientY, ox: view.x, oy: view.y, moved: false };
+  if (!nodeEl) stage.classList.add('panning');
+});
+stage.addEventListener('pointermove', (ev) => {
+  if (!drag) return;
+  const dx = ev.clientX - drag.sx, dy = ev.clientY - drag.sy;
+  if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+  if (drag.kind === 'pan') { view.x = drag.ox + dx; view.y = drag.oy + dy; applyView(); }
+  else if (drag.moved) { pos[drag.id] = { x: drag.ox + dx / view.k, y: drag.oy + dy / view.k }; placeNodes(); renderEdges(); }
+});
+stage.addEventListener('pointerup', (ev) => {
+  stage.classList.remove('panning');
+  if (drag && drag.kind === 'node' && !drag.moved) select(drag.id, { focus: true });
+  else if (drag && drag.kind === 'pan' && !drag.moved && !ev.target.closest('.node')) clearHighlight();
+  drag = null;
+});
+stage.addEventListener('pointercancel', () => { drag = null; stage.classList.remove('panning'); });
+
+// ---------- Selection, highlight, detail ----------
+let selected = null, activeFlow = null;
+function applyHighlight() {
+  const root = document.getElementById('world');
+  root.classList.toggle('has-focus', Boolean(selected || activeFlow));
+  document.querySelectorAll('.node').forEach((el) => el.classList.remove('hl', 'up', 'down'));
+  document.querySelectorAll('.edge').forEach((el) => el.classList.remove('hl', 'up', 'down'));
+  if (activeFlow) {
+    const f = FLOWS.find((x) => x.id === activeFlow);
+    const ns = new Set(f.steps.map((s) => s[0]));
+    f.edges.forEach((id) => { const e = EDGES.find((x) => x.id === id); ns.add(e.from); ns.add(e.to); });
+    ns.forEach((id) => document.getElementById(`node-${id}`)?.classList.add('hl'));
+    f.edges.forEach((id) => edgesEl.querySelector(`[data-id="${id}"]`)?.classList.add('hl'));
+  } else if (selected) {
+    document.getElementById(`node-${selected}`).classList.add('hl');
+    for (const e of EDGES) {
+      const g = edgesEl.querySelector(`[data-id="${e.id}"]`);
+      if (e.to === selected) { g?.classList.add('up'); document.getElementById(`node-${e.from}`).classList.add('up'); }
+      if (e.from === selected) { g?.classList.add('down'); document.getElementById(`node-${e.to}`).classList.add('down'); }
+    }
+  }
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function select(id, { focus = false } = {}) {
+  selected = id;
+  activeFlow = null;
+  syncFlowButtons();
+  document.getElementById('flow-steps').innerHTML = '';
+  document.querySelectorAll('.node').forEach((el) => {
+    const on = el.dataset.id === id;
+    el.setAttribute('aria-selected', String(on));
+    el.tabIndex = on ? 0 : -1;
+  });
+  const n = byId[id];
+  const el = document.getElementById(`node-${id}`);
+  if (focus) el.focus({ preventScroll: true });
+  const callers = EDGES.filter((e) => e.to === id).map((e) => `<li><button type="button" class="linklike" data-go="${e.from}">${esc(byId[e.from].name)}</button> <span class="muted">· ${esc(e.label)}</span></li>`).join('');
+  const deps = EDGES.filter((e) => e.from === id).map((e) => `<li><button type="button" class="linklike" data-go="${e.to}">${esc(byId[e.to].name)}</button> <span class="muted">· ${esc(e.label)}${e.kind === 'gap' ? ' (gap)' : ''}</span></li>`).join('');
+  const flows = FLOWS.filter((f) => f.steps.some((s) => s[0] === id)).map((f) => `<li><button type="button" class="linklike" data-flow="${f.id}">${esc(f.title)}</button></li>`).join('') || '<li class="muted">None of the five verified flows</li>';
+  const words = n.words.map((w) => (n.diff ? `<span class="chip-diff">≠ ${esc(w)}</span>` : esc(w))).join(', ');
+  document.getElementById('detail').innerHTML = `
+    <h2 id="detail-h">${esc(n.name)}</h2>
+    <dl>
+      <dt>Type</dt><dd>${TYPES[n.type].label}</dd>
+      <dt>Team says</dt><dd>${words}${n.diff ? ' <span class="muted">(differs from the code name)</span>' : ''}</dd>
+      <dt>Files</dt><dd>${n.files.map((f) => `<span class="path">${esc(f)}</span>`).join('<br>')}</dd>
+    </dl>
+    <h3>Code symbols</h3><ul>${n.symbols.map(([s, p, l]) => `<li><code>${esc(s)}</code> <span class="path muted">${esc(p)}:${l}</span></li>`).join('')}</ul>
+    <h3>Tests</h3><ul>${n.tests.length ? n.tests.map((t) => `<li class="path">${esc(t)}</li>`).join('') : '<li class="chip-diff">No tests cover this module</li>'}</ul>
+    <h3>Called by (upstream)</h3><ul>${callers || '<li class="muted">Entry point</li>'}</ul>
+    <h3>Depends on (downstream)</h3><ul>${deps || '<li class="muted">Leaf</li>'}</ul>
+    <h3>Flows</h3><ul>${flows}</ul>
+    <h3>What to know</h3><p class="note">${esc(n.note)}</p>`;
+  applyHighlight();
+}
+function clearHighlight() {
+  selected = null; activeFlow = null;
+  document.querySelectorAll('.node').forEach((el) => el.setAttribute('aria-selected', 'false'));
+  document.getElementById('flow-steps').innerHTML = '';
+  syncFlowButtons();
+  applyHighlight();
+}
+document.getElementById('clear').onclick = clearHighlight;
+document.getElementById('detail').addEventListener('click', (ev) => {
+  const go = ev.target.closest('[data-go]');
+  const fl = ev.target.closest('[data-flow]');
+  if (go) select(go.dataset.go, { focus: true });
+  if (fl) showFlow(fl.dataset.flow, true);
+});
+
+// ---------- Keyboard: roving tabindex with spatial arrow navigation ----------
+nodesEl.addEventListener('keydown', (ev) => {
+  if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.defaultPrevented) return;
+  const cur = ev.target.closest('.node');
+  if (!cur) return;
+  if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select(cur.dataset.id); return; }
+  if (ev.key === 'Escape') { clearHighlight(); return; }
+  const dirs = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+  const d = dirs[ev.key];
+  if (!d) return;
+  const a = cur.getBoundingClientRect();
+  const cands = [...nodesEl.querySelectorAll('.node')].filter((el) => el !== cur && el.checkVisibility?.() !== false && !el.classList.contains('filtered-out'));
+  let best = null, bestScore = Infinity;
+  for (const el of cands) {
+    const b = el.getBoundingClientRect();
+    const gap = d[0] === 1 ? b.left - a.right : d[0] === -1 ? a.left - b.right : d[1] === 1 ? b.top - a.bottom : a.top - b.bottom;
+    if (gap < -2) continue;
+    const overlap = d[0] ? Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) : Math.min(a.right, b.right) - Math.max(a.left, b.left);
+    const perp = d[0] ? Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) : Math.abs((a.left + a.right) / 2 - (b.left + b.right) / 2);
+    const score = overlap > 0 ? gap : 10000 + gap + 2 * perp;
+    if (score < bestScore) { bestScore = score; best = el; }
+  }
+  if (!best) return;
+  ev.preventDefault();
+  cur.tabIndex = -1;
+  best.tabIndex = 0;
+  best.focus({ preventScroll: true });
+  select(best.dataset.id);
+  ensureVisible(best.dataset.id);
+});
+function ensureVisible(id) {
+  const r = stage.getBoundingClientRect();
+  const sx = pos[id].x * view.k + view.x, sy = pos[id].y * view.k + view.y;
+  if (sx < 0 || sy < 0 || sx + NODE_W * view.k > r.width || sy + NODE_H * view.k > r.height) {
+    view.x = r.width / 2 - (pos[id].x + NODE_W / 2) * view.k;
+    view.y = r.height / 2 - (pos[id].y + NODE_H / 2) * view.k;
+    applyView(true);
+  }
+}
+
+// ---------- Flows ----------
+const flowsEl = document.getElementById('flows');
+FLOWS.forEach((f) => {
+  const li = document.createElement('li');
+  li.innerHTML = `<button type="button" class="btn" aria-pressed="false" data-flow="${f.id}"><strong>${esc(f.title)}</strong><span class="status">${esc(f.status)}</span></button>`;
+  flowsEl.appendChild(li);
+});
+function syncFlowButtons() {
+  flowsEl.querySelectorAll('[data-flow]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.flow === activeFlow)));
+}
+function showFlow(id, focusFirst = false) {
+  if (activeFlow === id) { clearHighlight(); return; }
+  selected = null;
+  activeFlow = id;
+  document.querySelectorAll('.node').forEach((el) => el.setAttribute('aria-selected', 'false'));
+  const f = FLOWS.find((x) => x.id === id);
+  const stepsEl = document.getElementById('flow-steps');
+  stepsEl.innerHTML = f.steps.map(([nid, sym, text]) => {
+    const ref = byId[nid].symbols.find((s) => s[0] === sym);
+    return `<li><button type="button" data-step="${nid}">${esc(byId[nid].name)}</button> · <code>${esc(sym)}</code>${ref ? ` <span class="path muted">${esc(ref[1])}:${ref[2]}</span>` : ''}<br><span class="muted">${esc(text)}</span></li>`;
+  }).join('');
+  syncFlowButtons();
+  applyHighlight();
+  if (focusFirst) stepsEl.querySelector('button')?.focus();
+}
+flowsEl.addEventListener('click', (ev) => { const b = ev.target.closest('[data-flow]'); if (b) showFlow(b.dataset.flow); });
+document.getElementById('flow-steps').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-step]');
+  if (!b) return;
+  const keep = activeFlow;
+  document.querySelectorAll('.node').forEach((el) => { el.setAttribute('aria-selected', String(el.dataset.id === b.dataset.step)); el.tabIndex = el.dataset.id === b.dataset.step ? 0 : -1; });
+  ensureVisible(b.dataset.step);
+  activeFlow = keep;
+  applyHighlight();
+});
+
+// ---------- Filters ----------
+const legendItems = document.getElementById('legend-items');
+for (const [key, t] of Object.entries(TYPES)) {
+  const label = document.createElement('label');
+  label.style.setProperty('--type', t.color);
+  label.innerHTML = `<input type="checkbox" checked data-type="${key}"><span class="sw" aria-hidden="true"></span>${t.label}`;
+  legendItems.appendChild(label);
+}
+legendItems.addEventListener('change', (ev) => {
+  const t = ev.target.dataset.type;
+  if (ev.target.checked) hidden.delete(t); else hidden.add(t);
+  NODES.forEach((n) => document.getElementById(`node-${n.id}`).classList.toggle('filtered-out', hidden.has(n.type)));
+  renderEdges();
+});
+
+// ---------- Search: product words, symbols, paths ----------
+const INDEX = [];
+for (const n of NODES) {
+  INDEX.push({ kind: 'module', text: n.name, sub: TYPES[n.type].label, node: n.id });
+  n.words.forEach((w) => INDEX.push({ kind: 'team word', text: w, sub: `${n.name}${n.diff ? ' · differs' : ''}`, node: n.id }));
+  n.symbols.forEach(([s, p, l]) => INDEX.push({ kind: 'symbol', text: s, sub: `${p}:${l}`, node: n.id }));
+  n.files.forEach((f) => INDEX.push({ kind: 'path', text: f, sub: n.name, node: n.id }));
+}
+FLOWS.forEach((f) => INDEX.push({ kind: 'flow', text: f.title, sub: f.status, flow: f.id }));
+WORDS.forEach(([term, code]) => INDEX.push({ kind: 'word vs name', text: term, sub: code, node: null, term }));
+const q = document.getElementById('q');
+const qr = document.getElementById('q-results');
+let hits = [], hitIdx = -1;
+function runSearch() {
+  const s = q.value.trim().toLowerCase();
+  if (!s) { qr.hidden = true; q.setAttribute('aria-expanded', 'false'); return; }
+  hits = INDEX.filter((it) => (it.text + ' ' + it.sub).toLowerCase().includes(s)).slice(0, 14);
+  hitIdx = hits.length ? 0 : -1;
+  qr.innerHTML = hits.length
+    ? hits.map((h, i) => `<li role="option" id="hit-${i}" aria-selected="${i === hitIdx}"><span class="kind">${esc(h.kind)}</span> <code>${esc(h.text)}</code><br><span class="kind">${esc(h.sub)}</span></li>`).join('')
+    : '<li role="option" aria-disabled="true" class="kind">No match</li>';
+  qr.hidden = false;
+  q.setAttribute('aria-expanded', 'true');
+  q.setAttribute('aria-activedescendant', hitIdx >= 0 ? `hit-${hitIdx}` : '');
+}
+function choose(i) {
+  const h = hits[i];
+  if (!h) return;
+  qr.hidden = true; q.setAttribute('aria-expanded', 'false');
+  if (h.flow) showFlow(h.flow, true);
+  else if (h.node) { select(h.node, { focus: true }); ensureVisible(h.node); }
+  else if (h.term) { const row = [...document.querySelectorAll('#words tbody tr')].find((r) => r.dataset.term === h.term); row?.scrollIntoView({ block: 'nearest' }); row?.querySelector('th, td')?.parentElement.focus(); }
+}
+q.addEventListener('input', runSearch);
+q.addEventListener('keydown', (ev) => {
+  if (qr.hidden) return;
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+    ev.preventDefault();
+    hitIdx = (hitIdx + (ev.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length;
+    qr.querySelectorAll('[role=option]').forEach((li, i) => li.setAttribute('aria-selected', String(i === hitIdx)));
+    q.setAttribute('aria-activedescendant', `hit-${hitIdx}`);
+    qr.querySelector(`#hit-${hitIdx}`)?.scrollIntoView({ block: 'nearest' });
+  } else if (ev.key === 'Enter') { ev.preventDefault(); choose(hitIdx); }
+  else if (ev.key === 'Escape') { qr.hidden = true; q.setAttribute('aria-expanded', 'false'); }
+});
+qr.addEventListener('pointerdown', (ev) => { const li = ev.target.closest('[id^="hit-"]'); if (li) { ev.preventDefault(); choose(Number(li.id.slice(4))); } });
+q.addEventListener('blur', () => setTimeout(() => { qr.hidden = true; q.setAttribute('aria-expanded', 'false'); }, 120));
+
+// ---------- Words vs names ----------
+document.querySelector('#words tbody').innerHTML = WORDS.map(([term, code, risk], i) =>
+  `<tr data-term="${esc(term)}" tabindex="-1"><td>${i + 1}</td><td class="term">${esc(term)}</td><td><code>${esc(code)}</code><span class="risk">${esc(risk)}</span></td></tr>`).join('');
+
+// ---------- Boot ----------
+const tallest = layout();
+renderLanes(tallest);
+renderNodes();
+renderEdges();
+requestAnimationFrame(() => fit(false));
+addEventListener('resize', () => fit(false));
+</script>
+</body>
+</html>

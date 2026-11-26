@@ -2,10 +2,10 @@ import React from 'react';
 import { Minimize2, Maximize2, X, Crosshair, AlertTriangle, RefreshCw } from 'lucide-react';
 
 const STATUS_META = {
-  live: { text: 'LIVE', cls: 'status-badge--live' },
-  sample: { text: 'SAMPLE', cls: 'status-badge--sample' },
-  external: { text: 'EXTERNAL', cls: 'status-badge--external' },
-  unavailable: { text: 'UNAVAILABLE', cls: 'status-badge--unavailable' },
+  live: { text: 'Live', cls: 'status-badge--live' },
+  sample: { text: 'Sample', cls: 'status-badge--sample' },
+  external: { text: 'External', cls: 'status-badge--external' },
+  unavailable: { text: 'Unavailable', cls: 'status-badge--unavailable' },
 };
 
 /**

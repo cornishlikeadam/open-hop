@@ -420,16 +420,32 @@ function roomHeaders(roomId, explicitToken) {
   return { 'X-Room-Token': tok || 'none' };
 }
 
-export async function createStudyRoom({ title, guestName } = {}) {
-  if (!cachedCsrf) await fetchSession();
-  const data = await request('/api/rooms', {
-    method: 'POST',
-    body: { title, guestName },
+// React StrictMode and quick double clicks can fire the same create or join twice.
+// Callers that ask within a moment of each other share one request, so one visitor
+// never becomes two rooms or two members.
+const inflightRoomCalls = new Map();
+function shareInflight(key, run) {
+  const existing = inflightRoomCalls.get(key);
+  if (existing) return existing;
+  const p = run().finally(() => {
+    setTimeout(() => inflightRoomCalls.delete(key), 1500);
   });
-  if (data?.room?.id && data?.memberToken) {
-    saveRoomToken(data.room.id, data.memberToken);
-  }
-  return data;
+  inflightRoomCalls.set(key, p);
+  return p;
+}
+
+export async function createStudyRoom({ title, guestName } = {}) {
+  return shareInflight(`create:${title || ''}:${guestName || ''}`, async () => {
+    if (!cachedCsrf) await fetchSession();
+    const data = await request('/api/rooms', {
+      method: 'POST',
+      body: { title, guestName },
+    });
+    if (data?.room?.id && data?.memberToken) {
+      saveRoomToken(data.room.id, data.memberToken);
+    }
+    return data;
+  });
 }
 
 export async function fetchStudyRoom(roomId, explicitToken) {
@@ -457,16 +473,21 @@ export async function createStudyRoomInvite(roomId, { ttlSeconds = 86400, maxUse
 }
 
 export async function joinStudyRoomByInvite(roomId, { inviteToken, guestName } = {}) {
-  if (!cachedCsrf) await fetchSession();
-  const data = await request(`/api/rooms/${encodeURIComponent(roomId)}/join`, {
-    method: 'POST',
-    headers: { 'X-Room-Token': 'none' },
-    body: { inviteToken, guestName },
+  return shareInflight(`join:${roomId}:${inviteToken || ''}`, async () => {
+    if (!cachedCsrf) await fetchSession();
+    // Send the member token this browser already holds, so the server reconnects
+    // the same member instead of adding a new one.
+    const existing = getSavedRoomToken(roomId) || getRecentRoomTokenBackup(roomId);
+    const data = await request(`/api/rooms/${encodeURIComponent(roomId)}/join`, {
+      method: 'POST',
+      headers: { 'X-Room-Token': existing || 'none' },
+      body: { inviteToken, guestName },
+    });
+    if (data?.memberToken) {
+      saveRoomToken(roomId, data.memberToken);
+    }
+    return data;
   });
-  if (data?.memberToken) {
-    saveRoomToken(roomId, data.memberToken);
-  }
-  return data;
 }
 
 export async function addStudyRoomNode(roomId, payload) {

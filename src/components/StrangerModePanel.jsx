@@ -52,7 +52,7 @@ export default function StrangerModePanel({
     >
       <div className="stranger-dock__left">
         <span className="mono-tag mono-tag--cobalt">
-          <Shuffle size={12} /> STRANGER MODE · MAX 3+3 BOARDS
+          <Shuffle size={12} /> Stranger mode, max 3+3 boards
         </span>
 
         {strangerStatus === 'searching' && (

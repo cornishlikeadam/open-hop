@@ -17,16 +17,16 @@ function LampHeroSpecimen() {
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
         <span className="mono-tag mono-tag--sage">
-          <ShieldCheck size={13} /> TESTED IN SOFTWARE
+          <ShieldCheck size={13} /> Tested in software
         </span>
         <span className="mono-tag" data-inspect="lamp-glow">
-          <Sparkles size={13} /> 2700K TASK LAMP · NO PEDESTAL
+          <Sparkles size={13} /> 2700K task lamp, no pedestal
         </span>
       </div>
       <div>
         <h3 style={{ margin: '0 0 0.4rem', fontSize: '1.55rem', lineHeight: 1.12, letterSpacing: '-0.03em' }}>
           Agents already have rooms.{' '}
-          <em style={{ fontFamily: 'var(--font-serif)', fontStyle: 'italic' }}>Give one a desk.</em>
+          Give one a desk.
         </h3>
         <p style={{ margin: 0, color: 'var(--color-ink-2)', fontSize: '0.94rem' }}>
           Portable footed companion robot with 4-DOF expressive ears, warm 2700K brow lamp, and local-first
@@ -61,7 +61,7 @@ function BrowserRailSpecimen() {
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span className="mono-tag mono-tag--cobalt">
-          <Globe size={13} /> LIVE TAB CONTEXT
+          <Globe size={13} /> Live tab context
         </span>
         <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', color: 'var(--color-muted)' }}>
           OPEN LANE · SPLIT MODE
@@ -102,7 +102,7 @@ function BrowserRailSpecimen() {
         >
           <strong style={{ fontSize: '0.88rem' }}>Social Thread</strong>
           <p style={{ margin: '0.3rem 0 0', fontSize: '0.8rem', color: 'var(--color-ink-2)' }}>
-            Replies, @mentions, reactions, and pins stay bound to the card — never lost in scrollback.
+            Replies, @mentions, reactions, and pins stay bound to the card, never lost in scrollback.
           </p>
         </div>
       </div>
@@ -124,10 +124,10 @@ function MemoryGateSpecimen() {
         gap: '0.8rem',
       }}
     >
-      <span className="mono-tag mono-tag--sage" style={{ width: 'fit-content' }}>
-        <ShieldCheck size={13} /> CONSENT-FIRST MEMORY GATE
-      </span>
-      <h3 style={{ margin: 0, fontSize: '1.25rem' }}>“Should I remember this lighting preference?”</h3>
+      <h3 style={{ margin: 0, fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+        <ShieldCheck size={18} /> Consent-first memory gate
+      </h3>
+      <p style={{ margin: 0, fontSize: '1rem' }}>“Should I remember this lighting preference?”</p>
       <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--color-ink-2)' }}>
         Drafts stay local in your browser until you explicitly approve writing them to the shared open-lane board.
       </p>
@@ -162,7 +162,7 @@ function TokenSheetSpecimen() {
       }}
     >
       <span className="mono-tag" style={{ width: 'fit-content' }}>
-        <Layers size={13} /> POP ART × CLAY TOKENS
+        <Layers size={13} /> Pop art × clay tokens
       </span>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '0.55rem' }}>
         {swatches.map((s) => (

@@ -8,7 +8,7 @@
   --pop-yellow: #eab308;
   --pop-cobalt: #2563eb;
   --pop-mint: #22c55e;
-  --arcade-grad: linear-gradient(135deg, #e03c31 0%, #eab308 36%, #22c55e 70%, #2563eb 100%);
+  --arcade-grad: linear-gradient(var(--color-accent), var(--color-accent));
 
   /* Surface & Ink Hierarchy */
   --color-bg: var(--clay-cream);
@@ -76,7 +76,7 @@
   --pop-yellow: #38bdf8;
   --pop-cobalt: #38bdf8;
   --pop-mint: #34d399;
-  --arcade-grad: linear-gradient(135deg, #38bdf8 0%, #34d399 35%, #a855f7 68%, #f43f5e 100%);
+  --arcade-grad: linear-gradient(var(--color-accent), var(--color-accent));
 
   --color-bg: #111116;
   --color-surface: #1b1d26;
@@ -96,7 +96,7 @@
   --color-accent-strong: #e11d48;
   --color-accent-hover: #be123c;
   --color-accent-on-dark: #34d399;
-  --color-on-accent: #ffffff;
+  --color-on-accent: #fbfaf7;
   --color-sage: #34d399;
   --color-sage-soft: rgba(52, 211, 153, 0.16);
   --color-sage-ink: #6ee7b7;

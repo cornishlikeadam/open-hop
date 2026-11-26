@@ -71,11 +71,9 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  font-family: var(--font-mono);
-  font-size: 0.67rem;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
   color: var(--color-muted);
 }
 
@@ -84,10 +82,9 @@ select {
   align-items: center;
   gap: 0.3rem;
   width: fit-content;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
   padding: 0.2rem 0.55rem;
   border-radius: var(--radius-pill);
   border: 1px solid var(--color-line-med);
@@ -157,7 +154,7 @@ select {
 
 .btn-primary {
   background: var(--color-accent-strong);
-  color: var(--color-surface);
+  color: var(--color-on-accent);
   border-color: var(--color-accent-strong);
 }
 
@@ -255,11 +252,9 @@ select {
 
 .field-label {
   display: block;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--color-muted);
   margin-bottom: 0.3rem;
 }
@@ -399,10 +394,8 @@ select {
 }
 
 .pad-brand__by {
-  font-family: var(--font-mono);
-  font-size: 0.57rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   color: var(--color-muted);
 }
 
@@ -584,7 +577,7 @@ select {
   left: 50%;
   transform: translateX(-50%);
   z-index: 44;
-  width: min(460px, calc(100vw - 26rem));
+  width: min(460px, calc(100% - 26rem));
   min-width: 300px;
   pointer-events: auto;
 }
@@ -667,7 +660,7 @@ select {
   font-size: 0.72rem;
   font-weight: 600;
   box-shadow: var(--shadow-2);
-  max-width: calc(100vw - 2rem);
+  max-width: calc(100% - 2rem);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -770,7 +763,7 @@ select {
 
 .pad-edge-pill__x:hover {
   background: var(--color-accent-strong);
-  color: var(--color-surface);
+  color: var(--color-on-accent);
 }
 
 /* Tactile Agentic Computer Card */
@@ -923,7 +916,7 @@ select {
 
 .pad-card__icon-btn--active {
   background: var(--color-accent-strong);
-  color: var(--color-surface);
+  color: var(--color-on-accent);
 }
 
 .pad-card__viewport {
@@ -1277,7 +1270,7 @@ select {
   display: inline-flex;
   align-items: flex-start;
   gap: 0.24rem;
-  transition: left 140ms linear, top 140ms linear;
+  transition: transform 140ms linear;
 }
 
 .group-cursor__arrow {
@@ -1352,7 +1345,7 @@ select {
   position: fixed;
   left: 1.15rem;
   bottom: 4.35rem;
-  width: min(326px, calc(100vw - 2.3rem));
+  width: min(326px, calc(100% - 2.3rem));
   background: var(--color-surface);
   border: 1px solid var(--color-line-med);
   border-radius: var(--radius-card);
@@ -1411,7 +1404,7 @@ select {
   inset: 0 auto 0 0;
   background: rgba(21, 84, 156, 0.12);
   pointer-events: none;
-  transition: width 220ms ease;
+  transition: transform 220ms ease;
 }
 
 .group-pulse__opt--voted .group-pulse__bar {
@@ -1982,11 +1975,9 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 0.26rem;
-  font-family: var(--font-mono);
-  font-size: 0.67rem;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--color-ink-2);
   white-space: nowrap;
 }
@@ -2210,7 +2201,7 @@ select {
   height: 24px;
   border-radius: 50%;
   background: var(--color-accent-strong);
-  color: var(--color-surface);
+  color: var(--color-on-accent);
   border: 1.5px solid var(--color-surface);
   box-shadow: var(--shadow-2);
   font-family: var(--font-mono);
@@ -2377,8 +2368,7 @@ select {
 }
 
 .harness-slot__sub {
-  font-size: 0.58rem;
-  text-transform: uppercase;
+  font-size: 0.75rem;
   opacity: 0.85;
 }
 
@@ -2735,7 +2725,7 @@ select {
   position: fixed;
   right: 1.15rem;
   bottom: 4.35rem;
-  width: min(370px, calc(100vw - 2.3rem));
+  width: min(370px, calc(100% - 2.3rem));
   max-height: calc(100vh - 8.5rem);
   z-index: 58;
   background: var(--color-surface);
@@ -3071,9 +3061,8 @@ select {
 .p3d-back-specs {
   display: grid;
   gap: 0.2rem;
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.08em;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   color: var(--color-ink-2);
 }
 
@@ -3459,7 +3448,7 @@ select {
   height: 24px;
   border-radius: 50%;
   background: var(--color-accent-strong);
-  color: var(--color-surface);
+  color: var(--color-on-accent);
   display: grid;
   place-items: center;
   font-family: var(--font-mono);
@@ -3595,7 +3584,7 @@ select {
 @media (max-width: 1120px) {
   .pad-omnibar-dock {
     bottom: 4.35rem;
-    width: min(500px, calc(100vw - 2.3rem));
+    width: min(500px, calc(100% - 2.3rem));
   }
 }
 
@@ -3699,10 +3688,7 @@ select {
 }
 
 [data-theme='dark'] .bunny-2700k-halo {
-  background:
-    radial-gradient(circle at 18% 14%, rgba(56, 189, 248, 0.16) 0%, rgba(56, 189, 248, 0) 46%),
-    radial-gradient(circle at 84% 78%, rgba(168, 85, 247, 0.16) 0%, rgba(168, 85, 247, 0) 50%),
-    radial-gradient(circle at 52% 92%, rgba(52, 211, 153, 0.1) 0%, rgba(52, 211, 153, 0) 44%);
+  background: none;
 }
 
 [data-theme='dark'] .pad-stage {
@@ -3736,7 +3722,7 @@ select {
 [data-theme='dark'] .btn-primary,
 [data-theme='dark'] .btn-ink--active,
 [data-theme='dark'] .mono-tag--cobalt {
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 [data-theme='dark'] .btn-ink,
@@ -3913,7 +3899,7 @@ select {
   align-items: center;
   justify-content: center;
   background: #e03c31;
-  color: #ffffff;
+  color: var(--color-on-accent);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
 }
 
@@ -3921,11 +3907,9 @@ select {
   position: absolute;
   left: 8px;
   bottom: 8px;
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   padding: 0.14rem 0.44rem;
   border-radius: 6px;
   background: rgba(15, 17, 24, 0.86);
@@ -3974,11 +3958,9 @@ select {
 
 .stranger-zone-label {
   position: absolute;
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   padding: 0.28rem 0.72rem;
   border-radius: var(--radius-pill);
   background: var(--color-surface);
@@ -4138,7 +4120,7 @@ select {
 
 /* ProfileModal (Rich Onboarding + Clickable @handle Viewer + BYOK Drawer) */
 .profile-dialog {
-  width: min(560px, calc(100vw - 2rem));
+  width: min(560px, calc(100% - 2rem));
   max-height: calc(100vh - 3rem);
   overflow-y: auto;
   display: grid;
@@ -4172,7 +4154,7 @@ select {
   justify-content: center;
   font-size: 1.55rem;
   font-weight: 800;
-  color: #ffffff;
+  color: var(--color-on-accent);
   border: 2px solid var(--color-ink);
   box-shadow: var(--clay-bevel), var(--shadow-1);
   flex-shrink: 0;
@@ -4277,7 +4259,7 @@ select {
   left: 50%;
   transform: translateX(-50%);
   z-index: 38;
-  width: min(940px, calc(100vw - 2rem));
+  width: min(940px, calc(100% - 2rem));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -4351,7 +4333,7 @@ select {
 
 .stranger-board-chip--on {
   background: var(--pop-cobalt);
-  color: #ffffff;
+  color: var(--color-on-accent);
   border-color: var(--pop-cobalt);
 }
 
@@ -4426,7 +4408,7 @@ select {
    ============================================================ */
 
 .profile-studio {
-  width: min(680px, calc(100vw - 1.75rem));
+  width: min(680px, calc(100% - 1.75rem));
   max-height: calc(100vh - 2.4rem);
 }
 
@@ -4488,7 +4470,7 @@ select {
   align-items: center;
   justify-content: center;
   background: var(--color-sage);
-  color: #ffffff;
+  color: var(--color-on-accent);
   flex-shrink: 0;
 }
 
@@ -4500,10 +4482,9 @@ select {
 }
 
 .profile-activity-card__live {
-  font-family: var(--font-mono);
-  font-size: 0.64rem;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
   font-weight: 800;
-  letter-spacing: 0.08em;
   color: var(--color-sage-ink);
 }
 
@@ -4886,7 +4867,7 @@ select {
 .top-mode-pill--voice-on {
   background: #16a34a;
   border-color: #15803d;
-  color: #ffffff;
+  color: var(--color-on-accent);
   box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.28);
 }
 
@@ -4899,7 +4880,7 @@ select {
 .top-mode-pill--stranger.top-mode-pill--active {
   background: #2563eb;
   border-color: #1d4ed8;
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 .top-mode-pill--pro {
@@ -4909,20 +4890,19 @@ select {
 }
 
 .top-pro-tag {
-  font-family: var(--font-mono);
+  font-family: var(--font-sans);
   font-style: normal;
-  font-size: 0.6rem;
+  font-size: 0.75rem;
   font-weight: 800;
-  letter-spacing: 0.06em;
   padding: 0.08rem 0.34rem;
   border-radius: 999px;
   background: #7c3aed;
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 /* Wider bottom omnibar dock so 8 prepared demo pills fit cleanly */
 .pad-omnibar-dock {
-  width: min(640px, calc(100vw - 2rem));
+  width: min(640px, calc(100% - 2rem));
 }
 
 .arcade-pill--hangout {
@@ -4978,7 +4958,7 @@ select {
 }
 
 [data-theme='dark'] .hop-nav__tab:hover {
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 [data-theme='dark'] .hop-nav__tab--active {
@@ -5145,7 +5125,7 @@ select {
   height: 18px;
   border-radius: 50%;
   background: var(--pop-cobalt);
-  color: #ffffff;
+  color: var(--color-on-accent);
   font-family: var(--font-mono);
   font-size: 0.66rem;
   display: inline-grid;
@@ -5167,7 +5147,7 @@ select {
   padding: 0.14rem 0.45rem;
   border-radius: 999px;
   background: var(--av, #2563eb);
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 .mini-food-list {
@@ -5285,7 +5265,7 @@ select {
   height: 24px;
   border-radius: 50%;
   background: var(--pop-cobalt);
-  color: #ffffff;
+  color: var(--color-on-accent);
   font-family: var(--font-mono);
   font-size: 0.76rem;
   font-weight: 800;
@@ -5458,7 +5438,7 @@ select {
 .inspect-box-label,
 .mono-tag--cobalt,
 .mini-pill--cobalt {
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 .group-beacon {
@@ -5486,7 +5466,7 @@ select {
 [data-theme='dark'] .btn:hover:not(:disabled) {
   background: #2c3147;
   border-color: #38bdf8;
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 [data-theme='dark'] .btn-soft {
@@ -5498,13 +5478,13 @@ select {
 [data-theme='dark'] .btn-primary {
   background: #e11d48;
   border-color: #f43f5e;
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 [data-theme='dark'] .btn-primary:hover:not(:disabled) {
   background: #f43f5e;
   border-color: #fb7185;
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 [data-theme='dark'] .btn-ink,
@@ -5537,7 +5517,7 @@ select {
 
 [data-theme='dark'] .chip:hover {
   border-color: #38bdf8;
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 [data-theme='dark'] .segmented-mini {
@@ -5551,7 +5531,7 @@ select {
 
 [data-theme='dark'] .segmented-mini__btn:hover:not(:disabled) {
   background: #232636;
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 /* Studio FAB button + Token Studio Drawer in Dark Mode (Fixes white-on-white Studio button!) */
@@ -5565,7 +5545,7 @@ select {
 [data-theme='dark'] .overlay-fab__btn:hover {
   border-color: #38bdf8;
   background: #23273a;
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 [data-theme='dark'] .overlay-fab__btn--open {
@@ -5615,7 +5595,7 @@ select {
 
 [data-theme='dark'] .pad-ctrl-btn:hover {
   background: #292d40;
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 [data-theme='dark'] .pad-ctrl-btn--active {
@@ -5660,7 +5640,7 @@ select {
 
 [data-theme='dark'] .pad-icon-close:hover {
   border-color: #38bdf8;
-  color: #ffffff;
+  color: var(--color-on-accent);
 }
 
 /* Pad Card Mini-Previews & All Tinted Cards in Dark Mode (Fixes pale cream cards in dark mode!) */
@@ -5723,7 +5703,7 @@ select {
 }
 
 [data-theme='dark'] .about-hero__glow {
-  background: radial-gradient(circle, rgba(56, 189, 248, 0.22) 0%, rgba(168, 85, 247, 0.12) 45%, rgba(17, 17, 22, 0) 72%);
+  background: none;
 }
 
 [data-theme='dark'] .about-3d-front,
@@ -5740,7 +5720,7 @@ select {
 }
 
 [data-theme='dark'] .profile-tab-btn:hover {
-  color: #ffffff;
+  color: var(--color-on-accent);
   border-color: #38bdf8;
 }
 
@@ -5771,7 +5751,7 @@ select {
 @media (max-width: 1360px) {
   .pad-omnibar-dock {
     bottom: 4.55rem;
-    width: min(620px, calc(100vw - 2rem));
+    width: min(620px, calc(100% - 2rem));
   }
 }
 
@@ -5894,7 +5874,7 @@ select {
     left: 0.65rem;
     right: 6.1rem;
     bottom: 0.75rem;
-    max-width: calc(100vw - 6.9rem);
+    max-width: calc(100% - 6.9rem);
     overflow-x: auto;
     scrollbar-width: none;
     padding: 0.2rem 0.3rem;
@@ -5942,7 +5922,7 @@ select {
 
   .pad-toast {
     top: 7.2rem;
-    max-width: calc(100vw - 1.5rem);
+    max-width: calc(100% - 1.5rem);
     text-align: center;
   }
 }

@@ -152,9 +152,8 @@ export default function HopLabView({
           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
         >
           <div className="lab-header__copy">
-            <span className="brand-eyebrow">HOP LAB · OPENBOT / OPENDOTS CONTROL CONSOLE</span>
             <h1>
-              Compute Rack, <em>Approvals</em> &amp; Hardware Bridge
+              Compute Rack, Approvals &amp; Hardware Bridge
             </h1>
             <p>
               Inspect up to {maxComputers} live agentic computers, adjudicate fail-closed shell gates,
@@ -201,7 +200,6 @@ export default function HopLabView({
         >
           <div className="lab-section__head">
             <div>
-              <span className="brand-eyebrow">OPEN COMPUTER AGENT HARNESS</span>
               <h2>Active Pad Compute Rack ({computerCount} / {maxComputers})</h2>
             </div>
             <div className="lab-head-tags">
@@ -268,7 +266,6 @@ export default function HopLabView({
             <div className="lab-ops-card">
               <div className="lab-section__head">
                 <div>
-                  <span className="brand-eyebrow">POLICY GATE · FAIL-CLOSED</span>
                   <h2>Approvals Inbox ({waitingApprovals.length})</h2>
                 </div>
                 <span className={`mono-tag ${waitingApprovals.length > 0 ? 'mono-tag--warn' : 'mono-tag--sage'}`}>
@@ -349,7 +346,6 @@ export default function HopLabView({
             <div className="lab-ops-card">
               <div className="lab-section__head">
                 <div>
-                  <span className="brand-eyebrow">TEACH A BOT · REUSABLE SKILLS</span>
                   <h2>Saved Skills ({skills.length})</h2>
                 </div>
                 {threads.length > 0 && (
@@ -452,7 +448,6 @@ export default function HopLabView({
         >
           <div className="lab-section__head">
             <div>
-              <span className="brand-eyebrow">COMPANION HARDWARE BRIDGE</span>
               <h2>Lamp Bunny Mini Extra Effects</h2>
             </div>
             <span className={`mono-tag ${bunnyEffects.glow2700k || bunnyEffects.earCues ? 'mono-tag--sage' : ''}`}>
@@ -522,7 +517,6 @@ export default function HopLabView({
         >
           <div className="lab-section__head">
             <div>
-              <span className="brand-eyebrow">ONE-CLICK GROUP WORKSPACES</span>
               <h2>Starter Agentic Pad Templates</h2>
             </div>
           </div>
@@ -567,7 +561,6 @@ export default function HopLabView({
           >
             <div className="lab-section__head">
               <div>
-                <span className="brand-eyebrow">APPEND-ONLY SECURITY TRAIL</span>
                 <h2>Pad Audit Stream</h2>
               </div>
               <span className="mono-tag">
@@ -599,17 +592,16 @@ export default function HopLabView({
         >
           <div className="lab-section__head">
             <div>
-              <span className="brand-eyebrow">PHASE 2 · ROBOTIC DISCIPLINE ROLLOUT</span>
               <h2>Upcoming Portals &amp; Offline Packs</h2>
             </div>
-            <span className="mono-tag">PREVIEW ROADMAP · STAGED</span>
+            <span className="mono-tag">Preview roadmap, staged</span>
           </div>
 
           <div className="lab-roadmap-grid">
             <div className="roadmap-card">
               <div className="roadmap-card__top">
                 <span className="effect-icon"><BookOpen size={17} /></span>
-                <span className="mono-tag mono-tag--cobalt">PREVIEW · PHASE 2</span>
+                <span className="mono-tag mono-tag--cobalt">Preview, phase 2</span>
               </div>
               <strong>Offline “Last Book” Knowledge Pack</strong>
               <p>Local-first survival, engineering, medicine, and craft encyclopedia searchable on your pad even with zero internet.</p>
@@ -618,7 +610,7 @@ export default function HopLabView({
             <div className="roadmap-card">
               <div className="roadmap-card__top">
                 <span className="effect-icon"><Lock size={17} /></span>
-                <span className="mono-tag mono-tag--cobalt">PREVIEW · PHASE 2</span>
+                <span className="mono-tag mono-tag--cobalt">Preview, phase 2</span>
               </div>
               <strong>Security &amp; Network Dashboard</strong>
               <p>Live sandbox posture, egress firewall rules, and local-device consent telemetry for every active computer.</p>
@@ -627,7 +619,7 @@ export default function HopLabView({
             <div className="roadmap-card">
               <div className="roadmap-card__top">
                 <span className="effect-icon"><Wrench size={17} /></span>
-                <span className="mono-tag mono-tag--cobalt">PREVIEW · PHASE 2</span>
+                <span className="mono-tag mono-tag--cobalt">Preview, phase 2</span>
               </div>
               <strong>Car / TV / Radio Hardware Mind-Maps</strong>
               <p>Visual diagnostic portals pairing Lamp Bunny Mini with step-by-step wiring, OBD-II, and RF troubleshooting trees.</p>
@@ -636,7 +628,7 @@ export default function HopLabView({
             <div className="roadmap-card">
               <div className="roadmap-card__top">
                 <span className="effect-icon"><Smartphone size={17} /></span>
-                <span className="mono-tag mono-tag--cobalt">PREVIEW · PHASE 2</span>
+                <span className="mono-tag mono-tag--cobalt">Preview, phase 2</span>
               </div>
               <strong>Mobile Spatial Pad Companion</strong>
               <p>Thumb-friendly spatial cards, live voice hangout, and push pings so you can hop into group pads anywhere.</p>
@@ -654,7 +646,6 @@ export default function HopLabView({
         >
           <div className="lab-section__head">
             <div>
-              <span className="brand-eyebrow">STUDIO DRAFTING SYSTEM</span>
               <h2>Verified WCAG 2.1 AA Token Sheet</h2>
             </div>
             <div className="lab-head-tags">
@@ -663,7 +654,7 @@ export default function HopLabView({
                 {copiedCss ? 'Copied CSS!' : 'Copy :root CSS'}
               </button>
               <span className="mono-tag">
-                <Wand2 size={12} /> ⌘. FOR TOKEN OVERLAY
+                <Wand2 size={12} /> ⌘. for token overlay
               </span>
             </div>
           </div>

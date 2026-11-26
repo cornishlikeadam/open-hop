@@ -74,7 +74,7 @@ const SITE_TABS = [
   { id: 'pad', label: 'Pad', icon: Compass },
   { id: 'study', label: 'Study Room', icon: BookOpen },
   { id: 'profiles', label: 'Profiles', icon: Users },
-  { id: 'lab', label: 'Lab', icon: Sparkles },
+  { id: 'lab', label: 'Hop Lab', icon: Sparkles },
   { id: 'about', label: 'About', icon: Info },
 ];
 
@@ -236,6 +236,47 @@ export default function App() {
   const [strangerPeer, setStrangerPeer] = useState(null);
   const [strangerMyIds, setStrangerMyIds] = useState([]);
   const [showProGate, setShowProGate] = useState(false);
+  // Pad front door: a first-visit card with one primary action, plus two menus that
+  // replace the row of mode pills and the row of demo chips.
+  const [padIntroDismissed, setPadIntroDismissed] = useState(() => {
+    try {
+      return window.localStorage.getItem('openhop_pad_intro_dismissed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [showTogetherMenu, setShowTogetherMenu] = useState(false);
+  const [showDemoMenu, setShowDemoMenu] = useState(false);
+  const dismissPadIntro = useCallback(() => {
+    setPadIntroDismissed(true);
+    try {
+      window.localStorage.setItem('openhop_pad_intro_dismissed', '1');
+    } catch {
+      // storage blocked: the card simply returns next visit
+    }
+  }, []);
+  // Close either menu on Escape or a click outside it.
+  useEffect(() => {
+    if (!showTogetherMenu && !showDemoMenu) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setShowTogetherMenu(false);
+        setShowDemoMenu(false);
+      }
+    };
+    const onDown = (e) => {
+      if (!e.target.closest?.('.together-menu, .demo-menu')) {
+        setShowTogetherMenu(false);
+        setShowDemoMenu(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onDown);
+    };
+  }, [showTogetherMenu, showDemoMenu]);
 
   // Lamp Bunny Mini Extra Effects state
   const [bunnyEffects, setBunnyEffects] = useState({
@@ -1332,45 +1373,68 @@ export default function App() {
               </button>
             )}
 
-            <button
-              type="button"
-              className={`top-mode-pill top-mode-pill--voice ${voiceOn ? 'top-mode-pill--voice-on' : ''}`}
-              onClick={handleToggleVoice}
-              title="Free live WebRTC voice with everyone in this pad"
-            >
-              <Mic size={13} />
-              <span>{voiceOn ? (voiceSpeaking ? 'Talking' : 'Voice ON') : 'Voice'}</span>
-            </button>
-
-            <button
-              type="button"
-              className={`top-mode-pill top-mode-pill--stranger ${strangerActive ? 'top-mode-pill--active' : ''}`}
-              onClick={() => {
-                setActiveTab('pad');
-                handleToggleStranger();
-              }}
-              title="Stranger 3+3 Mode: match randomly & share up to 3 boxes each (6 total)"
-            >
-              <Shuffle size={13} />
-              <span>Stranger 3+3</span>
-            </button>
-
-            <button
-              type="button"
-              className="top-mode-pill top-mode-pill--pro"
-              onClick={() => setShowProGate(true)}
-              title="Interactive FaceTime Video Bubbles (Open Hop Pro)"
-            >
-              <Video size={13} />
-              <span>FaceTime</span>
-              <em className="top-pro-tag">PRO</em>
-            </button>
+            <div className="together-menu">
+              <button
+                type="button"
+                className={`top-mode-pill ${voiceOn || strangerActive ? 'top-mode-pill--active' : ''}`}
+                aria-expanded={showTogetherMenu}
+                aria-controls="together-menu-list"
+                onClick={() => {
+                  setShowDemoMenu(false);
+                  setShowTogetherMenu((v) => !v);
+                }}
+                title="Talk or meet someone new on this Pad"
+              >
+                <Users size={13} />
+                <span>Together</span>
+                {(voiceOn || strangerActive) && <span className="together-menu__live">on</span>}
+              </button>
+              {showTogetherMenu && (
+                <div className="together-menu__list" id="together-menu-list" role="group" aria-label="Together">
+                  <button
+                    type="button"
+                    className="together-menu__item"
+                    aria-pressed={voiceOn}
+                    onClick={() => {
+                      setShowTogetherMenu(false);
+                      handleToggleVoice();
+                    }}
+                  >
+                    <Mic size={15} />
+                    <span>
+                      <strong>{voiceOn ? (voiceSpeaking ? 'Voice is on, talking' : 'Voice is on') : 'Join voice'}</strong>
+                      <small>Talk with everyone on this Pad. Asks for your mic first.</small>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="together-menu__item"
+                    aria-pressed={strangerActive}
+                    onClick={() => {
+                      setShowTogetherMenu(false);
+                      setActiveTab('pad');
+                      handleToggleStranger();
+                    }}
+                  >
+                    <Shuffle size={15} />
+                    <span>
+                      <strong>{strangerActive ? 'Leave Stranger 3+3' : 'Stranger 3+3'}</strong>
+                      <small>Meet another Pad. You each show up to three boxes.</small>
+                    </span>
+                  </button>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
               className={`pad-handle-pill ${activeTab === 'profiles' ? 'pad-handle-pill--active' : ''}`}
               onClick={() => {
-                setProfilesTabHandle(user?.handle || 'kendren');
+                if (!user) {
+                  setProfileModal({ mode: 'onboarding', handle: null });
+                  return;
+                }
+                setProfilesTabHandle(user.handle);
                 setActiveTab('profiles');
               }}
               title="Open Tabbed Profile Studio: Public & Friends-Only Libraries + Live Activity"
@@ -1385,7 +1449,7 @@ export default function App() {
               ) : (
                 <>
                   <FolderOpen size={13} />
-                  <span>My Profile</span>
+                  <span>Claim your @handle</span>
                 </>
               )}
             </button>
@@ -1497,42 +1561,85 @@ export default function App() {
               )}
             </form>
 
-            {/* 1-Click Public Study Room + Prepared Working Demo Boxes */}
-            <div className="quick-spawn-strip" aria-label="Try a Study Room or add prepared demo boxes">
+            {/* Prepared demo boxes live in one menu so the Pad's first screen has one clear action */}
+            <div className="demo-menu">
               <button
                 type="button"
-                className="arcade-pill arcade-pill--study-cta"
-                onClick={() => handleOpenTryStudyRoom()}
-                title="Open a live shared Study Room right now — no account needed"
+                className="demo-menu__toggle"
+                aria-expanded={showDemoMenu}
+                aria-controls="demo-menu-list"
+                onClick={() => {
+                  setShowTogetherMenu(false);
+                  setShowDemoMenu((v) => !v);
+                }}
               >
-                <BookOpen size={12} /> Try a Study Room (Free · No Login)
+                <Plus size={13} /> Add a demo box
               </button>
-              {QUICK_SPAWN_PRESETS.map((preset) => {
-                const Icon = preset.icon;
-                return (
+              {showDemoMenu && (
+                <div className="demo-menu__list" id="demo-menu-list" role="group" aria-label="Demo boxes">
+                  {QUICK_SPAWN_PRESETS.map((preset) => {
+                    const Icon = preset.icon;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className="demo-menu__item"
+                        onClick={() => {
+                          setShowDemoMenu(false);
+                          handleQuickSpawn(preset);
+                        }}
+                        disabled={board.threads.length >= (board.maxComputers || 20)}
+                      >
+                        <Icon size={14} /> {preset.label}
+                      </button>
+                    );
+                  })}
                   <button
-                    key={preset.id}
                     type="button"
-                    className={`arcade-pill arcade-pill--${preset.id}`}
-                    onClick={() => handleQuickSpawn(preset)}
+                    className="demo-menu__item"
+                    onClick={() => {
+                      setShowDemoMenu(false);
+                      handleSpawnNextDemo();
+                    }}
                     disabled={board.threads.length >= (board.maxComputers || 20)}
-                    title={`Add ${preset.title}`}
                   >
-                    <Icon size={12} /> {preset.label}
+                    <Plus size={14} /> Next demo
                   </button>
-                );
-              })}
-              <button
-                type="button"
-                className="arcade-pill arcade-pill--next"
-                onClick={handleSpawnNextDemo}
-                disabled={board.threads.length >= (board.maxComputers || 20)}
-                title="Cycle through all 8 prepared working demos"
-              >
-                <Plus size={12} /> Next Demo
-              </button>
+                </div>
+              )}
             </div>
           </div>
+        )}
+
+        {/* Pad front door: shown until the visitor picks one of the two actions */}
+        {isPadMode && !padIntroDismissed && (
+          <section className="pad-welcome" data-overlay-ui="true" aria-labelledby="pad-welcome-title">
+            <h2 id="pad-welcome-title">Study together on a shared map</h2>
+            <p>Bring in a source, pin it to the map, and work through it with a friend.</p>
+            <div className="pad-welcome__actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  dismissPadIntro();
+                  handleOpenTryStudyRoom();
+                }}
+              >
+                <BookOpen size={15} /> Try a Study Room
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  dismissPadIntro();
+                  document.querySelector('.pad-stage')?.focus();
+                }}
+              >
+                <Compass size={15} /> Explore the Pad
+              </button>
+            </div>
+            <p className="pad-welcome__note">No account needed.</p>
+          </section>
         )}
 
         {/* Subtle Floating Status Toast */}
@@ -1810,7 +1917,7 @@ export default function App() {
             <div className="dialog-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="mono-tag mono-tag--cobalt">
-                  <Crown size={12} /> OPEN HOP PRO · COMING SOON
+                  <Crown size={12} /> Open Hop Pro, coming soon
                 </span>
                 <button
                   type="button"

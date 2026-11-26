@@ -59,6 +59,10 @@ import {
 import { joinScopedStudyRealtime } from '../lib/supabase';
 import { createVoiceMesh } from '../lib/voiceRtc';
 
+// Card size used by PadCanvas; the landing pan centres on the middle of the card.
+const PAD_CARD_W = 318;
+const PAD_CARD_H = 266;
+
 const TOOL_DEFS = [
   { id: 'watch', label: 'Watch', icon: Play },
   { id: 'search', label: 'Search', icon: Search },
@@ -164,6 +168,11 @@ export default function StudyRoomWorkspace({
   const [searchBusy, setSearchBusy] = useState(false);
   const [searchError, setSearchError] = useState('');
   const [pinError, setPinError] = useState('');
+  // Pin landing: the node that just arrived and a pan target for the embedded map.
+  const [landedNodeId, setLandedNodeId] = useState(null);
+  const [mapFocus, setMapFocus] = useState(null);
+  const landedTimerRef = useRef(null);
+  const outlineListRef = useRef(null);
   const [retryPinPayload, setRetryPinPayload] = useState(null);
   const [openKiwixArticle, setOpenKiwixArticle] = useState(null);
 
@@ -194,6 +203,13 @@ export default function StudyRoomWorkspace({
 
   // Invite bar state
   const [copiedInvite, setCopiedInvite] = useState(false);
+  // Shown when the clipboard is blocked, so the link can still be selected and shared.
+  const [inviteLinkVisible, setInviteLinkVisible] = useState(false);
+  // Room bootstrap bookkeeping: skip re-fetching the room this tab just made, share
+  // one request across double calls, and retry on its own when the server is unreachable.
+  const loadedRoomIdRef = useRef('');
+  const bootstrapPromiseRef = useRef(null);
+  const retryAttemptRef = useRef(0);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [manualInviteInput, setManualInviteInput] = useState('');
 
@@ -295,7 +311,22 @@ export default function StudyRoomWorkspace({
   }, [room?.nodes, selectedNodeId, aiSourceNodeId]);
 
   // Bootstrap Study Room: join by invite, reconnect existing member session, or create fresh guest room
-  const bootstrapRoom = useCallback(async () => {
+  const bootstrapRoom = useCallback(async ({ force = false } = {}) => {
+    // The room this tab just created or joined is already loaded; the URL update
+    // that follows must not trigger a second fetch of it.
+    if (!force && !initialInviteToken && initialRoomId && loadedRoomIdRef.current === initialRoomId) return;
+    if (bootstrapPromiseRef.current) return bootstrapPromiseRef.current;
+    const run = bootstrapRoomOnce();
+    bootstrapPromiseRef.current = run;
+    try {
+      await run;
+    } finally {
+      bootstrapPromiseRef.current = null;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialRoomId, initialInviteToken, user?.displayName, user?.handle, onRoomUrlChange, announce]);
+
+  async function bootstrapRoomOnce() {
     setLoading(true);
     setAccessError(null);
     try {
@@ -304,6 +335,7 @@ export default function StudyRoomWorkspace({
           inviteToken: initialInviteToken,
           guestName: user?.displayName || user?.handle || undefined,
         });
+        loadedRoomIdRef.current = joined.room.id;
         setRoom(joined.room);
         setViewerMember(joined.member || joined.room?.viewerMember);
         setInviteToken(initialInviteToken);
@@ -314,6 +346,7 @@ export default function StudyRoomWorkspace({
 
       if (initialRoomId) {
         const fetched = await fetchStudyRoom(initialRoomId);
+        loadedRoomIdRef.current = fetched.room.id;
         setRoom(fetched.room);
         setViewerMember(fetched.room?.viewerMember || null);
         // Mint or reuse an invite link for easy sharing
@@ -335,6 +368,7 @@ export default function StudyRoomWorkspace({
       const created = await createStudyRoom({
         guestName: user?.displayName || user?.handle || undefined,
       });
+      loadedRoomIdRef.current = created.room.id;
       setRoom(created.room);
       setViewerMember(created.member);
       if (created.inviteToken) {
@@ -347,17 +381,37 @@ export default function StudyRoomWorkspace({
       }
       onRoomUrlChange?.(created.room.id, '');
       announce(`Opened new guest study room "${created.room.title}". No account required.`);
+      retryAttemptRef.current = 0;
     } catch (err) {
+      // No status means the request never reached the server; 5xx is the server or
+      // its storage. Both are temporary and retry on their own. 404, 403 and 410 are
+      // answers about the room and each gets its own screen.
+      const status = typeof err.status === 'number' ? err.status : 0;
+      const transient = status === 0 || status >= 500;
       setAccessError({
-        status: err.status || 403,
-        code: err.code || 'ROOM_FORBIDDEN',
-        message: err.message || 'Could not open this private study room.',
+        status,
+        transient,
+        code: err.code || (transient ? 'ROOM_UNREACHABLE' : status === 404 ? 'ROOM_NOT_FOUND' : 'ROOM_FORBIDDEN'),
+        message: transient
+          ? 'We could not reach your study room just now. Trying again…'
+          : err.message || 'Could not open this study room.',
       });
-      announce(err.message || 'Study room access denied.');
+      announce(transient ? 'Study room unreachable. Retrying.' : err.message || 'Could not open this study room.');
     } finally {
       setLoading(false);
     }
-  }, [initialRoomId, initialInviteToken, user?.displayName, user?.handle, onRoomUrlChange, announce]);
+  }
+
+  // Unreachable rooms retry with backoff (1.5s, 3s, 6s, 8s, 8s), then wait for the Retry button.
+  useEffect(() => {
+    if (!accessError?.transient || retryAttemptRef.current >= 5) return undefined;
+    const delay = Math.min(8000, 1500 * 2 ** retryAttemptRef.current);
+    const t = setTimeout(() => {
+      retryAttemptRef.current += 1;
+      bootstrapRoom({ force: true });
+    }, delay);
+    return () => clearTimeout(t);
+  }, [accessError, bootstrapRoom]);
 
   useEffect(() => {
     bootstrapRoom();
@@ -536,12 +590,14 @@ export default function StudyRoomWorkspace({
     u.searchParams.set('invite', tokenToCopy);
     try {
       await navigator.clipboard.writeText(u.toString());
+      setCopiedInvite(true);
+      announce('Copied private invite link to clipboard.');
+      setTimeout(() => setCopiedInvite(false), 2600);
     } catch {
-      // fallback if clipboard blocked
+      // Clipboard blocked: show the link so it can be selected and shared by hand.
+      setInviteLinkVisible(true);
+      announce('Copying is blocked in this browser. The invite link is shown so you can copy it yourself.');
     }
-    setCopiedInvite(true);
-    announce('Copied private invite link to clipboard.');
-    setTimeout(() => setCopiedInvite(false), 2600);
   };
 
   const handleMintExpiredInviteDemo = async () => {
@@ -662,12 +718,35 @@ export default function StudyRoomWorkspace({
       setAiSourceNodeId(res.node.id);
       setRetryPinPayload(null);
       rtRef.current?.broadcastRoomSync({ reason: 'node-pinned' });
-      announce(`Pinned "${res.node.title}" as a mind-map node.`);
+      showLanding(res.node, res.room);
     } catch (err) {
       setRetryPinPayload(item);
       setPinError(err.message || 'Could not pin source right now. Retry when ready.');
     }
   };
+
+  // Show where a pinned source landed: pan the map to it, mark the card and its
+  // wire, light its outline row, and say it out loud. The search panel is untouched,
+  // so the visitor keeps their results and can pin the next one.
+  function showLanding(node, nextRoom) {
+    if (!node?.id) return;
+    const parentLink = (nextRoom?.links || []).find((l) => l.to === node.id || l.from === node.id);
+    const parentId = parentLink ? (parentLink.from === node.id ? parentLink.to : parentLink.from) : null;
+    const parent = (nextRoom?.nodes || []).find((n) => n.id === parentId);
+    setLandedNodeId(node.id);
+    if (Number.isFinite(node.x) && Number.isFinite(node.y)) {
+      setMapFocus({ x: node.x + PAD_CARD_W / 2, y: node.y + PAD_CARD_H / 2, nonce: `${node.id}-${Date.now()}` });
+    }
+    if (isMobileViewport && mobileView === 'map') setMobileView('search');
+    clearTimeout(landedTimerRef.current);
+    landedTimerRef.current = setTimeout(() => setLandedNodeId(null), 4200);
+    requestAnimationFrame(() => {
+      outlineListRef.current
+        ?.querySelector(`[data-node-id="${CSS.escape(node.id)}"]`)
+        ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+    announce(parent ? `Pinned "${node.title}" to the map, linked to "${parent.title}".` : `Pinned "${node.title}" to the map.`);
+  }
 
   // Ask Rate-Limited AI about the selected source node
   const handleAskAi = async (e, presetPrompt = '') => {
@@ -902,12 +981,9 @@ export default function StudyRoomWorkspace({
   if (loading) {
     return (
       <main className="study-room-shell study-room-shell--center" aria-busy="true">
-        <div className="dialog-card" style={{ maxWidth: 460, textAlign: 'center' }}>
-          <span className="mono-tag mono-tag--cobalt">OPEN HOP STUDY ROOM</span>
-          <h2 style={{ margin: '0.5rem 0 0.25rem' }}>Preparing your shared study workspace…</h2>
-          <p style={{ margin: 0, color: 'var(--color-ink-2)', fontSize: '0.9rem' }}>
-            Setting up your mind-map pad, captioned video player, search, and AI study coach.
-          </p>
+        <div className="dialog-card study-access-card study-access-card--loading">
+          <h2 className="study-access-card__title">Opening your study room…</h2>
+          <p className="study-access-card__body">Setting up the map, a captioned video, search and the study coach.</p>
         </div>
       </main>
     );
@@ -915,21 +991,42 @@ export default function StudyRoomWorkspace({
 
   if (accessError) {
     const isExpired = accessError.status === 410 || accessError.code === 'INVITE_EXPIRED';
+    const isMissing = !isExpired && (accessError.status === 404 || accessError.code === 'ROOM_NOT_FOUND');
+    const isUnreachable = Boolean(accessError.transient);
+    const isPrivate = !isExpired && !isMissing && !isUnreachable;
     const backupToken = initialRoomId ? getRecentRoomTokenBackup(initialRoomId) : '';
+    const screen = isUnreachable
+      ? { badge: 'Connection', cls: 'status-badge--sample', title: 'We can’t reach your room right now' }
+      : isMissing
+        ? { badge: 'Not found', cls: 'status-badge--unavailable', title: 'This room is no longer available' }
+        : isExpired
+          ? { badge: 'Expired invite', cls: 'status-badge--sample', title: 'This invite link has expired' }
+          : { badge: 'Private room', cls: 'status-badge--unavailable', title: 'This room is private' };
     return (
       <main className="study-room-shell study-room-shell--center">
-        <div className="dialog-card" role="alert" style={{ maxWidth: 520 }}>
-          <span className={`status-badge ${isExpired ? 'status-badge--sample' : 'status-badge--unavailable'}`}>
-            {isExpired ? 'EXPIRED INVITE (410)' : 'PRIVATE ROOM · MEMBERS ONLY (403)'}
-          </span>
-          <h2 style={{ margin: '0.45rem 0 0.3rem', fontSize: '1.22rem' }}>
-            {isExpired ? 'This Private Invite Link Has Expired' : 'Room Membership Required'}
-          </h2>
-          <p style={{ margin: '0 0 0.85rem', color: 'var(--color-ink-2)', lineHeight: 1.55, fontSize: '0.9rem' }}>
-            {accessError.message}
+        <div className="dialog-card study-access-card" role="alert">
+          <span className={`status-badge ${screen.cls}`}>{screen.badge}</span>
+          <h2 className="study-access-card__title">{screen.title}</h2>
+          <p className="study-access-card__body">
+            {isPrivate
+              ? 'Only members can open it. Paste the invite link a member sent you, or start your own room.'
+              : accessError.message}
           </p>
 
-          {initialRoomId && (
+          {isUnreachable && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm study-access-card__retry"
+              onClick={() => {
+                retryAttemptRef.current = 0;
+                bootstrapRoom({ force: true });
+              }}
+            >
+              <RefreshCw size={13} /> Try again now
+            </button>
+          )}
+
+          {initialRoomId && (isPrivate || isExpired) && (
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
@@ -966,7 +1063,7 @@ export default function StudyRoomWorkspace({
                 onChange={(e) => setManualInviteInput(e.target.value)}
               />
               <button type="submit" className="btn btn-primary btn-sm">
-                Join with Invite
+                Join with invite
               </button>
             </form>
           )}
@@ -978,10 +1075,10 @@ export default function StudyRoomWorkspace({
                 className="btn btn-sm"
                 onClick={async () => {
                   saveRoomToken(initialRoomId, backupToken);
-                  await bootstrapRoom();
+                  await bootstrapRoom({ force: true });
                 }}
               >
-                <RefreshCw size={13} /> Reconnect My Saved Session
+                <RefreshCw size={13} /> Reconnect my saved session
               </button>
             )}
             <button
@@ -993,6 +1090,7 @@ export default function StudyRoomWorkspace({
                 const created = await createStudyRoom({
                   guestName: user?.displayName || user?.handle || undefined,
                 });
+                loadedRoomIdRef.current = created.room.id;
                 setRoom(created.room);
                 setViewerMember(created.member);
                 setInviteToken(created.inviteToken || '');
@@ -1001,10 +1099,10 @@ export default function StudyRoomWorkspace({
                 setLoading(false);
               }}
             >
-              <Plus size={14} /> Start a Fresh Study Room
+              <Plus size={14} /> Start a new study room
             </button>
             <button type="button" className="btn btn-sm" onClick={onExitToPad}>
-              Back to Main Pad
+              Back to the Pad
             </button>
           </div>
         </div>
@@ -1015,6 +1113,9 @@ export default function StudyRoomWorkspace({
   if (!room) return null;
 
   const realParticipants = (room.members || []).filter((m) => !m.isSample);
+  // Desktop and phone both show one tool at a time beside the map. Other open tools
+  // stay mounted (video, call and drafts keep running) and switch from the dock.
+  const activeTool = isMobileViewport ? mobileView : focusedPanel;
   const closedTools = TOOL_DEFS.filter((t) => !openPanels[t.id]);
   const activeYtVideo = room.activeVideo || room.starterVideos?.[0];
   const localVideo = room.localVideos?.[0] || {
@@ -1049,28 +1150,28 @@ export default function StudyRoomWorkspace({
             onClick={onExitToPad}
             title="Return to Open Hop full Pad"
           >
-            <Compass size={13} /> Main Pad
+            <Compass size={13} /> Back to the Pad
           </button>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
               <h1 className="study-room-bar__title">{room.title}</h1>
-              <span className="status-badge status-badge--live">SCOPED ROOM · LIVE</span>
+              <span className="status-badge status-badge--live">Private room</span>
             </div>
             <div className="study-room-steps" aria-label="Self-guided study checklist">
               <span className={`step-pill ${completedSteps.watched ? 'step-pill--done' : ''}`}>
-                <CheckCircle2 size={11} /> 1. Watch Captions
+                <CheckCircle2 size={11} /> Watch
               </span>
               <span className={`step-pill ${completedSteps.pinned ? 'step-pill--done' : ''}`}>
-                <CheckCircle2 size={11} /> 2. Pin Source
+                <CheckCircle2 size={11} /> Pin a source
               </span>
               <span className={`step-pill ${completedSteps.aiSaved ? 'step-pill--done' : ''}`}>
-                <CheckCircle2 size={11} /> 3. Ask AI &amp; Save Note
+                <CheckCircle2 size={11} /> Ask and save a note
               </span>
               <span className={`step-pill ${completedSteps.partnerJoined ? 'step-pill--done' : ''}`}>
-                <CheckCircle2 size={11} /> 4. Invite &amp; Chat
+                <CheckCircle2 size={11} /> Invite a partner
               </span>
               <span className={`step-pill ${completedSteps.played ? 'step-pill--done' : ''}`}>
-                <CheckCircle2 size={11} /> 5. Play Together
+                <CheckCircle2 size={11} /> Play a round
               </span>
             </div>
           </div>
@@ -1106,8 +1207,20 @@ export default function StudyRoomWorkspace({
             title={inviteUrl || 'Copy private invite link for a second visitor'}
           >
             {copiedInvite ? <Check size={13} /> : <Share2 size={13} />}
-            <span>{copiedInvite ? 'Invite Copied!' : 'Invite Partner'}</span>
+            <span>{copiedInvite ? 'Invite link copied' : 'Invite a partner'}</span>
           </button>
+          {inviteLinkVisible && inviteUrl && (
+            <label className="study-invite-link">
+              <span>Invite link (copy it yourself)</span>
+              <input
+                type="text"
+                readOnly
+                value={inviteUrl}
+                onFocus={(e) => e.target.select()}
+                className="field-input"
+              />
+            </label>
+          )}
 
           <button
             type="button"
@@ -1125,7 +1238,7 @@ export default function StudyRoomWorkspace({
       {/* Reopen Bar for Closed / Optional Panels (e.g. Food or any closed tool) */}
       {!isMobileViewport && closedTools.length > 0 && (
         <div className="study-reopen-strip" aria-label="Reopen closed or optional tools">
-          <span className="study-reopen-strip__label">Available tools:</span>
+          <span className="study-reopen-strip__label">Closed tools</span>
           {closedTools.map((tool) => {
             const Icon = tool.icon;
             return (
@@ -1135,10 +1248,8 @@ export default function StudyRoomWorkspace({
                 className="chip"
                 onClick={() => handleFocusPanel(tool.id)}
               >
-                <Icon size={12} /> + {tool.label}
-                {tool.id === 'food' && (
-                  <em style={{ fontSize: '0.62rem', marginLeft: 4, fontStyle: 'normal' }}>EXTERNAL</em>
-                )}
+                <Icon size={12} /> {tool.label}
+                {tool.id === 'food' && <span className="study-reopen-strip__ext">external</span>}
               </button>
             );
           })}
@@ -1148,7 +1259,7 @@ export default function StudyRoomWorkspace({
             onClick={handleMintExpiredInviteDemo}
             title="Generate an already-expired invite URL to verify expired invite recovery"
           >
-            <Clock size={11} /> Copy Expired Test Invite
+            <Clock size={11} /> Test an expired invite
           </button>
         </div>
       )}
@@ -1157,9 +1268,8 @@ export default function StudyRoomWorkspace({
       <div className={`study-split-grid ${isMobileViewport ? 'study-split-grid--mobile' : ''}`}>
         {/* LEFT COLUMN: Shared Mind-Map Pad + Synchronized Keyboard Outline */}
         <section
-          className="study-map-column"
+          className={`study-map-column ${isMobileViewport && mobileView === 'map' ? 'study-map-column--full' : ''}`}
           aria-label="Shared Study Mind Map and Synchronized Outline"
-          hidden={isMobileViewport && mobileView !== 'map'}
         >
           <div className="study-map-canvas-wrap">
             <PadCanvas
@@ -1173,6 +1283,8 @@ export default function StudyRoomWorkspace({
               maxComputers={30}
               user={viewerMember}
               activeThreadId={selectedNodeId}
+              landedThreadId={landedNodeId}
+              pingFocus={mapFocus}
               showGroupCursors={false}
               onSelectHandle={(h) => onOpenMemberProfile?.(h)}
               onOpenThread={(nodeId) => {
@@ -1262,7 +1374,7 @@ export default function StudyRoomWorkspace({
               </form>
             )}
 
-            <ul className="study-outline-items">
+            <ul className="study-outline-items" ref={outlineListRef}>
               {room.nodes.map((node, idx) => {
                 const isSelected = selectedNodeId === node.id;
                 const connectedLinks = (room.links || []).filter(
@@ -1271,7 +1383,8 @@ export default function StudyRoomWorkspace({
                 return (
                   <li
                     key={node.id}
-                    className={`study-outline-row ${isSelected ? 'study-outline-row--selected' : ''}`}
+                    data-node-id={node.id}
+                    className={`study-outline-row ${isSelected ? 'study-outline-row--selected' : ''} ${landedNodeId === node.id ? 'study-outline-row--landed' : ''}`}
                   >
                     <div className="study-outline-row__top">
                       <button
@@ -1286,7 +1399,7 @@ export default function StudyRoomWorkspace({
                         }}
                       >
                         <span className={`node-kind-pill node-kind-pill--${node.kind}`}>
-                          {node.kind === 'ai-note' ? 'LINKED NOTE' : node.kind.toUpperCase()}
+                          {node.kind === 'ai-note' ? 'Linked note' : node.kind.charAt(0).toUpperCase() + node.kind.slice(1)}
                         </span>
                         <strong>{node.title}</strong>
                       </button>
@@ -1394,6 +1507,42 @@ export default function StudyRoomWorkspace({
 
         {/* RIGHT COLUMN: 5 Concurrent Tools + Optional Food (All kept mounted so active media/call/drafts never reset!) */}
         <div className="study-tools-column" aria-label="Concurrent Study Tools">
+        {/* Tool dock: tabs above the active tool on desktop, a bottom bar on phones. Dots mark tools with something running. */}
+          <nav className="study-mobile-dock" aria-label="Study tools">
+            {isMobileViewport && (
+            <button
+              type="button"
+              className={`study-mobile-dock__btn ${mobileView === 'map' ? 'study-mobile-dock__btn--active' : ''}`}
+              aria-current={mobileView === 'map' ? 'page' : undefined}
+              onClick={() => setMobileView('map')}
+            >
+              <Compass size={15} />
+              <span>Map ({room.nodes.length})</span>
+            </button>
+            )}
+            {TOOL_DEFS.map((tool) => {
+              const Icon = tool.icon;
+              if (!openPanels[tool.id] && tool.optional) return null;
+              const active = activeTool === tool.id;
+              const showDot =
+                (tool.id === 'watch' && mediaPlaying) ||
+                (tool.id === 'call' && (callJoined || unreadChatCount > 0)) ||
+                (tool.id === 'ai' && Boolean(aiQuestion.trim()));
+              return (
+                <button
+                  key={tool.id}
+                  type="button"
+                  className={`study-mobile-dock__btn ${active ? 'study-mobile-dock__btn--active' : ''}`}
+                  aria-pressed={active}
+                  onClick={() => handleFocusPanel(tool.id)}
+                >
+                  <Icon size={15} />
+                  <span>{tool.id === 'call' ? 'Call' : tool.label}</span>
+                  {showDot && <span className="study-mobile-dock__dot" aria-hidden="true" />}
+                </button>
+              );
+            })}
+          </nav>
           {/* 1. WATCH PANEL */}
           <PanelShell
             id="watch"
@@ -1409,7 +1558,7 @@ export default function StudyRoomWorkspace({
             isMinimized={Boolean(minimizedPanels.watch)}
             isFocused={focusedPanel === 'watch'}
             liveActivityBadge={mediaPlaying ? 'Playing' : null}
-            hiddenVisually={isMobileViewport && mobileView !== 'watch'}
+            hiddenVisually={activeTool !== 'watch'}
             onFocus={handleFocusPanel}
             onToggleMinimize={handleToggleMinimize}
             onClose={handleClosePanel}
@@ -1444,7 +1593,7 @@ export default function StudyRoomWorkspace({
                 >
                   {room.localLibraryEnabled || useLocalPlayerFallback
                     ? 'Use YouTube Embed'
-                    : 'Embed Blocked? Use Local Captioned Video'}
+                    : 'Use the local captioned video'}
                 </button>
               </div>
 
@@ -1572,7 +1721,7 @@ export default function StudyRoomWorkspace({
               setPinError('');
               setRetryPinPayload(null);
             }}
-            hiddenVisually={isMobileViewport && mobileView !== 'search'}
+            hiddenVisually={activeTool !== 'search'}
             onFocus={handleFocusPanel}
             onToggleMinimize={handleToggleMinimize}
             onClose={handleClosePanel}
@@ -1599,8 +1748,8 @@ export default function StudyRoomWorkspace({
               <article className="kiwix-reader-card" aria-label={`Local Kiwix Article: ${openKiwixArticle.title}`}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
                   <div>
-                    <span className="status-badge status-badge--live">KIWIX LOCAL ZIM · OFFLINE</span>
-                    <h4 style={{ margin: '0.25rem 0 0' }}>{openKiwixArticle.title}</h4>
+                    <h4 style={{ margin: '0 0 0.25rem' }}>{openKiwixArticle.title}</h4>
+                    <span className="status-badge status-badge--live">Kiwix local ZIM, offline</span>
                   </div>
                   <button type="button" className="btn btn-sm" onClick={() => setOpenKiwixArticle(null)}>
                     Close Reader
@@ -1640,7 +1789,7 @@ export default function StudyRoomWorkspace({
                     <span
                       className={`status-badge ${item.integrationStatus === 'sample' ? 'status-badge--sample' : 'status-badge--live'}`}
                     >
-                      {(item.integrationStatus || 'live').toUpperCase()}
+                      {(() => { const st = item.integrationStatus || 'live'; return st.charAt(0).toUpperCase() + st.slice(1); })()}
                     </span>
                   </div>
                   <span className="study-search-item__src">{item.source}</span>
@@ -1706,7 +1855,7 @@ export default function StudyRoomWorkspace({
               setAiError('');
               setSaveNoteError('');
             }}
-            hiddenVisually={isMobileViewport && mobileView !== 'ai'}
+            hiddenVisually={activeTool !== 'ai'}
             onFocus={handleFocusPanel}
             onToggleMinimize={handleToggleMinimize}
             onClose={handleClosePanel}
@@ -1812,7 +1961,7 @@ export default function StudyRoomWorkspace({
               setCallError('');
               setChatError('');
             }}
-            hiddenVisually={isMobileViewport && mobileView !== 'call'}
+            hiddenVisually={activeTool !== 'call'}
             onFocus={handleFocusPanel}
             onToggleMinimize={handleToggleMinimize}
             onClose={handleClosePanel}
@@ -1974,7 +2123,7 @@ export default function StudyRoomWorkspace({
             isFocused={focusedPanel === 'play'}
             recoveryError={gameError}
             onDismissRecovery={() => setGameError('')}
-            hiddenVisually={isMobileViewport && mobileView !== 'play'}
+            hiddenVisually={activeTool !== 'play'}
             onFocus={handleFocusPanel}
             onToggleMinimize={handleToggleMinimize}
             onClose={handleClosePanel}
@@ -2075,7 +2224,7 @@ export default function StudyRoomWorkspace({
                             className="btn btn-primary btn-sm"
                             onClick={() => handlePlayAction({ action: 'next-trivia' })}
                           >
-                            Next Question →
+                            Next question
                           </button>
                         )}
                       </div>
@@ -2141,7 +2290,7 @@ export default function StudyRoomWorkspace({
             isOpen={openPanels.food}
             isMinimized={Boolean(minimizedPanels.food)}
             isFocused={focusedPanel === 'food'}
-            hiddenVisually={isMobileViewport && mobileView !== 'food'}
+            hiddenVisually={activeTool !== 'food'}
             onFocus={handleFocusPanel}
             onToggleMinimize={handleToggleMinimize}
             onClose={handleClosePanel}
@@ -2205,41 +2354,6 @@ export default function StudyRoomWorkspace({
         </div>
       </div>
 
-      {/* MOBILE ACTIVE TOOL DOCK (Focused Single Panel + Persistent Live Indicators on Narrow Viewports) */}
-      {isMobileViewport && (
-        <nav className="study-mobile-dock" aria-label="Study Room Active Tool Dock">
-          <button
-            type="button"
-            className={`study-mobile-dock__btn ${mobileView === 'map' ? 'study-mobile-dock__btn--active' : ''}`}
-            aria-current={mobileView === 'map' ? 'page' : undefined}
-            onClick={() => setMobileView('map')}
-          >
-            <Compass size={15} />
-            <span>Map ({room.nodes.length})</span>
-          </button>
-          {TOOL_DEFS.map((tool) => {
-            const Icon = tool.icon;
-            const active = mobileView === tool.id;
-            const showDot =
-              (tool.id === 'watch' && mediaPlaying) ||
-              (tool.id === 'call' && (callJoined || unreadChatCount > 0)) ||
-              (tool.id === 'ai' && Boolean(aiQuestion.trim()));
-            return (
-              <button
-                key={tool.id}
-                type="button"
-                className={`study-mobile-dock__btn ${active ? 'study-mobile-dock__btn--active' : ''}`}
-                aria-current={active ? 'page' : undefined}
-                onClick={() => handleFocusPanel(tool.id)}
-              >
-                <Icon size={15} />
-                <span>{tool.id === 'call' ? 'Call' : tool.label}</span>
-                {showDot && <span className="study-mobile-dock__dot" aria-hidden="true" />}
-              </button>
-            );
-          })}
-        </nav>
-      )}
     </div>
   );
 }

@@ -35,7 +35,7 @@ import {
 } from '../lib/api';
 import { fetchSupabaseProfile, upsertSupabaseProfile, isSupabaseLive } from '../lib/supabase';
 
-const AVATAR_SWATCHES = ['#e03c31', '#2563eb', '#16a34a', '#d97706', '#7c3aed'];
+const AVATAR_SWATCHES = ['#e03c31', '#2563eb', '#15803d', '#b45309', '#7c3aed'];
 const LIBRARY_CATEGORIES = ['Inspo', 'Watchlist', 'Research', 'Stack', 'Study', 'Hardware', 'Errands'];
 
 const VISIBILITY_META = {
@@ -643,7 +643,7 @@ export default function ProfileModal({
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div className="profile-activity-card__top">
-                    <span className="profile-activity-card__live">LIVE ACTIVITY</span>
+                    <span className="profile-activity-card__live">Live activity</span>
                     <span className="mono-tag">
                       {ACTIVITY_VIS_META[profile.activityVisibility || 'public']?.label || 'Public'}
                     </span>
@@ -763,7 +763,7 @@ export default function ProfileModal({
                             width: 7,
                             height: 7,
                             borderRadius: '50%',
-                            background: '#16a34a',
+                            background: '#15803d',
                             display: 'inline-block',
                             marginRight: 5,
                           }}
@@ -816,14 +816,14 @@ export default function ProfileModal({
                   </span>
                   {profile.lampBunnyPaired && (
                     <span className="mono-tag mono-tag--sage">
-                      <Radio size={11} /> LAMP BUNNY PAIRED
+                      <Radio size={11} /> Lamp Bunny paired
                     </span>
                   )}
                 </div>
 
                 {(profile.tabs || []).length > 0 && (
                   <div className="profile-view__tabs">
-                    <span className="brand-eyebrow">ACTIVE ON THESE PAD TABS</span>
+                    <span className="brand-eyebrow">Active on these Pad tabs</span>
                     {profile.tabs.slice(0, 4).map((t) => (
                       <button
                         key={t.id}
@@ -973,9 +973,9 @@ export default function ProfileModal({
                               value={lib.visibility || 'public'}
                               onChange={(e) => handleChangeLibVisibility(lib.id, e.target.value)}
                             >
-                              <option value="public">🌍 Public</option>
-                              <option value="friends">👥 Friends Only</option>
-                              <option value="private">🔒 Private</option>
+                              <option value="public">Public</option>
+                              <option value="friends">Friends only</option>
+                              <option value="private">Private</option>
                             </select>
                           ) : (
                             <span className={`mono-tag ${lib.visibility === 'friends' ? 'mono-tag--cobalt' : 'mono-tag--sage'}`}>
@@ -998,7 +998,7 @@ export default function ProfileModal({
                       {/* Library Items */}
                       <div className="profile-lib-items">
                         {(lib.items || []).length === 0 ? (
-                          <div className="profile-lib-empty">Empty shelf — add an open tab or link below.</div>
+                          <div className="profile-lib-empty">Empty shelf. Add an open tab or link below.</div>
                         ) : (
                           (lib.items || []).map((it) => (
                             <div key={it.id} className="profile-lib-item">
@@ -1118,7 +1118,7 @@ export default function ProfileModal({
                 {/* Locked Friends-Only Libraries (when viewed as Public / non-friend) */}
                 {lockedLibraries.length > 0 && (libFilter === 'all' || libFilter === 'friends') && (
                   <div className="profile-locked-group">
-                    <span className="brand-eyebrow">FRIENDS-ONLY LIBRARIES</span>
+                    <span className="brand-eyebrow">Friends-only libraries</span>
                     {lockedLibraries.map((locked) => (
                       <div key={locked.id} className="profile-lib-locked">
                         <div className="profile-lib-locked__info">
@@ -1137,10 +1137,10 @@ export default function ProfileModal({
                             disabled={busy}
                             onClick={() => handleFriendAction(profile.handle, 'add')}
                           >
-                            <UserPlus size={12} /> Add Friend to Unlock
+                            <UserPlus size={12} /> Add friend to see more
                           </button>
                         ) : (
-                          <span className="mono-tag">PREVIEW LOCKED</span>
+                          <span className="mono-tag">Preview locked</span>
                         )}
                       </div>
                     ))}
@@ -1237,7 +1237,7 @@ export default function ProfileModal({
                           className="msg-author-btn"
                           onClick={() => onSwitchProfile?.(fh)}
                         >
-                          @{fh} · View tabbed profile →
+                          @{fh}, view profile
                         </button>
                         {isOwner && (
                           <button
@@ -1363,7 +1363,7 @@ export default function ProfileModal({
                     onClick={() => setShowAiKeys((v) => !v)}
                   >
                     <span>
-                      <KeyRound size={13} /> Free AI Key (Groq · xAI Grok · OpenRouter · HuggingFace · Local Ollama)
+                      <KeyRound size={13} /> Free AI key (Groq, xAI Grok, OpenRouter, HuggingFace or local Ollama)
                     </span>
                     <span className="mono-tag">{byok?.apiKey ? `${byok.provider.toUpperCase()} SET` : 'OPTIONAL'}</span>
                   </button>

@@ -97,7 +97,7 @@ export function createDefaultRoom(now = Date.now()) {
     liveViewingCount: 3,
     members: [
       { id: 'u-maya', handle: 'maya', role: 'Designer', color: '#2563eb', status: 'Watching YouTube Demo', x: 540, y: 175 },
-      { id: 'u-devon', handle: 'devon', role: 'Builder', color: '#16a34a', status: 'Running Live Terminal', x: 960, y: 195 },
+      { id: 'u-devon', handle: 'devon', role: 'Builder', color: '#15803d', status: 'Running Live Terminal', x: 960, y: 195 },
       { id: 'u-aria', handle: 'aria', role: 'Creator', color: '#7c3aed', status: 'In Moodboard', x: 190, y: 420 },
     ],
     activeBeacon: null,
@@ -185,7 +185,7 @@ export function createSeedState() {
           },
           {
             id: 'msg-2',
-            author: { id: 'u-devon', handle: 'devon', role: 'Builder', color: '#16a34a' },
+            author: { id: 'u-devon', handle: 'devon', role: 'Builder', color: '#15803d' },
             body: 'Tip: click **@maya** or **Profile & Libraries** at the top to see public & Friends-Only libraries plus live activity!',
             createdAt: mins(8),
             reactions: { '👏': ['u-maya'] },
@@ -272,13 +272,13 @@ export function createSeedState() {
         pinned: false,
         starredBy: ['u-devon'],
         resolutionId: null,
-        author: { id: 'u-devon', handle: 'devon', role: 'Builder', color: '#16a34a' },
+        author: { id: 'u-devon', handle: 'devon', role: 'Builder', color: '#15803d' },
         createdAt: mins(42),
         lastReplyAt: mins(9),
         messages: [
           {
             id: 'msg-term1',
-            author: { id: 'u-devon', handle: 'devon', role: 'Builder', color: '#16a34a' },
+            author: { id: 'u-devon', handle: 'devon', role: 'Builder', color: '#15803d' },
             body: 'Real interactive terminal ready! Open this card and jump to the **Shell** tab to run commands live.',
             createdAt: mins(9),
             reactions: { '👏': ['u-aria'] },

@@ -53,7 +53,7 @@ const STICKY_CHAPTERS = [
     num: '01',
     eyebrow: 'OPEN COMPUTER AGENT HARNESS',
     title: 'Up to 20 agentic computers on one calm pad.',
-    body: 'These are not ordinary browser tabs. Every card on Open Hop is a live agentic computer running on an open computer agent harness — with a browser engine as its universal interface so each machine can browse, code, design, and run full apps.',
+    body: 'These are not ordinary browser tabs. Every card on Open Hop is a live agentic computer running on an open computer agent harness, with a browser engine as its universal interface so each machine can browse, code, design, and run full apps.',
     accent: '#fbf3cc',
     tag: 'MAX 20 LIVE VMS',
     metric: 'Browser engine OS',
@@ -160,7 +160,7 @@ function StickyChapterVisual({ index, scrollYProgress }) {
       {index === 1 && (
         <div className="about-split-preview" aria-hidden="true">
           <div className="about-split-preview__left">
-            <span className="mini-pill mini-pill--sage">LIVE PAGE</span>
+            <span className="mini-pill mini-pill--sage">Live page</span>
             <div className="about-pin-badge">1</div>
             <strong>Primary CTA Specimen</strong>
             <span style={{ fontSize: '0.74rem', color: 'var(--color-muted)' }}>Anchored at 24%, 83%</span>
@@ -168,9 +168,9 @@ function StickyChapterVisual({ index, scrollYProgress }) {
           <div className="about-split-preview__right">
             <span className="mini-pill mini-pill--cobalt">THREAD</span>
             <p style={{ margin: 0, fontSize: '0.78rem' }}>
-              <strong>@kendren</strong> pinned crimson CTA — passes AA cleanly.
+              <strong>@kendren</strong> pinned crimson CTA, and it passes AA cleanly.
             </p>
-            <span className="mini-pill">✨ 2 · 👏 1</span>
+            <span className="mini-pill">2 sparkles, 1 clap</span>
           </div>
         </div>
       )}
@@ -187,7 +187,7 @@ function StickyChapterVisual({ index, scrollYProgress }) {
             </div>
           </div>
           <div style={{ display: 'grid', gap: '0.35rem' }}>
-            <span className="mono-tag mono-tag--sage">LAMP BUNNY MINI LINKED</span>
+            <span className="mono-tag mono-tag--sage">Lamp Bunny Mini linked</span>
             <strong style={{ fontSize: '1.05rem' }}>2700K Desk Glow + 4-DOF Ear Cues</strong>
             <span style={{ fontSize: '0.82rem', color: 'var(--color-ink-2)' }}>
               Subtle physical warmth whenever you save a tab, drop a pin, or approve a consent gate.
@@ -200,12 +200,12 @@ function StickyChapterVisual({ index, scrollYProgress }) {
         <div className="about-rd-plate" aria-hidden="true">
           <div className="about-rd-plate__seal">RD</div>
           <div style={{ display: 'grid', gap: '0.3rem' }}>
-            <span className="brand-eyebrow">ROBOTIC DISCIPLINE · STUDIO SPEC</span>
+            <span className="brand-eyebrow">Robotic Discipline, Studio spec</span>
             <strong style={{ fontSize: '1.15rem' }}>Tactile Software &amp; Physical Companions</strong>
             <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.2rem' }}>
-              <span className="mini-pill">OPEN HOP</span>
-              <span className="mini-pill mini-pill--sage">LAMP BUNNY MINI</span>
-              <span className="mini-pill mini-pill--cobalt">60FPS GPU</span>
+              <span className="mini-pill">Open Hop</span>
+              <span className="mini-pill mini-pill--sage">Lamp Bunny Mini</span>
+              <span className="mini-pill mini-pill--cobalt">60 fps GPU</span>
             </div>
           </div>
         </div>
@@ -367,21 +367,18 @@ export default function AboutView({
           style={{ y: heroTitleY, willChange: 'transform' }}
         >
           <ClipReveal immediate>
-            <span className="mono-tag mono-tag--sage">
-              <Sparkles size={13} /> ROBOTIC DISCIPLINE · OPEN COMPUTER HARNESS
-            </span>
           </ClipReveal>
 
           <ClipReveal immediate delay={0.07}>
             <h1 className="about-hero__title">
-              Up to 20 <em>agentic computers</em> on one live multiplayer pad.
+              Up to 20 agentic computers on one live multiplayer pad.
             </h1>
           </ClipReveal>
 
           <ClipReveal immediate delay={0.14}>
             <p className="about-hero__lead">
               Built by <strong>Robotic Discipline</strong>. Every card on <strong>Open Hop</strong> is a
-              full agentic computer running on an open computer agent harness — with a browser engine as
+              full agentic computer running on an open computer agent harness, with a browser engine as
               its interface so each machine can do everything. Work in pads in groups with live shared
               sight and multiplayer utility, or pair with <strong>Lamp Bunny Mini</strong> for warm 2700K
               desk effects.
@@ -413,9 +410,8 @@ export default function AboutView({
         <div className="about-3d-sticky">
           <div className="about-3d-header">
             <ClipReveal>
-              <span className="mono-tag">SCROLL-LINKED 3D STUDIO OBJECT · 60FPS GPU</span>
               <h2 className="about-section-h2">
-                20 agentic computers. <em>One calm multiplayer desk.</em>
+                20 agentic computers. One calm multiplayer desk.
               </h2>
             </ClipReveal>
           </div>
@@ -492,12 +488,12 @@ export default function AboutView({
 
                 {/* BACK FACE: Engraved Robotic Discipline Studio Chassis */}
                 <div className="product-3d-face product-3d-face--back">
-                  <span className="mono-tag">ROBOTIC DISCIPLINE · EDITION 01</span>
+                  <span className="mono-tag">Robotic Discipline, edition 01</span>
                   <div className="p3d-back-emblem">RD</div>
                   <div className="p3d-back-specs">
-                    <span>OPEN HOP · 20 AGENTIC COMPUTERS</span>
-                    <span>MULTIPLAYER GROUP PAD · BROWSER OS</span>
-                    <span>LAMP BUNNY MINI EXTRA EFFECTS READY</span>
+                    <span>Open Hop, 20 agentic computers</span>
+                    <span>Multiplayer group Pad, browser OS</span>
+                    <span>Lamp Bunny Mini extra effects ready</span>
                   </div>
                 </div>
               </motion.div>
@@ -508,11 +504,10 @@ export default function AboutView({
                 className="about-3d-callout-card"
                 style={{ opacity: frontCalloutOpacity, willChange: 'opacity' }}
               >
-                <span className="mono-tag mono-tag--cobalt">FRONT · OPEN COMPUTER AGENT HARNESS</span>
                 <h3>Browser engines as full agentic computers</h3>
                 <p>
                   Spawn up to <strong>20 live computers</strong> on one pad. Each runs full web apps,
-                  code, tools, and visual workflows through a browser engine interface — while your group
+                  code, tools, and visual workflows through a browser engine interface, while your group
                   sees the exact same live screens together.
                 </p>
                 <div className="about-spec-row">
@@ -525,7 +520,6 @@ export default function AboutView({
                 className="about-3d-callout-card"
                 style={{ opacity: backCalloutOpacity, willChange: 'opacity' }}
               >
-                <span className="mono-tag mono-tag--sage">REVERSE · LAMP BUNNY MINI BRIDGE</span>
                 <h3>Multiplayer utility, fun &amp; physical desk sync</h3>
                 <p>
                   Fire group beacons, vote in live <strong>Group Pulse</strong> polls, or access Open Hop
@@ -549,9 +543,8 @@ export default function AboutView({
         <div className="about-sticky-stage">
           <div className="about-sticky-grid">
             <div className="about-sticky-left">
-              <span className="mono-tag">WHY WE BUILT OPEN HOP</span>
               <h2 className="about-section-h2">
-                Agentic computers built for <em>groups, utility &amp; play.</em>
+                Agentic computers built for groups, utility &amp; play.
               </h2>
               <div className="sticky-chapters-list">
                 {STICKY_CHAPTERS.map((ch, idx) => (
@@ -584,9 +577,8 @@ export default function AboutView({
       <section className="about-footer-cta">
         <ClipReveal>
           <div className="about-cta-card">
-            <span className="mono-tag mono-tag--sage">OPEN HOP · BY ROBOTIC DISCIPLINE</span>
             <h2>
-              Boot up to 20 agentic computers <em>with your group.</em>
+              Boot up to 20 agentic computers with your group.
             </h2>
             <p>
               Jump straight onto the live Open Hop pad to spawn computers, ping teammates, and vote in

@@ -22,7 +22,7 @@ import { queryLocalKiwix, LOCAL_LIBRARY_VIDEOS } from './local-library.mjs';
 
 loadLocalEnv();
 
-const AVATAR_COLORS = ['#d93829', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#b82914', '#1254a1', '#2b7a57', '#7c3f1c', '#5b3a82'];
+const AVATAR_COLORS = ['#d93829', '#2563eb', '#15803d', '#b45309', '#7c3aed', '#b82914', '#1254a1', '#2b7a57', '#7c3f1c', '#5b3a82'];
 
 const DEFAULT_PROFILES = {
   kendren: {
@@ -122,7 +122,7 @@ const DEFAULT_PROFILES = {
     role: 'Systems Builder',
     bio: 'Open-source terminals, WebRTC voice rooms, and zero-bloat local agents.',
     vibe: 'Wiring real xterm sandboxes',
-    color: '#16a34a',
+    color: '#15803d',
     plan: 'free',
     lampBunnyPaired: false,
     activityVisibility: 'friends',
@@ -1272,10 +1272,29 @@ export function createRequestHandler({
         return send(res, 200, out);
       }
 
+      // Study rooms: read the latest shared copy before handling, and make sure
+      // every change is stored before replying (see server/room-persistence.mjs).
+      const roomScopedMatch = pathname.match(/^\/api\/rooms\/([^/]+)/);
+      if (roomScopedMatch && roomManager.docStore) {
+        try {
+          await roomManager.hydrate(decodeURIComponent(roomScopedMatch[1]));
+        } catch {
+          return send(res, 503, { error: 'Study room storage is unreachable right now. Retrying…', code: 'ROOM_STORAGE_UNAVAILABLE' });
+        }
+      }
+      const sendAfterRoomSync = async (...args) => {
+        try {
+          await roomManager.settle();
+        } catch {
+          return send(res, 503, { error: 'Your change could not be saved. Retrying…', code: 'ROOM_SAVE_FAILED' });
+        }
+        return send(...args);
+      };
+
       // POST /api/rooms -> Public "Try a Study Room" entry (creates scoped room + member token, no account required)
       if (method === 'POST' && pathname === '/api/rooms') {
         const guard = verifyWriteGuard(req);
-        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
         const actor = actorFromReq(req);
         const body = await readJson(req);
         const created = roomManager.createRoom({
@@ -1294,7 +1313,7 @@ export function createRequestHandler({
           prof.isSample = false;
           prof.integrationStatus = 'live';
         }
-        return send(res, 201, created, [makeRoomCookie(created.room.id, created.memberToken)]);
+        return sendAfterRoomSync(res, 201, created, [makeRoomCookie(created.room.id, created.memberToken)]);
       }
 
       // GET /api/rooms/:roomId -> Scoped room snapshot (strictly 403 for non-members)
@@ -1303,9 +1322,9 @@ export function createRequestHandler({
         const roomId = decodeURIComponent(roomRootMatch[1]);
         const auth = roomManager.verifyMember(roomId, roomTokenFromReq(roomId));
         if (!auth.ok) {
-          return send(res, auth.status, { error: auth.error, code: auth.code });
+          return sendAfterRoomSync(res, auth.status, { error: auth.error, code: auth.code });
         }
-        return send(res, 200, {
+        return sendAfterRoomSync(res, 200, {
           room: roomManager.projectRoom(auth.room, auth.member),
           member: auth.room.viewerMember || undefined,
         });
@@ -1314,31 +1333,31 @@ export function createRequestHandler({
       // PATCH /api/rooms/:roomId -> Update room title, active video, or Lamp Bunny local library toggle
       if (method === 'PATCH' && roomRootMatch) {
         const guard = verifyWriteGuard(req);
-        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
         const roomId = decodeURIComponent(roomRootMatch[1]);
         const body = await readJson(req);
         const out = roomManager.updateRoomSettings(roomId, roomTokenFromReq(roomId), body);
-        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
-        return send(res, 200, out);
+        if (!out.ok) return sendAfterRoomSync(res, out.status, { error: out.error, code: out.code });
+        return sendAfterRoomSync(res, 200, out);
       }
 
       // POST /api/rooms/:roomId/invites -> Create private invite token (supports custom ttlSeconds)
       const roomInvMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/invites$/);
       if (method === 'POST' && roomInvMatch) {
         const guard = verifyWriteGuard(req);
-        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
         const roomId = decodeURIComponent(roomInvMatch[1]);
         const body = await readJson(req);
         const out = roomManager.createInvite(roomId, roomTokenFromReq(roomId), body);
-        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
-        return send(res, 201, out);
+        if (!out.ok) return sendAfterRoomSync(res, out.status, { error: out.error, code: out.code });
+        return sendAfterRoomSync(res, 201, out);
       }
 
       // POST /api/rooms/:roomId/join -> Redeem private invite token (410 if expired, 403 if invalid)
       const roomJoinMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/join$/);
       if (method === 'POST' && roomJoinMatch) {
         const guard = verifyWriteGuard(req);
-        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
         const roomId = decodeURIComponent(roomJoinMatch[1]);
         const body = await readJson(req);
         const actor = actorFromReq(req);
@@ -1348,7 +1367,7 @@ export function createRequestHandler({
           guestName: body.guestName,
           actor,
         });
-        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
+        if (!out.ok) return sendAfterRoomSync(res, out.status, { error: out.error, code: out.code });
         ensureProfile(out.member.handle, {
           displayName: out.member.displayName,
           role: 'Study Partner',
@@ -1360,70 +1379,70 @@ export function createRequestHandler({
           prof.isSample = false;
           prof.integrationStatus = 'live';
         }
-        return send(res, 200, out, [makeRoomCookie(roomId, out.memberToken)]);
+        return sendAfterRoomSync(res, 200, out, [makeRoomCookie(roomId, out.memberToken)]);
       }
 
       // POST /api/rooms/:roomId/nodes -> Pin source, add note, or save linked AI note
       const roomNodesMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/nodes$/);
       if (method === 'POST' && roomNodesMatch) {
         const guard = verifyWriteGuard(req);
-        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
         const roomId = decodeURIComponent(roomNodesMatch[1]);
         const body = await readJson(req);
         const out = roomManager.addNode(roomId, roomTokenFromReq(roomId), body);
-        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
-        return send(res, 201, out);
+        if (!out.ok) return sendAfterRoomSync(res, out.status, { error: out.error, code: out.code });
+        return sendAfterRoomSync(res, 201, out);
       }
 
       // PATCH / DELETE /api/rooms/:roomId/nodes/:nodeId -> Move, edit, reorder, or delete mind-map node
       const roomNodeItemMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/nodes\/([^/]+)$/);
       if (method === 'PATCH' && roomNodeItemMatch) {
         const guard = verifyWriteGuard(req);
-        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
         const roomId = decodeURIComponent(roomNodeItemMatch[1]);
         const nodeId = decodeURIComponent(roomNodeItemMatch[2]);
         const body = await readJson(req);
         const out = roomManager.updateNode(roomId, roomTokenFromReq(roomId), nodeId, body);
-        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
-        return send(res, 200, out);
+        if (!out.ok) return sendAfterRoomSync(res, out.status, { error: out.error, code: out.code });
+        return sendAfterRoomSync(res, 200, out);
       }
       if (method === 'DELETE' && roomNodeItemMatch) {
         const guard = verifyWriteGuard(req);
-        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
         const roomId = decodeURIComponent(roomNodeItemMatch[1]);
         const nodeId = decodeURIComponent(roomNodeItemMatch[2]);
         const out = roomManager.deleteNode(roomId, roomTokenFromReq(roomId), nodeId);
-        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
-        return send(res, 200, out);
+        if (!out.ok) return sendAfterRoomSync(res, out.status, { error: out.error, code: out.code });
+        return sendAfterRoomSync(res, 200, out);
       }
 
       // POST /api/rooms/:roomId/links & DELETE /api/rooms/:roomId/links/:linkId -> Mind-map connectors
       const roomLinksMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/links$/);
       if (method === 'POST' && roomLinksMatch) {
         const guard = verifyWriteGuard(req);
-        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
         const roomId = decodeURIComponent(roomLinksMatch[1]);
         const body = await readJson(req);
         const out = roomManager.addLink(roomId, roomTokenFromReq(roomId), body);
-        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
-        return send(res, 201, out);
+        if (!out.ok) return sendAfterRoomSync(res, out.status, { error: out.error, code: out.code });
+        return sendAfterRoomSync(res, 201, out);
       }
       const roomLinkItemMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/links\/([^/]+)$/);
       if (method === 'DELETE' && roomLinkItemMatch) {
         const guard = verifyWriteGuard(req);
-        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
         const roomId = decodeURIComponent(roomLinkItemMatch[1]);
         const linkId = decodeURIComponent(roomLinkItemMatch[2]);
         const out = roomManager.deleteLink(roomId, roomTokenFromReq(roomId), linkId);
-        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
-        return send(res, 200, out);
+        if (!out.ok) return sendAfterRoomSync(res, out.status, { error: out.error, code: out.code });
+        return sendAfterRoomSync(res, 200, out);
       }
 
       // POST /api/rooms/:roomId/ai -> Rate-limited server-side AI study synthesis grounded in pinned source
       const roomAiMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/ai$/);
       if (method === 'POST' && roomAiMatch) {
         const guard = verifyWriteGuard(req);
-        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
         const roomId = decodeURIComponent(roomAiMatch[1]);
         const body = await readJson(req);
         const out = await roomManager.askSourceAi(roomId, roomTokenFromReq(roomId), {
@@ -1449,43 +1468,43 @@ export function createRequestHandler({
             rateHeaders
           );
         }
-        return send(res, 200, out, [], rateHeaders);
+        return sendAfterRoomSync(res, 200, out, [], rateHeaders);
       }
 
       // POST /api/rooms/:roomId/chat -> Scoped room chat
       const roomChatMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/chat$/);
       if (method === 'POST' && roomChatMatch) {
         const guard = verifyWriteGuard(req);
-        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
         const roomId = decodeURIComponent(roomChatMatch[1]);
         const body = await readJson(req);
         const out = roomManager.postChat(roomId, roomTokenFromReq(roomId), body);
-        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
-        return send(res, 201, out);
+        if (!out.ok) return sendAfterRoomSync(res, out.status, { error: out.error, code: out.code });
+        return sendAfterRoomSync(res, 201, out);
       }
 
       // POST /api/rooms/:roomId/call -> Update room call membership (opt-in camera/mic)
       const roomCallMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/call$/);
       if (method === 'POST' && roomCallMatch) {
         const guard = verifyWriteGuard(req);
-        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
         const roomId = decodeURIComponent(roomCallMatch[1]);
         const body = await readJson(req);
         const out = roomManager.updateCallState(roomId, roomTokenFromReq(roomId), body);
-        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
-        return send(res, 200, out);
+        if (!out.ok) return sendAfterRoomSync(res, out.status, { error: out.error, code: out.code });
+        return sendAfterRoomSync(res, 200, out);
       }
 
       // POST /api/rooms/:roomId/game -> Play short 2-player synced game (Connect-4 / Co-op Trivia)
       const roomGameMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/game$/);
       if (method === 'POST' && roomGameMatch) {
         const guard = verifyWriteGuard(req);
-        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
         const roomId = decodeURIComponent(roomGameMatch[1]);
         const body = await readJson(req);
         const out = roomManager.playGameAction(roomId, roomTokenFromReq(roomId), body);
-        if (!out.ok) return send(res, out.status, { error: out.error, code: out.code });
-        return send(res, 200, out);
+        if (!out.ok) return sendAfterRoomSync(res, out.status, { error: out.error, code: out.code });
+        return sendAfterRoomSync(res, 200, out);
       }
 
       return send(res, 404, { error: 'Endpoint not found.' });

@@ -73,7 +73,7 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
     return (
       <div className="mini-page mini-page--tutorial">
         <div className="mini-page__tags">
-          <span className="mini-pill mini-pill--red">START HERE · 3 EASY STEPS</span>
+          <span className="mini-pill mini-pill--red">Start here, 3 easy steps</span>
         </div>
         <ol className="mini-steps">
           <li><strong>1</strong> Tap any box to open &amp; play</li>
@@ -97,7 +97,7 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
         <span className="mini-yt-play" aria-hidden="true">
           <Play size={16} fill="currentColor" />
         </span>
-        <span className="mini-yt-badge">YOUTUBE · CLICK TO WATCH</span>
+        <span className="mini-yt-badge">YouTube, click to watch</span>
       </div>
     );
   }
@@ -106,14 +106,14 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
     return (
       <div className="mini-page mini-page--hangout">
         <div className="mini-page__tags">
-          <span className="mini-pill mini-pill--sage">FREE VOICE</span>
-          <span className="mini-pill mini-pill--cobalt">STRANGER 3+3</span>
-          <span className="mini-pill mini-pill--violet">FACETIME · PRO</span>
+          <span className="mini-pill mini-pill--sage">Free voice</span>
+          <span className="mini-pill mini-pill--cobalt">Stranger 3+3</span>
+          <span className="mini-pill mini-pill--violet">FaceTime, Pro</span>
         </div>
         <div className="mini-avatar-row">
           <span className="mini-avatar-chip" style={{ '--av': '#2563eb' }}>@maya</span>
-          <span className="mini-avatar-chip" style={{ '--av': '#16a34a' }}>@devon</span>
-          <span className="mini-avatar-chip" style={{ '--av': '#a855f7' }}>@aria</span>
+          <span className="mini-avatar-chip" style={{ '--av': '#15803d' }}>@devon</span>
+          <span className="mini-avatar-chip" style={{ '--av': '#7c3aed' }}>@aria</span>
         </div>
         <div className="mini-page__sub">
           Talk free with live avatars, match 3+3 boards with strangers, or preview Pro FaceTime.
@@ -137,7 +137,7 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
     return (
       <div className="mini-page mini-page--food">
         <div className="mini-page__tags">
-          <span className="mini-pill mini-pill--red">GROUP CART UTILITY</span>
+          <span className="mini-pill mini-pill--red">Group cart utility</span>
           <span className="mini-pill">$24.50</span>
         </div>
         <div className="mini-food-list">
@@ -154,7 +154,7 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
     return (
       <div className="mini-page mini-page--linen">
         <div className="mini-page__tags">
-          <span className="mini-pill mini-pill--cobalt">90s CLAY × ARCADE</span>
+          <span className="mini-pill mini-pill--cobalt">90s clay × arcade</span>
         </div>
         <div className="mini-swatches">
           {dots.map((hex) => (
@@ -172,8 +172,8 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
     return (
       <div className="mini-page mini-page--study">
         <div className="mini-page__tags">
-          <span className="mini-pill mini-pill--cobalt">STUDY UTILITY</span>
-          <span className="mini-pill mini-pill--sage">QUIZ AI</span>
+          <span className="mini-pill mini-pill--cobalt">Study utility</span>
+          <span className="mini-pill mini-pill--sage">Quiz AI</span>
         </div>
         <div className="mini-check-list">
           <div className="mini-check-done">✓ Read chapter summary (5m)</div>
@@ -188,7 +188,7 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
     return (
       <div className="mini-page mini-page--ai">
         <div className="mini-page__tags">
-          <span className="mini-pill mini-pill--violet">OPEN-SOURCE AI CREW</span>
+          <span className="mini-pill mini-pill--violet">Open-source AI crew</span>
         </div>
         <div className="mini-pipe-row">
           <span>OpenMOSS<br /><em>Planner</em></span>
@@ -230,8 +230,8 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
     return (
       <div className="mini-page mini-page--cream">
         <div className="mini-page__tags">
-          <span className="mini-pill mini-pill--sage">2700K DESK BRIDGE</span>
-          <span className="mini-pill">SCREEN-AWARE AI</span>
+          <span className="mini-pill mini-pill--sage">2700K desk bridge</span>
+          <span className="mini-pill">Screen-aware AI</span>
         </div>
         <div className="mini-page__h">
           Agents have rooms. <em>Give one a desk.</em>
@@ -247,7 +247,7 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
     return (
       <div className="mini-page mini-page--sage">
         <div className="mini-page__tags">
-          <span className="mini-pill mini-pill--sage">SAFETY APPROVAL GATE</span>
+          <span className="mini-pill mini-pill--sage">Safety approval gate</span>
         </div>
         <div className="mini-page__h">
           “Allow this bot to run a shell command?”
@@ -352,6 +352,7 @@ export default function PadCanvas({
   onDoubleClickPaper,
   onPingGroup,
   pingFocus = null,
+  landedThreadId = null,
   onVotePoll,
 }) {
   const stageRef = useRef(null);
@@ -727,7 +728,7 @@ export default function PadCanvas({
               <g key={link.id}>
                 <path
                   d={curve.d}
-                  className={`pad-edge-path ${active ? 'pad-edge-path--active' : ''}`}
+                  className={`pad-edge-path ${active ? 'pad-edge-path--active' : ''} ${landedThreadId && (link.from === landedThreadId || link.to === landedThreadId) ? 'pad-edge-path--landed' : ''}`}
                 />
                 <circle cx={curve.sx} cy={curve.sy} r="3.5" className="pad-edge-dot" />
                 <circle cx={curve.tx} cy={curve.ty} r="3.5" className="pad-edge-dot" />
@@ -778,7 +779,7 @@ export default function PadCanvas({
         {strangerActive && (
           <>
             <div className="stranger-zone-label" style={{ left: 72, top: 72 }}>
-              <span className="mono-tag mono-tag--sage">YOUR SHARED DESK (MAX 3)</span>
+              <span className="mono-tag mono-tag--sage">Your shared desk (max 3)</span>
             </div>
             <div className="stranger-zone-label" style={{ left: 820, top: 72 }}>
               <button
@@ -818,7 +819,7 @@ export default function PadCanvas({
             <article
               key={t.id}
               data-inspect={`pad-card-${t.specimenId || 'tab'}`}
-              className={`pad-card ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''} ${searchDimmed ? 'pad-card--dimmed' : ''} ${searchMatch ? 'pad-card--match' : ''} ${t.isStrangerCard ? 'pad-card--stranger' : ''}`}
+              className={`pad-card ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''} ${searchDimmed ? 'pad-card--dimmed' : ''} ${searchMatch ? 'pad-card--match' : ''} ${t.isStrangerCard ? 'pad-card--stranger' : ''} ${landedThreadId === t.id ? 'pad-card--landed' : ''}`}
               style={{ left: t.x, top: t.y, width: CARD_W }}
               onPointerDown={(e) => {
                 if (t.isStrangerCard) return;
@@ -947,7 +948,7 @@ export default function PadCanvas({
               key={m.id || m.handle}
               type="button"
               className="group-cursor group-cursor--btn"
-              style={{ left: m.x ?? 620, top: m.y ?? 240 }}
+              style={{ left: 0, top: 0, transform: `translate(${m.x ?? 620}px, ${m.y ?? 240}px)` }}
               title={`Open @${m.handle}'s profile`}
               onClick={(ev) => {
                 ev.stopPropagation();
@@ -1114,7 +1115,7 @@ export default function PadCanvas({
         >
           <div className="group-pulse__head">
             <span className="mono-tag mono-tag--cobalt">
-              <Send size={11} /> QUICK POST TO PAD
+              <Send size={11} /> Quick post to Pad
             </span>
             <button
               type="button"
@@ -1175,7 +1176,7 @@ export default function PadCanvas({
         >
           <div className="group-pulse__head">
             <span className="mono-tag mono-tag--cobalt">
-              <Mic size={11} /> FREE SPATIAL VOICE · LIVE WEBRTC
+              <Mic size={11} /> Free spatial voice, live WebRTC
             </span>
             <button
               type="button"
@@ -1195,7 +1196,7 @@ export default function PadCanvas({
               <div>
                 <strong>Microphone unavailable or permission denied:</strong> {voiceError}
                 <p style={{ margin: '0.25rem 0 0', fontSize: '0.75rem' }}>
-                  Recovery: allow Microphone in your browser address bar settings, then click Retry Mic—or use text Post / Study Room Chat without audio.
+                  Recovery: allow Microphone in your browser address bar settings, then click Retry Mic, or use text Post / Study Room Chat without audio.
                 </p>
               </div>
             </div>
@@ -1244,7 +1245,7 @@ export default function PadCanvas({
         >
           <div className="group-pulse__head">
             <span className="mono-tag mono-tag--cobalt">
-              <Sparkles size={11} /> GROUP PULSE
+              <Sparkles size={11} /> Group pulse
             </span>
             <button
               type="button"
@@ -1270,7 +1271,7 @@ export default function PadCanvas({
                     className={`group-pulse__opt ${voted ? 'group-pulse__opt--voted' : ''}`}
                     onClick={() => onVotePoll?.(opt.id)}
                   >
-                    <span className="group-pulse__bar" style={{ width: `${pct}%` }} />
+                    <span className="group-pulse__bar" style={{ transform: `scaleX(${pct / 100})` }} />
                     <span className="group-pulse__label">{opt.label}</span>
                     <span className="group-pulse__count">{opt.votes.length}</span>
                   </button>

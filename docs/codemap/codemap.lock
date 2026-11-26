@@ -1,0 +1,438 @@
+{
+  "schema": "open-hop-codemap-lock/1",
+  "revision": {
+    "commit": "5a27510dd3037ab97d21288399cd78a4e5494533",
+    "sourceTreeClean": true
+  },
+  "modules": {
+    "about": {
+      "files": [
+        "src/components/AboutView.jsx"
+      ],
+      "digest": "1b22a1bd6b430434fb7a9197e9d35309cba9c077e2ca0410549e3c133d81499f"
+    },
+    "ai-engine": {
+      "files": [
+        "server/ai-orchestrator.mjs",
+        "server/env.mjs",
+        "server/generator.mjs",
+        "server/tab-ai.mjs"
+      ],
+      "digest": "b504f95222a2a50de78c59959e3e341f5707ad76ece01ee8f8e9b00a4cdee0cc"
+    },
+    "api-client": {
+      "files": [
+        "src/lib/api.js"
+      ],
+      "digest": "095133868213a47191546ec06a874a79d9a46b12987d2689407efd6ce1ecf3fd"
+    },
+    "app-shell": {
+      "files": [
+        "index.html",
+        "src/App.jsx",
+        "src/components/StrangerModePanel.jsx",
+        "src/main.jsx",
+        "src/styles/app.css",
+        "src/styles/tokens.css"
+      ],
+      "digest": "122815d91506b10f873364492306b701500df218e8a7c3603a69766491971b10"
+    },
+    "board-store": {
+      "files": [
+        "server/store.mjs"
+      ],
+      "digest": "80f5a26e2a2adfd603bcba443bf75cdd0c00e2dfe966bc7ec47a51816bb05b26"
+    },
+    "box-workstation": {
+      "files": [
+        "src/components/ContextStage.jsx",
+        "src/components/RealTerminal.jsx",
+        "src/components/ThreadSplitModal.jsx"
+      ],
+      "digest": "21b26d31c010d00de6e5b2f9b7e3c5245227d55370a99d4118714008878913af"
+    },
+    "computer-runtime": {
+      "files": [
+        "server/computer-runtime.mjs"
+      ],
+      "digest": "56a3e1bf2a51ddc1b33a9513f3e8e0d3dd15d9e9d3fe3b17fdd6753a95ad82dd"
+    },
+    "docs": {
+      "files": [
+        "README.md",
+        "docs/PRODUCT_VISION.md"
+      ],
+      "digest": "b649a47a5fd8c097c0141804226bb8e25ff0dde63170c6b37866e9d96030deee"
+    },
+    "hop-lab": {
+      "files": [
+        "src/components/HopLabView.jsx"
+      ],
+      "digest": "c41174d0568c6030fadf5c38a1a21d7eddcf5d8b05e6ba84985138ae1d4cbba9"
+    },
+    "http-router": {
+      "files": [
+        "api/index.mjs",
+        "server/crypto.mjs",
+        "server/dev.mjs",
+        "server/index.mjs",
+        "vercel.json",
+        "vite.config.js"
+      ],
+      "digest": "082686e8e886b53e3c8aa6cdb01114633b3b14b5a10bac7f81df2a47965b9a31"
+    },
+    "local-library": {
+      "files": [
+        "public/local-library/study-sprint-intro.mp4",
+        "public/local-library/study-sprint-intro.vtt",
+        "server/local-library.mjs"
+      ],
+      "digest": "5c62819c707413c7eb07c5b8a1c02cd96caaef29c159bf463c1a7d78dc9e4b4b"
+    },
+    "pad-canvas": {
+      "files": [
+        "src/components/PadCanvas.jsx",
+        "src/components/RichText.jsx"
+      ],
+      "digest": "dbea59c4b6ba7f11bb67b56f996125992a714d6ef89d5ba9b54e8b38dc5dddee"
+    },
+    "profiles": {
+      "files": [
+        "src/components/ProfileModal.jsx"
+      ],
+      "digest": "199631e50caf6e4212c948a4e7228bc7d2d55b46e84a1c0e248f87a6374f7688"
+    },
+    "realtime": {
+      "files": [
+        "src/lib/supabase.js"
+      ],
+      "digest": "06b2d72f610f0e3ca66439b464a7e63e2236a392fbad08c472a86490764c2a6d"
+    },
+    "room-manager": {
+      "files": [
+        "server/study-rooms.mjs"
+      ],
+      "digest": "57fdc4efe4e142de50c0eb022e1a0e32d7c68b34fd4051ee29e598fffc736245"
+    },
+    "studio": {
+      "files": [
+        "src/components/DesignOverlay.jsx"
+      ],
+      "digest": "ee9823c9f31a20b94816839e6badb780e635bb502cdf1e9066f815fbae840830"
+    },
+    "study-room": {
+      "files": [
+        "src/components/PanelShell.jsx",
+        "src/components/StudyRoomWorkspace.jsx"
+      ],
+      "digest": "286ec398c44d7fcca6ab41e7a692eb3a2c6ee888fb6c9a005509d128daae4831"
+    },
+    "supabase": {
+      "files": [
+        "supabase/migrations/20261126_study_rooms_rls.sql",
+        "supabase/schema.sql"
+      ],
+      "digest": "83e1b8f77b597af63fbd33a7b399143718800f01d400f6dc55326030e1786930"
+    },
+    "tests": {
+      "files": [
+        "tests/api.test.mjs",
+        "tests/orchestrator-and-guest.test.mjs",
+        "tests/profiles.test.mjs"
+      ],
+      "digest": "7c7887522004f38ec71822b5ac4634b4c6f24abed38ed5b3975068a31ce3d119"
+    },
+    "tooling": {
+      "files": [
+        ".env.example",
+        "package-lock.json",
+        "package.json"
+      ],
+      "digest": "de17042edcba1a0bbfe2da2c6e97cac459924d6717696b4833fdf90fccab9f8e"
+    },
+    "voice-mesh": {
+      "files": [
+        "src/lib/voiceRtc.js"
+      ],
+      "digest": "07779c6d5bb7fdf123dd37b00f02fc550559dc294a4be846fe9786671c78a2d3"
+    }
+  },
+  "files": [
+    {
+      "path": ".env.example",
+      "module": "tooling",
+      "sha256": "52cb983260eaca53e2b3db67ee35c6bdbb27d9370b6010b56a40e4cc4085345c",
+      "bytes": 696
+    },
+    {
+      "path": "README.md",
+      "module": "docs",
+      "sha256": "7c1eb856a4585f824b50f49a0e629fd8266faad0a8f007cbc74840b6384df2c1",
+      "bytes": 2408
+    },
+    {
+      "path": "api/index.mjs",
+      "module": "http-router",
+      "sha256": "c8bce8440fdf5ae403ad2cb46bb28ac35228e3550e6d16c3353b9dc798d7ff34",
+      "bytes": 584
+    },
+    {
+      "path": "docs/PRODUCT_VISION.md",
+      "module": "docs",
+      "sha256": "9a7d446484fa2f51be25781508d07dee5f20660d7e43ffe3dccf46b3b0f172c8",
+      "bytes": 8085
+    },
+    {
+      "path": "index.html",
+      "module": "app-shell",
+      "sha256": "368bbaf6c794f50ae047c88f488ade1ab11d9678fc941c0b42b35db64262ca16",
+      "bytes": 727
+    },
+    {
+      "path": "package-lock.json",
+      "module": "tooling",
+      "sha256": "84557f39b4563e076ef1d6ca4156b02413569c0fbdfbff77b25cb14398bb5888",
+      "bytes": 68099
+    },
+    {
+      "path": "package.json",
+      "module": "tooling",
+      "sha256": "8418b6552c467d3cb6e4f508d9f64ac96b6cb985886933ed3450091112eb6112",
+      "bytes": 845
+    },
+    {
+      "path": "public/local-library/study-sprint-intro.mp4",
+      "module": "local-library",
+      "sha256": "feb72a3813968d630deeb557b547133515c11335a899418996b05ec5c81c6ed5",
+      "bytes": 84591
+    },
+    {
+      "path": "public/local-library/study-sprint-intro.vtt",
+      "module": "local-library",
+      "sha256": "da2f9958479b0341481ad844f0d06ea777bae475b943b0cf90ff59dcb564037e",
+      "bytes": 321
+    },
+    {
+      "path": "server/ai-orchestrator.mjs",
+      "module": "ai-engine",
+      "sha256": "7a5458cc0905fb38c1ec08466b26d477e099f48db1e53f5b9a34b80c8b217b16",
+      "bytes": 13030
+    },
+    {
+      "path": "server/computer-runtime.mjs",
+      "module": "computer-runtime",
+      "sha256": "99f801bba095cb87e76d4cdb111be4a2fa233c53071bd4dbf9e233bbe7dc98e5",
+      "bytes": 27154
+    },
+    {
+      "path": "server/crypto.mjs",
+      "module": "http-router",
+      "sha256": "22c8c761a36cb1019c9fe46f0713c84c90827db2edbc45ba14e6d266ff772078",
+      "bytes": 3209
+    },
+    {
+      "path": "server/dev.mjs",
+      "module": "http-router",
+      "sha256": "1b4c0db878c6f28cf1109a1657326acbbe18321484468f67d93d6f4a3acf11f3",
+      "bytes": 633
+    },
+    {
+      "path": "server/env.mjs",
+      "module": "ai-engine",
+      "sha256": "3529a7ebaf7394690b9a4e76336a43e93c4438bd1c7d0a2ffbba68bcdb0cb59d",
+      "bytes": 4922
+    },
+    {
+      "path": "server/generator.mjs",
+      "module": "ai-engine",
+      "sha256": "11691a3a1ac76f79c4658001604a03d7c2a7559aecfb489d31f54b05af774ca7",
+      "bytes": 17000
+    },
+    {
+      "path": "server/index.mjs",
+      "module": "http-router",
+      "sha256": "ea3c2943d8a87436ac7825bb36926f2699b0479225dbad447ebefbfb5ed9e845",
+      "bytes": 67955
+    },
+    {
+      "path": "server/local-library.mjs",
+      "module": "local-library",
+      "sha256": "87629a17eabea0edbc611c99b24ac68352de2d624ace230f4f96a30eda7c5e19",
+      "bytes": 9892
+    },
+    {
+      "path": "server/store.mjs",
+      "module": "board-store",
+      "sha256": "cb852d0088a1b1963b29099bcbdffe8754f2b82d9c77ae23580cb3acb330befd",
+      "bytes": 62746
+    },
+    {
+      "path": "server/study-rooms.mjs",
+      "module": "room-manager",
+      "sha256": "c5b072bde1ad7512649e91040c039d3c25983fe46192043044ee9c4d8f1d6471",
+      "bytes": 47361
+    },
+    {
+      "path": "server/tab-ai.mjs",
+      "module": "ai-engine",
+      "sha256": "928eca7c69163698739554f5dc2739907d54af982ed8fbf6341b12147a7297c1",
+      "bytes": 8891
+    },
+    {
+      "path": "src/App.jsx",
+      "module": "app-shell",
+      "sha256": "0f1ad7d0b92f5a284c687a70bd0110a60101be75fbfce50e6e269fc9d48282e6",
+      "bytes": 68409
+    },
+    {
+      "path": "src/components/AboutView.jsx",
+      "module": "about",
+      "sha256": "4890aadcf3dccda4c70566cc07a41b5e37d59b204c05ca9050efec9013b576f6",
+      "bytes": 24370
+    },
+    {
+      "path": "src/components/ContextStage.jsx",
+      "module": "box-workstation",
+      "sha256": "4feb2fc453097583ce89ae6d568e6f956f18c162f2f84685c9f560b806957f36",
+      "bytes": 15031
+    },
+    {
+      "path": "src/components/DesignOverlay.jsx",
+      "module": "studio",
+      "sha256": "8b7fe70506b23e13ed0e4c70e8490d5461f101d72448d3a991deca964d60d662",
+      "bytes": 17046
+    },
+    {
+      "path": "src/components/HopLabView.jsx",
+      "module": "hop-lab",
+      "sha256": "90acac0b3d7a831a5283be59395b5a095a1a16635d3c98f1fa8ccd1d13a9d389",
+      "bytes": 28024
+    },
+    {
+      "path": "src/components/PadCanvas.jsx",
+      "module": "pad-canvas",
+      "sha256": "45c0d2eabdfc7b16b1c6247abbe1407cbfda8b5762902a758995de8fb081c4ea",
+      "bytes": 51504
+    },
+    {
+      "path": "src/components/PanelShell.jsx",
+      "module": "study-room",
+      "sha256": "6d7c8c2a78550cea0286d9d2c4203ca2ee42aca7b1c130c2cd51907fb56263af",
+      "bytes": 4869
+    },
+    {
+      "path": "src/components/ProfileModal.jsx",
+      "module": "profiles",
+      "sha256": "0dd8e96efd34fb2d04723130bb9952d55b03bfc159795ca6b8ee1c764b20005e",
+      "bytes": 61310
+    },
+    {
+      "path": "src/components/RealTerminal.jsx",
+      "module": "box-workstation",
+      "sha256": "937c08894acafacf59e969a8a1d99b3f99b2fa0069921a9b2c528c906a264528",
+      "bytes": 7533
+    },
+    {
+      "path": "src/components/RichText.jsx",
+      "module": "pad-canvas",
+      "sha256": "4217e57be9800aa54780874536ec4aee157080f7bcae15668f9ca7e40b31c87c",
+      "bytes": 1445
+    },
+    {
+      "path": "src/components/StrangerModePanel.jsx",
+      "module": "app-shell",
+      "sha256": "f247c16689617294a2f9f5f85e5b6c2ab878081ae53b380e338bcb12010a7c13",
+      "bytes": 5902
+    },
+    {
+      "path": "src/components/StudyRoomWorkspace.jsx",
+      "module": "study-room",
+      "sha256": "05c4fb9027e608b165af2c125bd6714e479386abb6e5c6ed2cbc52c2c05f5ac7",
+      "bytes": 92921
+    },
+    {
+      "path": "src/components/ThreadSplitModal.jsx",
+      "module": "box-workstation",
+      "sha256": "6c60005dc14a1afc4e162e8a34f696d4327bc66478b420ef8f2311e51f80e481",
+      "bytes": 66947
+    },
+    {
+      "path": "src/lib/api.js",
+      "module": "api-client",
+      "sha256": "9dfe9837258eb70d0d04eaf932d80b32a24f9bde377922504bcfae9659f0eb0b",
+      "bytes": 16223
+    },
+    {
+      "path": "src/lib/supabase.js",
+      "module": "realtime",
+      "sha256": "ab3c30467f166a333de70bb914a9b279bd69e94e79698ff569514f998942e4fb",
+      "bytes": 10472
+    },
+    {
+      "path": "src/lib/voiceRtc.js",
+      "module": "voice-mesh",
+      "sha256": "7fd9831f68fd4a154a67c7a629979df9da6e20537e14dd456c12958566033398",
+      "bytes": 7331
+    },
+    {
+      "path": "src/main.jsx",
+      "module": "app-shell",
+      "sha256": "c32812316e1119f3a62aba36122651d445da661115f64ffe0213058b3f934869",
+      "bytes": 267
+    },
+    {
+      "path": "src/styles/app.css",
+      "module": "app-shell",
+      "sha256": "d5b94372be35a7fae13b494f2645b6c83e2e451d63a9777325813ec5f184b2a6",
+      "bytes": 118305
+    },
+    {
+      "path": "src/styles/tokens.css",
+      "module": "app-shell",
+      "sha256": "fa5240422c1d1b68259540f20e2fb0927d7153942e61967115cdc565dc31f15d",
+      "bytes": 4076
+    },
+    {
+      "path": "supabase/migrations/20261126_study_rooms_rls.sql",
+      "module": "supabase",
+      "sha256": "7f9ca0370721dec806b676f65246f3e6e6e30bcdae53af63f953c819b5ec392e",
+      "bytes": 8705
+    },
+    {
+      "path": "supabase/schema.sql",
+      "module": "supabase",
+      "sha256": "e1ef01cb25f330b5aa9beec7fce60ef9ac1a91616e44ee900701fcaee705b6e7",
+      "bytes": 7593
+    },
+    {
+      "path": "tests/api.test.mjs",
+      "module": "tests",
+      "sha256": "f66fa19e1702a0014d9a5a71df285be9cae4b7471f31abc671958196b7ffe5cc",
+      "bytes": 20507
+    },
+    {
+      "path": "tests/orchestrator-and-guest.test.mjs",
+      "module": "tests",
+      "sha256": "d417d6652ce592d3cfffa782573665847cfe61dcbac03747fb4e4d3de6b36177",
+      "bytes": 5901
+    },
+    {
+      "path": "tests/profiles.test.mjs",
+      "module": "tests",
+      "sha256": "049bf30a3e1669cab562b6e9c7f1f4a1ddd5e8c3a524550ba096ad54a6c8ed86",
+      "bytes": 5177
+    },
+    {
+      "path": "vercel.json",
+      "module": "http-router",
+      "sha256": "4c017438a31f2c348381abd110178d3f5547ee95f00eba4cde5ec69ebf194c22",
+      "bytes": 632
+    },
+    {
+      "path": "vite.config.js",
+      "module": "http-router",
+      "sha256": "d1e18192ccf0750e23697623663340eef8cae5e6fa3c91f41f554d9e0bf6687e",
+      "bytes": 436
+    }
+  ]
+}
