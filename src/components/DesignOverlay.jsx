@@ -4,14 +4,14 @@ import { fetchOverlayStatus, generateVariants } from '../lib/api';
 import RichText from './RichText';
 
 const DEFAULT_TOKENS = {
-  '--color-bg': '#f4e9cf',
-  '--color-surface': '#fffdf6',
-  '--color-surface-2': '#eadbc0',
+  '--color-bg': '#f5efe2',
+  '--color-surface': '#fffdf9',
+  '--color-surface-2': '#ebe3d2',
   '--color-accent-strong': '#b82914',
-  '--color-ink': '#090406',
-  '--radius-card': '22px',
-  '--stroke-pop': '2px',
-  '--shadow-offset': '4px',
+  '--color-ink': '#141210',
+  '--radius-card': '18px',
+  '--stroke-pop': '1.5px',
+  '--shadow-offset': '2px',
 };
 
 function applyTokensToRoot(tokens) {
@@ -263,7 +263,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
                       <Wand2 size={14} /> {genBusy ? 'Generating…' : 'Generate 3 Variants'}
                     </button>
                     <button type="button" className="btn btn-sm" onClick={resetTokens}>
-                      <RotateCcw size={13} /> Reset Pop-Clay
+                      <RotateCcw size={13} /> Reset Studio
                     </button>
                   </div>
                 </form>
@@ -317,10 +317,10 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
               <>
                 <div style={{ display: 'grid', gap: '0.6rem' }}>
                   {[
-                    { key: '--color-bg', label: 'Studio Field (--color-bg)', type: 'color' },
-                    { key: '--color-surface', label: 'Clay Card (--color-surface)', type: 'color' },
-                    { key: '--color-accent-strong', label: 'Primary CTA (--color-accent-strong)', type: 'color' },
-                    { key: '--color-ink', label: 'Pop Ink (--color-ink)', type: 'color' },
+                    { key: '--color-bg', label: 'Drafting Paper (--color-bg)', type: 'color' },
+                    { key: '--color-surface', label: 'Instrument Card (--color-surface)', type: 'color' },
+                    { key: '--color-accent-strong', label: 'Signal CTA (--color-accent-strong)', type: 'color' },
+                    { key: '--color-ink', label: 'Graphite Ink (--color-ink)', type: 'color' },
                   ].map((item) => (
                     <label
                       key={item.key}
@@ -338,7 +338,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
                         type="color"
                         value={tokens[item.key]}
                         onChange={(e) => updateToken(item.key, e.target.value)}
-                        style={{ width: 42, height: 32, border: '2px solid #090406', borderRadius: 8, cursor: 'pointer' }}
+                        style={{ width: 40, height: 30, border: '1px solid var(--color-line-med)', borderRadius: 8, cursor: 'pointer', background: 'transparent' }}
                       />
                     </label>
                   ))}
@@ -348,18 +348,18 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
                     <input
                       type="range"
                       min="6"
-                      max="32"
+                      max="28"
                       value={parseInt(tokens['--radius-card'], 10)}
                       onChange={(e) => updateToken('--radius-card', `${e.target.value}px`)}
                     />
                   </label>
 
                   <label style={{ display: 'grid', gap: '0.2rem', fontSize: '0.82rem', fontWeight: 600 }}>
-                    <span>Comic Shadow Offset ({tokens['--shadow-offset']})</span>
+                    <span>Tactile Shadow Offset ({tokens['--shadow-offset']})</span>
                     <input
                       type="range"
                       min="0"
-                      max="8"
+                      max="6"
                       value={parseInt(tokens['--shadow-offset'], 10)}
                       onChange={(e) => updateToken('--shadow-offset', `${e.target.value}px`)}
                     />
@@ -413,11 +413,14 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
       <div className="overlay-fab" data-overlay-ui="true">
         <button
           type="button"
-          className={`btn ${open ? 'btn-ink--active' : 'btn-ink'}`}
+          className={`overlay-fab__btn ${open ? 'overlay-fab__btn--open' : ''}`}
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
+          title="Open AI Design & Token Studio (⌘.)"
         >
-          <Wand2 size={16} /> {open ? 'Hide Overlay' : 'Design Overlay'} <span style={{ opacity: 0.72, fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}>⌘.</span>
+          <Wand2 size={14} />
+          <span>{open ? 'Hide Studio' : 'Tokens'}</span>
+          <kbd className="overlay-fab__kbd">⌘.</kbd>
         </button>
       </div>
     </>

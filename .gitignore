@@ -6,3 +6,4 @@ data/
 preview-*.png
 .DS_Store
 .vercel/
+.vercel

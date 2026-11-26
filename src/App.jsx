@@ -792,7 +792,7 @@ export default function App() {
                                   height: 22,
                                   borderRadius: '50%',
                                   background: hex,
-                                  border: colorInput === hex ? '3px solid #090406' : '1.5px solid #090406',
+                                  border: colorInput === hex ? '2.5px solid var(--color-ink)' : '1px solid var(--color-line-med)',
                                   cursor: 'pointer',
                                 }}
                               />
@@ -874,6 +874,7 @@ export default function App() {
             lanes={board.lanes}
             links={board.links}
             pins={board.pins}
+            approvals={board.approvals || []}
             room={board.room}
             maxComputers={board.maxComputers || 20}
             user={user}

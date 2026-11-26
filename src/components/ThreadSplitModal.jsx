@@ -7,7 +7,6 @@ import {
   X,
   Send,
   MapPin,
-  Cpu,
   Zap,
   Globe,
   FolderOpen,
@@ -24,28 +23,29 @@ import {
   FilePlus2,
   Save,
   ClipboardList,
+  SlidersHorizontal,
 } from 'lucide-react';
 import ContextStage from './ContextStage';
 import RichText from './RichText';
 
-const QUICK_EMOJIS = ['✨', '👏', '🔥', '👀'];
+const QUICK_REACTIONS = ['+1', 'Seen', 'Ship'];
 
 const QUICK_PROMPTS = [
-  { label: 'Snapshot Page', cmd: 'snapshot this page' },
-  { label: 'List Files', cmd: 'list workspace files' },
-  { label: 'Fetch Example.com', cmd: 'go to https://example.com' },
-  { label: 'Run Shell ls', cmd: 'run ls' },
+  { label: 'Snapshot', cmd: 'snapshot this page' },
+  { label: 'List files', cmd: 'list workspace files' },
+  { label: 'example.com', cmd: 'go to https://example.com' },
+  { label: 'Shell ls', cmd: 'run ls' },
 ];
 
 const QUICK_SHELL = ['ls', 'pwd', 'cat README.md', 'uname', 'env'];
 
 function formatAgo(ts) {
   const diff = Math.max(0, Math.floor((Date.now() - ts) / 60000));
-  if (diff < 1) return 'just now';
-  if (diff < 60) return `${diff}m ago`;
+  if (diff < 1) return 'now';
+  if (diff < 60) return `${diff}m`;
   const hrs = Math.floor(diff / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
+  if (hrs < 24) return `${hrs}h`;
+  return `${Math.floor(hrs / 24)}d`;
 }
 
 export default function ThreadSplitModal({
@@ -81,8 +81,9 @@ export default function ThreadSplitModal({
   const [cmdInput, setCmdInput] = useState('');
   const [activePinId, setActivePinId] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [showMetaPop, setShowMetaPop] = useState(false);
 
-  // OpenBot 4-tab Computer Workbench state
+  // 4-tab Computer Workbench state
   const [workbenchTab, setWorkbenchTab] = useState('browser'); // 'browser' | 'files' | 'shell' | 'audit'
   const [browserSubView, setBrowserSubView] = useState('live'); // 'live' | 'pins'
   const [urlInput, setUrlInput] = useState('');
@@ -100,10 +101,7 @@ export default function ThreadSplitModal({
   const [handoffNote, setHandoffNote] = useState('');
   const [selectedSkillId, setSelectedSkillId] = useState('');
 
-  const fileNames = useMemo(
-    () => Object.keys(thread?.files || {}).sort(),
-    [thread?.files]
-  );
+  const fileNames = useMemo(() => Object.keys(thread?.files || {}).sort(), [thread?.files]);
 
   const peerComputers = useMemo(
     () => allThreads.filter((t) => thread && t.id !== thread.id),
@@ -113,6 +111,7 @@ export default function ThreadSplitModal({
   useEffect(() => {
     if (!thread) return;
     setUrlInput(thread.browser?.url || thread.contextUrl || 'https://example.com');
+    setShowMetaPop(false);
     const firstFile = Object.keys(thread.files || {}).sort()[0] || '';
     setSelectedFile((prev) => (prev && thread.files?.[prev] !== undefined ? prev : firstFile));
     setFileDraft((prev) => {
@@ -273,7 +272,7 @@ export default function ThreadSplitModal({
       );
       if (res?.waiting) {
         setShellOutput(
-          `⏸ PAUSED BY OPENBOT POLICY GATE (${res.approval?.id})\n${res.approval?.reason}\nApprove or deny in the banner above.`
+          `PAUSED BY POLICY GATE (${res.approval?.id})\n${res.approval?.reason}\nReview in the approval bar above.`
         );
       } else if (res?.result) {
         const out = [res.result.stdout, res.result.stderr].filter(Boolean).join('\n');
@@ -313,132 +312,147 @@ export default function ThreadSplitModal({
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={thread.title} onClick={onClose}>
       <div className="split-shell" onClick={(e) => e.stopPropagation()}>
-        {/* TOPBAR: Computer Identity, OpenBot Lifecycle & Human/Bot Takeover */}
-        <div className="split-topbar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <span className={`mono-tag ${computerState === 'running' ? 'mono-tag--cobalt' : ''}`}>
-              <Cpu size={12} /> {thread.computerId || 'VM-01'} · {computerState.toUpperCase()}
+        {/* SINGLE CALM WORKSTATION HEADER */}
+        <header className="split-topbar">
+          <div className="split-topbar__id">
+            <span className="pad-vm-badge">
+              <i
+                className={`pad-vm-dot ${
+                  computerState === 'stopped'
+                    ? 'pad-vm-dot--stopped'
+                    : control.holder === 'human' || pendingApprovals.length > 0
+                      ? 'pad-vm-dot--warn'
+                      : 'pad-vm-dot--running'
+                }`}
+              />
+              {thread.computerId || 'VM-01'}
             </span>
-            <span className={`mono-tag ${control.holder === 'human' ? 'mono-tag--warn' : 'mono-tag--sage'}`}>
-              {control.holder === 'human' ? (
-                <>
-                  <Hand size={12} /> HUMAN WHEEL{control.heldBy ? ` (@${control.heldBy})` : ''}
-                </>
-              ) : (
-                <>
-                  <Bot size={12} /> BOT READY · {thread.harnessId || 'open-hop-native'}
-                </>
-              )}
-            </span>
-            <strong style={{ fontSize: '1.02rem', letterSpacing: '-0.02em' }}>{thread.title}</strong>
+            <h2 className="split-topbar__title">{thread.title}</h2>
+            <span className="mono-tag">{thread.harnessId || 'open-hop-native'}</span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+          <div className="split-topbar__controls">
             {onComputerControl && (
               <button
                 type="button"
-                className={`btn btn-sm ${control.holder === 'human' ? 'btn-primary' : 'btn-ink'}`}
+                className={`btn btn-sm ${control.holder === 'human' ? 'btn-warn' : 'btn-ink'}`}
                 disabled={busy}
                 onClick={() =>
                   onComputerControl(thread.id, control.holder === 'human' ? 'release' : 'take')
                 }
                 title={
                   control.holder === 'human'
-                    ? 'Release manual control back to the agent'
-                    : 'Take the wheel — pauses autonomous agent actions while you drive'
+                    ? 'Release manual control back to the autonomous agent'
+                    : 'Take manual control — pauses autonomous agent actions'
                 }
               >
-                {control.holder === 'human' ? <Bot size={14} /> : <Hand size={14} />}
+                {control.holder === 'human' ? <Bot size={13} /> : <Hand size={13} />}
                 {control.holder === 'human' ? 'Release to Bot' : 'Take Wheel'}
               </button>
             )}
 
             {onComputerLifecycle && (
-              <>
+              <div className="segmented-mini" role="group" aria-label="Computer lifecycle">
                 <button
                   type="button"
-                  className="btn btn-sm"
+                  className="segmented-mini__btn"
                   disabled={busy}
                   onClick={() =>
                     onComputerLifecycle(thread.id, computerState === 'running' ? 'stop' : 'start')
                   }
-                  title={computerState === 'running' ? 'Stop this computer' : 'Start this computer'}
+                  title={computerState === 'running' ? 'Stop computer' : 'Start computer'}
                 >
-                  {computerState === 'running' ? <Square size={13} /> : <Play size={13} />}
-                  {computerState === 'running' ? 'Stop' : 'Start'}
+                  {computerState === 'running' ? <Square size={12} /> : <Play size={12} />}
+                  <span>{computerState === 'running' ? 'Stop' : 'Start'}</span>
                 </button>
                 <button
                   type="button"
-                  className="btn btn-sm"
+                  className="segmented-mini__btn"
                   disabled={busy}
                   onClick={() => onComputerLifecycle(thread.id, 'reset')}
                   title="Reset browser profile and workspace files"
                 >
-                  <RotateCcw size={13} /> Reset
+                  <RotateCcw size={12} />
                 </button>
-              </>
+              </div>
             )}
 
-            <select
-              aria-label="Move computer to lane"
-              className="field-select"
-              style={{ width: 'auto', minHeight: '34px', padding: '0.2rem 0.55rem', fontSize: '0.8rem' }}
-              value={thread.laneId}
-              disabled={!user}
-              onChange={(e) => onMoveLane(thread.id, e.target.value)}
-            >
-              {lanes.map((lane) => (
-                <option key={lane.id} value={lane.id}>
-                  Lane: {lane.title}
-                </option>
-              ))}
-            </select>
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-expanded={showMetaPop}
+                onClick={() => setShowMetaPop((v) => !v)}
+                title="Card lane, pin, star & resolution"
+              >
+                <SlidersHorizontal size={13} />
+              </button>
 
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={!user}
-              aria-pressed={thread.pinned}
-              onClick={() => onTogglePinThread(thread.id, !thread.pinned)}
-              title="Pin computer"
-            >
-              <Pin size={13} />
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={!user}
-              aria-pressed={Boolean(isStarred)}
-              onClick={() => onToggleStar(thread.id)}
-              title="Star computer"
-            >
-              <Star size={13} /> {thread.starredBy?.length || 0}
-            </button>
-
-            <button
-              type="button"
-              className="btn btn-sm"
-              disabled={!user}
-              onClick={() => onToggleState(thread.id, thread.state === 'OPEN' ? 'RESOLVED' : 'OPEN')}
-            >
-              <CheckCircle2 size={13} /> {thread.state === 'OPEN' ? 'Resolve' : 'Reopen'}
-            </button>
+              {showMetaPop && (
+                <div className="pad-popover" style={{ width: 236 }}>
+                  <div style={{ display: 'grid', gap: '0.55rem' }}>
+                    <span className="brand-eyebrow">COMPUTER CARD DETAILS</span>
+                    <select
+                      aria-label="Move computer to lane"
+                      className="field-select"
+                      style={{ minHeight: '34px', fontSize: '0.8rem' }}
+                      value={thread.laneId}
+                      disabled={!user}
+                      onChange={(e) => onMoveLane(thread.id, e.target.value)}
+                    >
+                      {lanes.map((lane) => (
+                        <option key={lane.id} value={lane.id}>
+                          Lane: {lane.title}
+                        </option>
+                      ))}
+                    </select>
+                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={!user}
+                        aria-pressed={thread.pinned}
+                        onClick={() => onTogglePinThread(thread.id, !thread.pinned)}
+                      >
+                        <Pin size={12} /> {thread.pinned ? 'Pinned' : 'Pin'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={!user}
+                        aria-pressed={Boolean(isStarred)}
+                        onClick={() => onToggleStar(thread.id)}
+                      >
+                        <Star size={12} /> {thread.starredBy?.length || 0}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={!user}
+                        onClick={() => onToggleState(thread.id, thread.state === 'OPEN' ? 'RESOLVED' : 'OPEN')}
+                      >
+                        <CheckCircle2 size={12} /> {thread.state === 'OPEN' ? 'Resolve' : 'Reopen'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
 
             <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close computer sheet">
-              <X size={16} />
+              <X size={15} />
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* FAIL-CLOSED OPENBOT APPROVAL GATE BANNER */}
+        {/* FAIL-CLOSED APPROVAL GATE BANNER (only shown when human sign-off is required) */}
         {pendingApprovals.length > 0 && (
           <div className="approval-banner" role="alert">
             {pendingApprovals.map((apr) => (
               <div key={apr.id} className="approval-banner__row">
                 <div className="approval-banner__info">
                   <span className="mono-tag mono-tag--warn">
-                    <ShieldAlert size={12} /> APPROVAL REQUIRED · {apr.action}
+                    <ShieldAlert size={12} /> APPROVAL GATE · {apr.action}
                   </span>
                   <strong>{apr.reason}</strong>
                   <code>{apr.argsPreview}</code>
@@ -482,38 +496,8 @@ export default function ThreadSplitModal({
           </div>
         )}
 
-        {/* AGENT HARNESS COMMAND BAR (Zero-Friction Live Execution) */}
-        <form className="vm-command-bar" onSubmit={handleRunCommand}>
-          <span className="vm-command-bar__label">
-            <Zap size={13} /> {thread.computerId || 'VM-01'} Agent
-          </span>
-          <input
-            className="vm-command-bar__input"
-            value={cmdInput}
-            onChange={(e) => setCmdInput(e.target.value)}
-            disabled={busy}
-            placeholder={`Tell ${thread.computerId || 'VM-01'} to browse a URL, edit files, or run a shell command…`}
-          />
-          <button type="submit" className="btn btn-sm btn-primary" disabled={busy || !cmdInput.trim()}>
-            {busy ? 'Running…' : 'Run Live'}
-          </button>
-          <div className="vm-quick-chips">
-            {QUICK_PROMPTS.map((q) => (
-              <button
-                key={q.label}
-                type="button"
-                className="vm-quick-chip"
-                disabled={busy}
-                onClick={() => handleQuickPrompt(q.cmd)}
-              >
-                {q.label}
-              </button>
-            ))}
-          </div>
-        </form>
-
         <div className="split-body">
-          {/* LEFT PANE: 4-TAB OPENBOT COMPUTER WORKBENCH */}
+          {/* LEFT PANE: 4-TAB OPENBOT COMPUTER WORKBENCH + DOCKED AGENT COMMAND BAR */}
           <div className="workbench-pane">
             <div className="workbench-tabs" role="tablist" aria-label="Computer workbench">
               <button
@@ -523,7 +507,7 @@ export default function ThreadSplitModal({
                 className={`workbench-tab ${workbenchTab === 'browser' ? 'workbench-tab--active' : ''}`}
                 onClick={() => setWorkbenchTab('browser')}
               >
-                <Globe size={13} /> Browser Engine
+                <Globe size={13} /> Browser
               </button>
               <button
                 type="button"
@@ -554,12 +538,12 @@ export default function ThreadSplitModal({
               </button>
             </div>
 
-            {/* TAB 1: LIVE BROWSER ENGINE + SPATIAL PINS STAGE */}
+            {/* TAB 1: LIVE BROWSER ENGINE + SPATIAL PINS */}
             {workbenchTab === 'browser' && (
               <div className="workbench-content">
-                <form className="browser-urlbar" onSubmit={handleNavigate}>
+                <form className="wb-urlbar" onSubmit={handleNavigate}>
                   <input
-                    className="field-input browser-urlbar__input"
+                    className="field-input wb-urlbar__input"
                     value={urlInput}
                     onChange={(e) => setUrlInput(e.target.value)}
                     placeholder="https://example.com"
@@ -575,14 +559,14 @@ export default function ThreadSplitModal({
                     onClick={handleSnapshot}
                     title="Capture live DOM snapshot"
                   >
-                    <RefreshCw size={13} /> Snapshot
+                    <RefreshCw size={12} /> Snapshot
                   </button>
                   <button
                     type="button"
                     className={`btn btn-sm ${browserSubView === 'pins' ? 'btn-ink' : ''}`}
                     onClick={() => setBrowserSubView((v) => (v === 'live' ? 'pins' : 'live'))}
                   >
-                    <MapPin size={13} /> {browserSubView === 'live' ? `Spatial Pins (${threadPins.length})` : 'Live DOM'}
+                    <MapPin size={12} /> {browserSubView === 'live' ? `Pins (${threadPins.length})` : 'Live DOM'}
                   </button>
                 </form>
 
@@ -611,7 +595,6 @@ export default function ThreadSplitModal({
                         <span className="mono-tag mono-tag--cobalt">
                           SNAP #{thread.browser?.snapshotId || 1}
                         </span>
-                        <span className="mono-tag">{thread.browser?.engine || 'open-hop-http-dom'}</span>
                       </div>
                     </div>
 
@@ -621,7 +604,7 @@ export default function ThreadSplitModal({
 
                     <div className="browser-viewport__section">
                       <span className="brand-eyebrow">
-                        INTERACTIVE DOM REFS ({(thread.browser?.refs || []).length}) — CLICK TO NAVIGATE / INTERACT
+                        DOM REFS ({(thread.browser?.refs || []).length}) — CLICK TO INTERACT
                       </span>
                       <div className="dom-ref-grid">
                         {(thread.browser?.refs || []).length > 0 ? (
@@ -641,7 +624,7 @@ export default function ThreadSplitModal({
                           ))
                         ) : (
                           <span className="browser-empty-hint">
-                            Enter any public https:// URL above and click <strong>Go</strong> to fetch live DOM refs (SSRF-protected).
+                            Enter any public https:// URL above and click <strong>Go</strong> to inspect live DOM refs.
                           </span>
                         )}
                       </div>
@@ -650,7 +633,7 @@ export default function ThreadSplitModal({
                     <div className="browser-viewport__section">
                       <span className="brand-eyebrow">LIVE PAGE EXTRACT</span>
                       <pre className="browser-extract">
-                        {thread.browser?.textPreview || 'No snapshot text yet. Click Snapshot or Go.'}
+                        {thread.browser?.textPreview || 'No snapshot captured yet.'}
                       </pre>
                     </div>
                   </div>
@@ -658,7 +641,7 @@ export default function ThreadSplitModal({
               </div>
             )}
 
-            {/* TAB 2: PER-COMPUTER SANDBOXED WORKSPACE FILES */}
+            {/* TAB 2: WORKSPACE FILES */}
             {workbenchTab === 'files' && (
               <div className="workbench-content">
                 <form className="files-newbar" onSubmit={handleCreateNewFile}>
@@ -693,7 +676,7 @@ export default function ThreadSplitModal({
                       </button>
                     ))}
                     {fileNames.length === 0 && (
-                      <span className="browser-empty-hint">No files in workspace.</span>
+                      <span className="browser-empty-hint">No workspace files yet.</span>
                     )}
                   </div>
 
@@ -706,7 +689,7 @@ export default function ThreadSplitModal({
                         disabled={busy || !perms.files || !selectedFile}
                         onClick={handleSaveFile}
                       >
-                        <Save size={13} /> Save to {thread.computerId}
+                        <Save size={13} /> Save
                       </button>
                     </div>
                     <textarea
@@ -721,34 +704,33 @@ export default function ThreadSplitModal({
               </div>
             )}
 
-            {/* TAB 3: SANDBOXED SHELL, OPENBOT POLICY, HARNESS, HANDOFF & SKILLS */}
+            {/* TAB 3: SHELL, POLICY, HARNESS, HANDOFF & SKILLS */}
             {workbenchTab === 'shell' && (
               <div className="workbench-content workbench-scroll">
-                {/* Sandboxed Shell */}
                 <div className="wb-card">
                   <div className="wb-card__head">
                     <span className="brand-eyebrow">SANDBOXED SHELL · {thread.computerId}</span>
-                    <div style={{ display: 'flex', gap: '0.3rem' }}>
+                    <div className="segmented-mini">
                       <button
                         type="button"
-                        className={`vm-quick-chip ${shellActor === 'owner' ? 'vm-quick-chip--active' : ''}`}
+                        className={`segmented-mini__btn ${shellActor === 'owner' ? 'segmented-mini__btn--active' : ''}`}
                         onClick={() => setShellActor('owner')}
                       >
-                        Run as Owner
+                        Owner
                       </button>
                       <button
                         type="button"
-                        className={`vm-quick-chip ${shellActor === 'agent' ? 'vm-quick-chip--active' : ''}`}
+                        className={`segmented-mini__btn ${shellActor === 'agent' ? 'segmented-mini__btn--active' : ''}`}
                         onClick={() => setShellActor('agent')}
-                        title="Simulates an autonomous agent shell call (triggers approval gate if enabled)"
+                        title="Simulate autonomous agent call to test fail-closed approval gate"
                       >
-                        Test Agent Gate
+                        Agent Gate
                       </button>
                     </div>
                   </div>
-                  <form className="browser-urlbar" onSubmit={handleRunShell}>
+                  <form className="wb-urlbar" onSubmit={handleRunShell}>
                     <input
-                      className="field-input browser-urlbar__input"
+                      className="field-input wb-urlbar__input"
                       value={shellInput}
                       onChange={(e) => setShellInput(e.target.value)}
                       placeholder="ls, cat README.md, grep ..., echo ..., wc README.md"
@@ -771,14 +753,13 @@ export default function ThreadSplitModal({
                     ))}
                   </div>
                   <pre className="shell-console">
-                    {shellOutput || '$ Ready. Try "ls", "cat README.md", or switch to "Test Agent Gate" to trigger fail-closed approval.'}
+                    {shellOutput || '$ Ready. Switch to "Agent Gate" and run "ls" to verify fail-closed approval.'}
                   </pre>
                 </div>
 
-                {/* OpenBot Per-Computer Permissions & Harness Selector */}
                 <div className="wb-card">
                   <div className="wb-card__head">
-                    <span className="brand-eyebrow">OPENBOT HARNESS &amp; PERMISSION POLICY</span>
+                    <span className="brand-eyebrow">HARNESS &amp; PERMISSIONS</span>
                     <select
                       aria-label="Select agent harness"
                       className="field-select"
@@ -794,7 +775,7 @@ export default function ThreadSplitModal({
                         : [{ id: 'open-hop-native', name: 'Open Hop Native' }]
                       ).map((h) => (
                         <option key={h.id} value={h.id}>
-                          {h.name} ({h.protocol || 'AG-UI'})
+                          {h.name}
                         </option>
                       ))}
                     </select>
@@ -805,7 +786,7 @@ export default function ThreadSplitModal({
                       { key: 'browser', label: 'Browser Engine' },
                       { key: 'files', label: 'Workspace Files' },
                       { key: 'shell', label: 'Sandboxed Shell' },
-                      { key: 'requireApprovalForShell', label: 'Require Approval (Shell)' },
+                      { key: 'requireApprovalForShell', label: 'Gate Agent Shell' },
                     ].map((item) => (
                       <label key={item.key} className="policy-toggle">
                         <input
@@ -822,34 +803,33 @@ export default function ThreadSplitModal({
                   </div>
                 </div>
 
-                {/* Bot-to-Bot / Computer-to-Computer Handoff */}
                 <div className="wb-card">
                   <span className="brand-eyebrow">
-                    <ArrowRightLeft size={12} /> BOT-TO-BOT COMPUTER HANDOFF
+                    <ArrowRightLeft size={12} /> COMPUTER-TO-COMPUTER HANDOFF
                   </span>
                   {peerComputers.length > 0 ? (
                     <form className="handoff-form" onSubmit={handleHandoff}>
                       <select
                         className="field-select"
-                        style={{ minHeight: '34px', fontSize: '0.8rem' }}
+                        style={{ minHeight: '34px', fontSize: '0.8rem', width: 'auto' }}
                         value={handoffTarget}
                         onChange={(e) => setHandoffTarget(e.target.value)}
                       >
                         {peerComputers.map((p) => (
                           <option key={p.id} value={p.id}>
-                            Target: {p.computerId} — {p.title}
+                            {p.computerId} · {p.title.slice(0, 26)}
                           </option>
                         ))}
                       </select>
                       <input
                         className="field-input"
                         style={{ minHeight: '34px' }}
-                        placeholder="Handoff instruction (syncs browser extract & file)…"
+                        placeholder="Handoff note (syncs browser extract & file)…"
                         value={handoffNote}
                         onChange={(e) => setHandoffNote(e.target.value)}
                       />
-                      <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>
-                        Handoff Context
+                      <button type="submit" className="btn btn-sm btn-ink" disabled={busy}>
+                        Handoff
                       </button>
                     </form>
                   ) : (
@@ -857,11 +837,10 @@ export default function ThreadSplitModal({
                   )}
                 </div>
 
-                {/* Run Learned Skill */}
                 {skills.length > 0 && (
                   <div className="wb-card">
                     <span className="brand-eyebrow">
-                      <Sparkles size={12} /> REPLAY LEARNED SKILL ON {thread.computerId}
+                      <Sparkles size={12} /> REPLAY LEARNED SKILL
                     </span>
                     <div className="handoff-form">
                       <select
@@ -882,7 +861,7 @@ export default function ThreadSplitModal({
                         disabled={busy || !selectedSkillId}
                         onClick={handleRunSelectedSkill}
                       >
-                        <Play size={13} /> Run Skill
+                        <Play size={12} /> Run Skill
                       </button>
                     </div>
                   </div>
@@ -890,7 +869,7 @@ export default function ThreadSplitModal({
               </div>
             )}
 
-            {/* TAB 4: APPEND-ONLY OPENBOT AUDIT TRAIL */}
+            {/* TAB 4: APPEND-ONLY AUDIT LOG */}
             {workbenchTab === 'audit' && (
               <div className="workbench-content workbench-scroll">
                 <div className="audit-list">
@@ -918,24 +897,57 @@ export default function ThreadSplitModal({
                   ))}
                   {computerAudit.length === 0 && (
                     <span className="browser-empty-hint">
-                      Audit entries will appear here as actions, permissions, and handoffs run on {thread.computerId}.
+                      Actions, policy changes, and handoffs on {thread.computerId} record here automatically.
                     </span>
                   )}
                 </div>
               </div>
             )}
+
+            {/* DOCKED AGENT COMMAND BAR (Screen above, command line below) */}
+            <form className="vm-command-bar" onSubmit={handleRunCommand}>
+              <div className="vm-command-bar__row">
+                <span className="vm-command-bar__label">
+                  <Zap size={12} /> Agent
+                </span>
+                <input
+                  className="vm-command-bar__input"
+                  value={cmdInput}
+                  onChange={(e) => setCmdInput(e.target.value)}
+                  disabled={busy}
+                  placeholder={`Command ${thread.computerId || 'VM-01'} (browse URL, inspect files, or run shell)…`}
+                />
+                <button type="submit" className="btn btn-sm btn-primary" disabled={busy || !cmdInput.trim()}>
+                  {busy ? 'Running…' : 'Run'}
+                </button>
+              </div>
+              <div className="vm-quick-chips">
+                {QUICK_PROMPTS.map((q) => (
+                  <button
+                    key={q.label}
+                    type="button"
+                    className="vm-quick-chip"
+                    disabled={busy}
+                    onClick={() => handleQuickPrompt(q.cmd)}
+                  >
+                    {q.label}
+                  </button>
+                ))}
+              </div>
+            </form>
           </div>
 
-          {/* RIGHT PANE: LIVE MULTIPLAYER GROUP THREAD */}
+          {/* RIGHT PANE: GROUP CO-PILOT THREAD */}
           <div className="thread-pane">
             <div className="thread-messages">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div className="thread-messages__head">
                 <span className="brand-eyebrow">
-                  {thread.messages.length} {thread.messages.length === 1 ? 'NOTE' : 'NOTES'} · {threadPins.length} PINS
+                  GROUP THREAD · {thread.messages.length} {thread.messages.length === 1 ? 'NOTE' : 'NOTES'}
+                  {threadPins.length > 0 ? ` · ${threadPins.length} PINS` : ''}
                 </span>
                 {activePinId && (
                   <button type="button" className="btn btn-sm" onClick={() => setActivePinId(null)}>
-                    Clear pin highlight
+                    Clear pin
                   </button>
                 )}
               </div>
@@ -947,15 +959,15 @@ export default function ThreadSplitModal({
                   <article
                     key={msg.id}
                     className={`msg-bubble ${isResolution ? 'msg-bubble--resolved' : ''}`}
-                    style={isHighlightedPin ? { outline: '3px solid var(--pop-cobalt)' } : undefined}
+                    style={isHighlightedPin ? { outline: '2px solid var(--pop-cobalt)' } : undefined}
                   >
                     <div className="msg-head">
                       <div className="msg-author">
-                        <span className="avatar-dot" style={{ background: msg.author?.color || '#090406' }}>
+                        <span className="avatar-dot" style={{ background: msg.author?.color || '#141210' }}>
                           {(msg.author?.handle || '?').slice(0, 2).toUpperCase()}
                         </span>
                         <span>@{msg.author?.handle}</span>
-                        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: 'var(--color-muted)' }}>
+                        <span className="msg-meta">
                           {msg.author?.role} · {formatAgo(msg.createdAt)}
                         </span>
                       </div>
@@ -963,28 +975,31 @@ export default function ThreadSplitModal({
                     </div>
 
                     {msg.pinRef && (
-                      <div style={{ marginBottom: '0.4rem' }}>
+                      <div style={{ marginBottom: '0.35rem' }}>
                         <span className="mono-tag">
-                          <MapPin size={12} /> {msg.pinRef.label} ({Math.round(msg.pinRef.x)}%, {Math.round(msg.pinRef.y)}%)
+                          <MapPin size={11} /> {msg.pinRef.label} ({Math.round(msg.pinRef.x)}%, {Math.round(msg.pinRef.y)}%)
                         </span>
                       </div>
                     )}
 
-                    <p className="msg-body"><RichText text={msg.body} /></p>
+                    <p className="msg-body">
+                      <RichText text={msg.body} />
+                    </p>
 
                     <div className="msg-actions">
-                      {QUICK_EMOJIS.map((emoji) => {
-                        const reactors = msg.reactions?.[emoji] || [];
+                      {QUICK_REACTIONS.map((tag) => {
+                        const reactors = msg.reactions?.[tag] || [];
                         const mine = user && reactors.includes(user.id);
                         return (
                           <button
-                            key={emoji}
+                            key={tag}
                             type="button"
                             disabled={!user}
                             className={`react-pill ${mine ? 'react-pill--mine' : ''}`}
-                            onClick={() => onToggleReaction(thread.id, msg.id, emoji)}
+                            onClick={() => onToggleReaction(thread.id, msg.id, tag)}
                           >
-                            {emoji} {reactors.length > 0 ? reactors.length : ''}
+                            {tag}
+                            {reactors.length > 0 ? ` ${reactors.length}` : ''}
                           </button>
                         );
                       })}
@@ -997,15 +1012,15 @@ export default function ThreadSplitModal({
                             onClick={() => onMarkResolution(thread.id, isResolution ? null : msg.id)}
                             title="Mark as accepted decision"
                           >
-                            <CheckCircle2 size={12} /> {isResolution ? 'Unmark' : 'Accept'}
+                            <CheckCircle2 size={11} /> {isResolution ? 'Unmark' : 'Accept'}
                           </button>
                           <button
                             type="button"
                             className="react-pill"
                             onClick={() => onDeleteMessage(thread.id, msg.id)}
-                            title="Delete note (auto-removes thread if last note)"
+                            title="Delete note"
                           >
-                            <Trash2 size={12} />
+                            <Trash2 size={11} />
                           </button>
                         </>
                       )}
@@ -1017,29 +1032,24 @@ export default function ThreadSplitModal({
 
             <form className="composer" onSubmit={handleSubmitReply}>
               <label className="field-label" htmlFor="reply-box">
-                {user
-                  ? `Replying as @${user.handle} (use @handle to mention)`
-                  : 'Pick a handle at the top of the pad to post group notes (Agent commands above work immediately!)'}
+                {user ? `Note as @${user.handle}` : 'Pick a handle in the top bar to post group notes'}
               </label>
               <textarea
                 id="reply-box"
                 className="field-textarea"
-                style={{ minHeight: '72px' }}
+                style={{ minHeight: '64px' }}
                 placeholder={
                   user
-                    ? 'Share a design critique, @mention someone, or log a decision…'
-                    : 'Sign in with a handle to post signed group notes…'
+                    ? 'Leave a critique, @mention a teammate, or record a decision…'
+                    : 'Agent commands on the left run immediately without sign-in…'
                 }
                 value={replyBody}
                 onChange={(e) => setReplyBody(e.target.value)}
                 disabled={!user || busy}
               />
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.75rem', color: 'var(--color-muted)' }}>
-                  Saved via signed HttpOnly cookie + CSRF guard
-                </span>
-                <button type="submit" className="btn btn-primary btn-sm" disabled={!user || busy || !replyBody.trim()}>
-                  <Send size={14} /> Post Reply
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="submit" className="btn btn-ink btn-sm" disabled={!user || busy || !replyBody.trim()}>
+                  <Send size={13} /> Post Note
                 </button>
               </div>
             </form>

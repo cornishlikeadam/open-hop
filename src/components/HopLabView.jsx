@@ -25,7 +25,7 @@ const TEMPLATES = [
     eyebrow: '01 · SIGNATURE PAD',
     title: 'Lamp Bunny Mini × Agentic Pad',
     description: '4 live agentic computers running browser-engine interfaces with spatial pins, consent gate, and Lamp Bunny Mini 2700K cues.',
-    accent: '#fbf3cc',
+    accent: '#fbf3d5',
     cards: 4,
     branches: 3,
   },
@@ -34,7 +34,7 @@ const TEMPLATES = [
     eyebrow: '02 · GROUP CO-BUILD SWARM',
     title: 'Robotic Discipline Swarm Pad',
     description: 'Hub-and-spoke agentic computer cluster wired for group research, hardware cue bridging, and live 60fps + AA QA.',
-    accent: '#e4f2f9',
+    accent: '#e5eff7',
     cards: 4,
     branches: 3,
   },
@@ -43,17 +43,17 @@ const TEMPLATES = [
     eyebrow: '03 · MULTIPLAYER UTILITY & FUN',
     title: 'Group Play & Co-Creation Stage',
     description: 'Shared live stage computer, palette synth toy, and co-pilot split queue designed for synchronous group sessions.',
-    accent: '#dcf4e8',
+    accent: '#dfefe7',
     cards: 3,
     branches: 2,
   },
 ];
 
 const TOKEN_PAIRS = [
-  { name: 'Studio Ink on Clay Cream', fg: '#090406', bg: '#f4e9cf', ratio: '16.5:1', token: '--color-bg' },
-  { name: 'Bright Clay on Crimson CTA', fg: '#fffdf6', bg: '#b82914', ratio: '6.1:1', token: '--color-accent-strong' },
-  { name: 'Bright Clay on Drafting Cobalt', fg: '#fffdf6', bg: '#1254a1', ratio: '7.6:1', token: '--pop-cobalt' },
-  { name: 'Deep Sage on Consent Pill', fg: '#144830', bg: '#dcf4e8', ratio: '9.4:1', token: '--color-sage-soft' },
+  { name: 'Graphite Ink on Cotton Rag', fg: '#141210', bg: '#f5efe2', ratio: '16.1:1', token: '--color-bg' },
+  { name: 'Ivory on Signal Crimson', fg: '#fffdf9', bg: '#b82914', ratio: '6.1:1', token: '--color-accent-strong' },
+  { name: 'Ivory on Blueprint Cobalt', fg: '#fffdf9', bg: '#15549c', ratio: '7.5:1', token: '--pop-cobalt' },
+  { name: 'Deep Sage on Consent Surface', fg: '#154630', bg: '#dfefe7', ratio: '9.3:1', token: '--color-sage-soft' },
 ];
 
 export default function HopLabView({
@@ -105,7 +105,7 @@ export default function HopLabView({
   };
 
   const handleCopyTokens = async () => {
-    const css = `:root {\n  --color-bg: #f4e9cf;\n  --color-surface: #fffdf6;\n  --color-ink: #090406;\n  --color-accent-strong: #b82914;\n  --pop-cobalt: #1254a1;\n  --color-sage: #2b7a57;\n  --radius-card: 22px;\n  --stroke-pop: 2px;\n}`;
+    const css = `:root {\n  --color-bg: #f5efe2;\n  --color-surface: #fffdf9;\n  --color-ink: #141210;\n  --color-accent-strong: #b82914;\n  --pop-cobalt: #15549c;\n  --color-sage: #256d4d;\n  --radius-card: 18px;\n  --stroke-pop: 1.5px;\n}`;
     await navigator.clipboard?.writeText(css).catch(() => {});
     setCopiedCss(true);
     setTimeout(() => setCopiedCss(false), 1800);
@@ -140,57 +140,72 @@ export default function HopLabView({
   return (
     <div className="lab-page">
       <div className="lab-inner">
-        <motion.section
-          className="lab-hero"
-          initial={{ clipPath: 'inset(0% 0% 100% 0%)', opacity: 0, y: 18 }}
-          animate={{ clipPath: 'inset(0% 0% 0% 0%)', opacity: 1, y: 0 }}
-          transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
+        {/* COMPACT STUDIO RACK HEADER */}
+        <motion.header
+          className="lab-header"
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
         >
-          <span className="mono-tag mono-tag--cobalt">
-            <Sparkles size={13} /> HOP LAB · OPENBOT / OPENDOTS BACKEND &amp; GROUP UTILITY
-          </span>
-          <h1>
-            20 agentic computers, <em>fail-closed approvals</em> &amp; Lamp Bunny Mini effects.
-          </h1>
-          <p>
-            Monitor your pad’s <strong>OpenBot-compatible Computer Agent Harness</strong> (up to{' '}
-            <strong>{maxComputers} live agentic computers</strong> with live browser DOM snapshots,
-            sandboxed files &amp; shell, human takeover, and reusable skills), tune multiplayer presence,
-            and toggle <strong>Lamp Bunny Mini</strong> desk effects.
-          </p>
-          {health && (
-            <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
-              <span className="mono-tag mono-tag--sage">
-                <Server size={12} /> {health.backendProtocol} · {health.deployment}
-              </span>
-              <span className="mono-tag mono-tag--cobalt">
-                {health.harnesses} HARNESSES REGISTERED
-              </span>
-              <span className="mono-tag">
-                AI PLANNER: {health.aiProvider ? `${health.aiProvider.provider} (${health.aiProvider.model})` : 'LOCAL TOOL ENGINE (READY)'}
-              </span>
+          <div className="lab-header__copy">
+            <span className="brand-eyebrow">HOP LAB · OPENBOT / OPENDOTS CONTROL CONSOLE</span>
+            <h1>
+              Compute Rack, <em>Approvals</em> &amp; Hardware Bridge
+            </h1>
+            <p>
+              Inspect up to {maxComputers} live agentic computers, adjudicate fail-closed shell gates,
+              teach reusable skills, and pair Lamp Bunny Mini desk cues.
+            </p>
+          </div>
+          <div className="lab-header__telemetry">
+            <div className="lab-telemetry-row">
+              {health && (
+                <>
+                  <span className="mono-tag mono-tag--sage">
+                    <Server size={12} /> {health.backendProtocol} · {health.deployment}
+                  </span>
+                  <span className="mono-tag mono-tag--cobalt">
+                    {health.harnesses} HARNESSES
+                  </span>
+                  <span className="mono-tag">
+                    PLANNER: {health.aiProvider ? `${health.aiProvider.provider} (${health.aiProvider.model})` : 'LOCAL TOOL ENGINE'}
+                  </span>
+                </>
+              )}
             </div>
-          )}
-        </motion.section>
+            <div className="lab-telemetry-actions">
+              <button
+                type="button"
+                className={`btn btn-sm ${showGroupCursors ? 'btn-ink--active' : ''}`}
+                onClick={onToggleGroupCursors}
+              >
+                <Users size={13} /> Group Cursors: {showGroupCursors ? 'ON' : 'OFF'}
+              </button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={onGoPad}>
+                Open Pad <ArrowUpRight size={14} />
+              </button>
+            </div>
+          </div>
+        </motion.header>
 
-        {/* FEATURE 0: 20-SLOT OPEN COMPUTER AGENT HARNESS CAPACITY */}
+        {/* SECTION 1: 20-SLOT OPEN COMPUTER AGENT HARNESS CAPACITY */}
         <motion.section
           className="lab-section"
-          initial={{ opacity: 0, y: 18 }}
+          initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, delay: 0.08 }}
+          transition={{ duration: 0.38, delay: 0.05 }}
         >
           <div className="lab-section__head">
             <div>
-              <span className="brand-eyebrow">OPEN COMPUTER AGENT HARNESS · BROWSER ENGINE INTERFACE</span>
-              <h2>Active Pad Compute Rack ({computerCount} / {maxComputers} Computers)</h2>
+              <span className="brand-eyebrow">OPEN COMPUTER AGENT HARNESS</span>
+              <h2>Active Pad Compute Rack ({computerCount} / {maxComputers})</h2>
             </div>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <div className="lab-head-tags">
               <span className="mono-tag mono-tag--cobalt">
-                <Cpu size={12} /> {maxComputers - computerCount} SLOTS AVAILABLE
+                <Cpu size={12} /> {maxComputers - computerCount} FREE SLOTS
               </span>
               <span className="mono-tag mono-tag--sage">
-                <Users size={12} /> {(room?.members?.length || 3)} TEAMMATES VIEWING LIVE
+                <Users size={12} /> {room?.members?.length || 3} LIVE IN ROOM
               </span>
             </div>
           </div>
@@ -200,56 +215,60 @@ export default function HopLabView({
               {Array.from({ length: maxComputers }).map((_, idx) => {
                 const vm = threads[idx];
                 const active = Boolean(vm);
+                const vmApprovals = active
+                  ? waitingApprovals.filter((a) => a.threadId === vm.id).length
+                  : 0;
+                const isStopped = vm?.computerState === 'stopped';
                 return (
                   <button
                     key={idx}
                     type="button"
                     disabled={!active}
                     onClick={() => vm && onOpenComputer?.(vm.id)}
-                    className={`harness-slot ${active ? 'harness-slot--live' : ''}`}
+                    className={`harness-slot ${active ? 'harness-slot--live' : ''} ${vmApprovals > 0 ? 'harness-slot--warn' : ''} ${isStopped ? 'harness-slot--stopped' : ''}`}
                     title={
                       active
                         ? `${vm.computerId} · ${vm.title} (${vm.harnessId || 'open-hop-native'}) — click to open`
                         : `Slot ${idx + 1} · Ready to spawn`
                     }
                   >
-                    <span>{active ? vm.computerId : String(idx + 1).padStart(2, '0')}</span>
+                    <span className="harness-slot__id">
+                      {active ? vm.computerId : String(idx + 1).padStart(2, '0')}
+                    </span>
+                    {active && (
+                      <span className="harness-slot__sub">
+                        {vmApprovals > 0 ? `${vmApprovals} gate` : isStopped ? 'stopped' : 'live'}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
             <div className="harness-rack-foot">
               <span>
-                Click any green slot to open its live OpenBot workbench (Browser DOM, Files, Shell, Takeover &amp; Audit).
+                Select any active slot to jump straight into its live workstation (Browser DOM, Files, Shell, Takeover &amp; Audit).
               </span>
-              <button
-                type="button"
-                className={`btn btn-sm ${showGroupCursors ? 'btn-ink--active' : ''}`}
-                onClick={onToggleGroupCursors}
-              >
-                <Users size={13} /> Live Group Cursors: {showGroupCursors ? 'ON' : 'OFF'}
-              </button>
             </div>
           </div>
         </motion.section>
 
-        {/* FEATURE 0B: OPENBOT GOVERNANCE — PENDING APPROVALS INBOX & TEACH-A-BOT SKILLS */}
+        {/* SECTION 2: OPENBOT GOVERNANCE — PENDING APPROVALS INBOX & TEACH-A-BOT SKILLS */}
         <motion.section
           className="lab-section"
-          initial={{ opacity: 0, y: 18 }}
+          initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, delay: 0.12 }}
+          transition={{ duration: 0.38, delay: 0.08 }}
         >
           <div className="lab-ops-grid">
             {/* Pending Approvals Inbox */}
             <div className="lab-ops-card">
               <div className="lab-section__head">
                 <div>
-                  <span className="brand-eyebrow">OPENBOT POLICY GATE · FAIL-CLOSED</span>
-                  <h2>Approvals Inbox ({waitingApprovals.length} Waiting)</h2>
+                  <span className="brand-eyebrow">POLICY GATE · FAIL-CLOSED</span>
+                  <h2>Approvals Inbox ({waitingApprovals.length})</h2>
                 </div>
                 <span className={`mono-tag ${waitingApprovals.length > 0 ? 'mono-tag--warn' : 'mono-tag--sage'}`}>
-                  <ShieldAlert size={12} /> {waitingApprovals.length > 0 ? 'ACTION NEEDED' : 'ALL CLEAR'}
+                  <ShieldAlert size={12} /> {waitingApprovals.length > 0 ? 'REVIEW NEEDED' : 'ALL CLEAR'}
                 </span>
               </div>
 
@@ -257,17 +276,15 @@ export default function HopLabView({
                 <div className="lab-ops-list">
                   {waitingApprovals.map((apr) => (
                     <div key={apr.id} className="lab-approval-item">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      <div className="lab-approval-item__top">
                         <strong>
                           {apr.computerId} · <code>{apr.action}</code>
                         </strong>
                         <span className="mono-tag">{apr.id}</span>
                       </div>
-                      <p style={{ margin: '0.2rem 0', fontSize: '0.82rem', color: 'var(--color-ink-2)' }}>
-                        {apr.reason}
-                      </p>
+                      <p className="lab-approval-item__reason">{apr.reason}</p>
                       <code className="lab-approval-args">{apr.argsPreview}</code>
-                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.45rem' }}>
+                      <div className="lab-approval-item__actions">
                         <button
                           type="button"
                           className="btn btn-sm btn-primary"
@@ -318,8 +335,8 @@ export default function HopLabView({
                   ))}
                 </div>
               ) : (
-                <p style={{ margin: 0, fontSize: '0.86rem', color: 'var(--color-ink-2)' }}>
-                  No pending approvals right now. Run a shell command as an agent on any computer (e.g. <code>run ls</code>) to test the fail-closed approval gate.
+                <p className="lab-empty-copy">
+                  No actions awaiting consent. Run a shell command as an agent on any computer (e.g. <code>run ls</code>) to test the fail-closed approval gate.
                 </p>
               )}
             </div>
@@ -334,14 +351,13 @@ export default function HopLabView({
                 {threads.length > 0 && (
                   <select
                     aria-label="Target computer for skill run"
-                    className="field-select"
-                    style={{ width: 'auto', minHeight: '32px', fontSize: '0.78rem', padding: '0.15rem 0.5rem' }}
+                    className="field-select field-select--compact"
                     value={targetVmId}
                     onChange={(e) => setTargetVmId(e.target.value)}
                   >
                     {threads.map((t) => (
                       <option key={t.id} value={t.id}>
-                        Run on {t.computerId}
+                        Target {t.computerId}
                       </option>
                     ))}
                   </select>
@@ -376,17 +392,15 @@ export default function HopLabView({
 
               <form className="lab-skill-form" onSubmit={handleCreateSkillSubmit}>
                 <input
-                  className="field-input"
-                  style={{ minHeight: '34px' }}
+                  className="field-input field-input--compact"
                   placeholder="New skill name (e.g. Fetch Docs)"
                   value={skillName}
                   onChange={(e) => setSkillName(e.target.value)}
                   required
                 />
-                <div style={{ display: 'flex', gap: '0.4rem' }}>
+                <div className="lab-skill-form__row">
                   <select
-                    className="field-select"
-                    style={{ minHeight: '34px', width: 'auto', fontSize: '0.8rem' }}
+                    className="field-select field-select--compact"
                     value={skillAction}
                     onChange={(e) => setSkillAction(e.target.value)}
                   >
@@ -397,8 +411,8 @@ export default function HopLabView({
                     <option value="exec">exec (shell)</option>
                   </select>
                   <input
-                    className="field-input"
-                    style={{ minHeight: '34px', flex: 1 }}
+                    className="field-input field-input--compact"
+                    style={{ flex: 1 }}
                     placeholder={
                       skillAction === 'navigate'
                         ? 'https://example.com'
@@ -424,46 +438,13 @@ export default function HopLabView({
           </div>
         </motion.section>
 
-        {/* FEATURE 0C: LIVE APPEND-ONLY AUDIT LOG */}
-        {audit.length > 0 && (
-          <motion.section
-            className="lab-section"
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.1 }}
-            transition={{ duration: 0.45 }}
-          >
-            <div className="lab-section__head">
-              <div>
-                <span className="brand-eyebrow">OPENBOT SECURITY · APPEND-ONLY TRAIL</span>
-                <h2>Pad Audit Stream</h2>
-              </div>
-              <span className="mono-tag">
-                <ClipboardList size={12} /> {audit.length} EVENTS RECORDED
-              </span>
-            </div>
-            <div className="lab-audit-grid">
-              {audit.slice(0, 8).map((ev) => (
-                <div key={ev.id} className="audit-row">
-                  <div className="audit-row__top">
-                    <code>{ev.action}</code>
-                    <span className="mono-tag">{ev.computerId}</span>
-                  </div>
-                  <p className="audit-row__detail">{ev.detail}</p>
-                  <span className="audit-row__meta">@{ev.actor} · {ev.outcome || 'succeeded'}</span>
-                </div>
-              ))}
-            </div>
-          </motion.section>
-        )}
-
-        {/* FEATURE 1: LAMP BUNNY MINI EXTRA EFFECTS BRIDGE */}
+        {/* SECTION 3: LAMP BUNNY MINI EXTRA EFFECTS BRIDGE */}
         <motion.section
           className="lab-section"
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.1 }}
-          transition={{ duration: 0.5 }}
+          transition={{ duration: 0.4 }}
         >
           <div className="lab-section__head">
             <div>
@@ -484,13 +465,13 @@ export default function HopLabView({
               onClick={() => onToggleEffect('glow2700k')}
             >
               <div className="effect-card__top">
-                <span className="effect-icon"><Sun size={18} /></span>
+                <span className="effect-icon"><Sun size={17} /></span>
                 <span className={`mono-tag ${bunnyEffects.glow2700k ? 'mono-tag--sage' : ''}`}>
                   {bunnyEffects.glow2700k ? 'ON' : 'OFF'}
                 </span>
               </div>
               <strong>2700K Desk Lamp Glow</strong>
-              <p>Casts a warm amber desk halo behind the Open Hop pad whenever your agentic computers or group sprint are active.</p>
+              <p>Casts a warm amber desk halo behind the Open Hop pad whenever agentic computers or a group sprint are active.</p>
             </button>
 
             <button
@@ -500,7 +481,7 @@ export default function HopLabView({
               onClick={() => onToggleEffect('earCues')}
             >
               <div className="effect-card__top">
-                <span className="effect-icon"><Sparkles size={18} /></span>
+                <span className="effect-icon"><Sparkles size={17} /></span>
                 <span className={`mono-tag ${bunnyEffects.earCues ? 'mono-tag--sage' : ''}`}>
                   {bunnyEffects.earCues ? 'ON' : 'OFF'}
                 </span>
@@ -516,7 +497,7 @@ export default function HopLabView({
               onClick={() => onToggleEffect('consentGuard')}
             >
               <div className="effect-card__top">
-                <span className="effect-icon"><ShieldCheck size={18} /></span>
+                <span className="effect-icon"><ShieldCheck size={17} /></span>
                 <span className={`mono-tag ${bunnyEffects.consentGuard ? 'mono-tag--sage' : ''}`}>
                   {bunnyEffects.consentGuard ? 'ON' : 'OFF'}
                 </span>
@@ -527,22 +508,19 @@ export default function HopLabView({
           </div>
         </motion.section>
 
-        {/* FEATURE 2: ONE-CLICK STARTER GROUP PAD TEMPLATES */}
+        {/* SECTION 4: ONE-CLICK STARTER GROUP PAD TEMPLATES */}
         <motion.section
           className="lab-section"
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
           viewport={{ once: true, amount: 0.1 }}
-          transition={{ duration: 0.5 }}
+          transition={{ duration: 0.4 }}
         >
           <div className="lab-section__head">
             <div>
               <span className="brand-eyebrow">ONE-CLICK GROUP WORKSPACES</span>
               <h2>Starter Agentic Pad Templates</h2>
             </div>
-            <button type="button" className="btn btn-sm" onClick={onGoPad}>
-              Return to Pad <ArrowUpRight size={14} />
-            </button>
           </div>
 
           <div className="lab-templates-grid">
@@ -556,7 +534,7 @@ export default function HopLabView({
                   <p>{tpl.description}</p>
                   <div className="template-card__foot">
                     <span className="mono-tag">
-                      {tpl.cards} VMs · {tpl.branches} bus links
+                      {tpl.cards} VMs · {tpl.branches} links
                     </span>
                     <button
                       type="button"
@@ -574,26 +552,59 @@ export default function HopLabView({
           </div>
         </motion.section>
 
-        {/* FEATURE 3: LIVE WCAG 2.1 AA TOKEN AUDIT & EXPORTER */}
+        {/* SECTION 5: APPEND-ONLY AUDIT LOG */}
+        {audit.length > 0 && (
+          <motion.section
+            className="lab-section"
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.1 }}
+            transition={{ duration: 0.4 }}
+          >
+            <div className="lab-section__head">
+              <div>
+                <span className="brand-eyebrow">APPEND-ONLY SECURITY TRAIL</span>
+                <h2>Pad Audit Stream</h2>
+              </div>
+              <span className="mono-tag">
+                <ClipboardList size={12} /> {audit.length} EVENTS
+              </span>
+            </div>
+            <div className="lab-audit-grid">
+              {audit.slice(0, 8).map((ev) => (
+                <div key={ev.id} className="audit-row">
+                  <div className="audit-row__top">
+                    <code>{ev.action}</code>
+                    <span className="mono-tag">{ev.computerId}</span>
+                  </div>
+                  <p className="audit-row__detail">{ev.detail}</p>
+                  <span className="audit-row__meta">@{ev.actor} · {ev.outcome || 'succeeded'}</span>
+                </div>
+              ))}
+            </div>
+          </motion.section>
+        )}
+
+        {/* SECTION 6: WCAG 2.1 AA TOKEN AUDIT & EXPORTER */}
         <motion.section
           className="lab-section"
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 14 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.5 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.4 }}
         >
           <div className="lab-section__head">
             <div>
-              <span className="brand-eyebrow">POP ART × CLAY SYSTEM</span>
+              <span className="brand-eyebrow">STUDIO DRAFTING SYSTEM</span>
               <h2>Verified WCAG 2.1 AA Token Sheet</h2>
             </div>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <div className="lab-head-tags">
               <button type="button" className="btn btn-sm" onClick={handleCopyTokens}>
                 {copiedCss ? <Check size={14} /> : <Copy size={14} />}{' '}
-                {copiedCss ? 'Copied :root CSS!' : 'Copy CSS Tokens'}
+                {copiedCss ? 'Copied CSS!' : 'Copy :root CSS'}
               </button>
               <span className="mono-tag">
-                <Wand2 size={12} /> PRESS ⌘. FOR AI OVERLAY
+                <Wand2 size={12} /> ⌘. FOR TOKEN OVERLAY
               </span>
             </div>
           </div>
@@ -608,11 +619,9 @@ export default function HopLabView({
                   <strong>Aa</strong>
                   <span>{pair.ratio} AA</span>
                 </div>
-                <div style={{ display: 'grid', gap: '0.15rem' }}>
-                  <strong style={{ fontSize: '0.88rem' }}>{pair.name}</strong>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', color: 'var(--color-muted)' }}>
-                    {pair.token} · {pair.bg}
-                  </span>
+                <div className="token-audit-meta">
+                  <strong>{pair.name}</strong>
+                  <span>{pair.token} · {pair.bg}</span>
                 </div>
               </div>
             ))}

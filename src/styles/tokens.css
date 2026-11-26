@@ -1,32 +1,42 @@
 :root {
-  /* Core Pop Art x Clay tokens (matching Lamp Bunny Mini DESIGN.md) */
-  --clay-cream: #f4e9cf;
-  --clay-sand: #eadbc0;
-  --clay-sky: #e4f2f9;
-  --pop-ink: #090406;
-  --pop-red: #ef1f06;
-  --pop-yellow: #f5d311;
-  --pop-cobalt: #1254a1;
+  /* Robotic Discipline · Studio Paper & Tactile Instrument Tokens */
+  --clay-cream: #f5efe2;
+  --clay-sand: #ebe3d2;
+  --clay-sky: #e7f1f8;
+  --pop-ink: #141210;
+  --pop-red: #cf2e16;
+  --pop-yellow: #eab308;
+  --pop-cobalt: #15549c;
 
+  /* Surface & Ink Hierarchy */
   --color-bg: var(--clay-cream);
-  --color-surface: #fffdf6;
+  --color-surface: #fffdf9;
   --color-surface-2: var(--clay-sand);
-  --color-peach: #fbf3cc;
-  --color-peach-soft: #fff6c9;
+  --color-peach: #f9f1d8;
+  --color-peach-soft: #fcf7e6;
   --color-ink: var(--pop-ink);
-  --color-ink-2: #3b352d;
-  --color-muted: #5a5246;
-  --color-line: #cbbba0;
+  --color-ink-2: #423c34;
+  --color-muted: #696055;
+
+  /* Hairline vs Instrument Borders (hierarchy instead of uniform heavy outlines) */
+  --color-line: rgba(20, 18, 16, 0.14);
+  --color-line-med: rgba(20, 18, 16, 0.28);
   --color-line-strong: var(--pop-ink);
+
+  /* Signal Accents (WCAG 2.1 AA verified) */
   --color-accent: var(--pop-red);
   --color-accent-strong: #b82914;
-  --color-accent-hover: #8f1d0d;
-  --color-accent-on-dark: var(--pop-yellow);
-  --color-on-accent: #fffdf6;
-  --color-sage: #2b7a57;
-  --color-sage-soft: #dcf4e8;
-  --color-sage-ink: #144830;
-  --color-focus: var(--pop-ink);
+  --color-accent-hover: #96200f;
+  --color-accent-on-dark: #f7cf47;
+  --color-on-accent: #fffdf9;
+  --color-sage: #256d4d;
+  --color-sage-soft: #e2f3ea;
+  --color-sage-ink: #154630;
+  --color-cobalt-soft: #e5effa;
+  --color-amber: #a84d06;
+  --color-amber-soft: #fef3c7;
+  --color-amber-ink: #5c2800;
+  --color-focus: var(--pop-cobalt);
 
   /* Typography */
   --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
@@ -34,21 +44,22 @@
   --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
 
   /* Geometry & Tactile Elevation */
-  --radius-sm: 12px;
-  --radius-card: 22px;
-  --radius-lg: 30px;
+  --radius-sm: 10px;
+  --radius-card: 18px;
+  --radius-lg: 24px;
   --radius-pill: 999px;
-  --stroke-pop: 2px;
-  --shadow-offset: 4px;
-  --shadow-1: 2px 2px 0 var(--color-ink), inset 0 2px 0 rgba(255, 255, 255, 0.72);
-  --shadow-2: var(--shadow-offset) var(--shadow-offset) 0 var(--color-ink), inset 0 2px 0 rgba(255, 255, 255, 0.72);
-  --shadow-3: 7px 7px 0 var(--color-ink), inset 0 2px 0 rgba(255, 255, 255, 0.75);
+  --stroke-pop: 1.5px;
+  --shadow-offset: 2px;
+  --shadow-1: 0 1px 2px rgba(20, 18, 16, 0.06), 0 2px 6px rgba(20, 18, 16, 0.04);
+  --shadow-2: 0 2px 6px rgba(20, 18, 16, 0.06), 0 14px 30px -10px rgba(20, 18, 16, 0.12);
+  --shadow-3: 0 10px 24px rgba(20, 18, 16, 0.10), 0 28px 56px -14px rgba(20, 18, 16, 0.20);
+  --shadow-tactile: var(--shadow-offset) var(--shadow-offset) 0 var(--color-ink);
 
   /* Motion */
   --dur-fast: 140ms;
-  --dur-base: 240ms;
+  --dur-base: 220ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --tap: 44px;
+  --tap: 40px;
 }
 
 @media (prefers-reduced-motion: reduce) {
