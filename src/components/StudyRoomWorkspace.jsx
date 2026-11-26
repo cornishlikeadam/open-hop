@@ -63,6 +63,9 @@ import { createVoiceMesh } from '../lib/voiceRtc';
 const PAD_CARD_W = 318;
 const PAD_CARD_H = 266;
 
+const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
 const TOOL_DEFS = [
   { id: 'watch', label: 'Watch', icon: Play },
   { id: 'search', label: 'Search', icon: Search },
@@ -147,12 +150,17 @@ export default function StudyRoomWorkspace({
   const [outlineLinkFromId, setOutlineLinkFromId] = useState(null);
 
   // Persisted drafts (survive panel focus switches, minimize/close, network errors & page reloads)
-  const [searchQuery, setSearchQuery] = useState('cellular respiration ATP');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchHasRun, setSearchHasRun] = useState(false);
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [localLibBusy, setLocalLibBusy] = useState(false);
+  const [foodCopied, setFoodCopied] = useState('');
+  const roomHeadingRef = useRef(null);
   const [aiQuestion, setAiQuestion] = useState('');
   const [chatDraft, setChatDraft] = useState('');
   const [manualNoteTitle, setManualNoteTitle] = useState('');
   const [manualNoteBody, setManualNoteBody] = useState('');
-  const [showAddNoteForm, setShowAddNoteForm] = useState(false);
+  const addNoteDetailsRef = useRef(null);
 
   // Watch tool state
   const [useLocalPlayerFallback, setUseLocalPlayerFallback] = useState(false);
@@ -330,7 +338,23 @@ export default function StudyRoomWorkspace({
   async function bootstrapRoomOnce() {
     setLoading(true);
     setAccessError(null);
+    let timer;
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Object.assign(new Error('The room took too long to answer.'), { status: 0 })), 15000);
+    });
     try {
+      await Promise.race([bootstrapRoomSteps(), timeout]);
+      retryAttemptRef.current = 0;
+    } catch (err) {
+      reportBootstrapError(err);
+    } finally {
+      clearTimeout(timer);
+      setLoading(false);
+    }
+  }
+
+  async function bootstrapRoomSteps() {
+    {
       if (initialRoomId && initialInviteToken) {
         const joined = await joinStudyRoomByInvite(initialRoomId, {
           inviteToken: initialInviteToken,
@@ -382,8 +406,11 @@ export default function StudyRoomWorkspace({
       }
       onRoomUrlChange?.(created.room.id, '');
       announce(`Opened new guest study room "${created.room.title}". No account required.`);
-      retryAttemptRef.current = 0;
-    } catch (err) {
+    }
+  }
+
+  function reportBootstrapError(err) {
+    {
       // No status means the request never reached the server; 5xx is the server or
       // its storage. Both are temporary and retry on their own. 404, 403 and 410 are
       // answers about the room and each gets its own screen.
@@ -398,8 +425,6 @@ export default function StudyRoomWorkspace({
           : err.message || 'Could not open this study room.',
       });
       announce(transient ? 'Study room unreachable. Retrying.' : err.message || 'Could not open this study room.');
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -426,10 +451,19 @@ export default function StudyRoomWorkspace({
     searchStudySources('cellular respiration ATP', { localLibrary: Boolean(room.localLibraryEnabled) })
       .then((res) => {
         setSearchResults(res.results || []);
+        setSearchHasRun(true);
         if (res.integration) setSearchIntegration(res.integration);
       })
-      .catch(() => {});
+      .catch((err) => setSearchError(err?.message || 'Search is unavailable right now. Try again.'));
   }, [room?.id, room?.localLibraryEnabled]);
+
+  // Page title names the room; focus lands on its heading once it opens.
+  useEffect(() => {
+    if (!room?.title) return;
+    document.title = `${room.title} · Study Room · Open Hop`;
+    roomHeadingRef.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room?.id]);
 
   // Connect private room-scoped Realtime + periodic sync poll for multi-user resilience
   const refreshRoomQuietly = useCallback(async (targetId) => {
@@ -511,6 +545,13 @@ export default function StudyRoomWorkspace({
     setMinimizedPanels((prev) => ({ ...prev, [panelId]: false }));
     setFocusedPanel(panelId);
     if (isMobileViewport) setMobileView(panelId);
+    requestAnimationFrame(() => {
+      const panel = document.getElementById(`study-panel-${panelId}`);
+      if (!panel) return;
+      if (isMobileViewport) panel.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      panel.querySelector('h3')?.setAttribute('tabindex', '-1');
+      if (document.activeElement?.closest?.('.study-reopen-strip')) panel.querySelector('h3')?.focus({ preventScroll: true });
+    });
   };
 
   const handleToggleMinimize = (panelId) => {
@@ -601,26 +642,11 @@ export default function StudyRoomWorkspace({
     }
   };
 
-  const handleMintExpiredInviteDemo = async () => {
-    if (!room?.id) return;
-    const res = await createStudyRoomInvite(room.id, { ttlSeconds: -5 });
-    if (res?.inviteToken) {
-      const u = new URL(window.location.origin);
-      u.searchParams.set('room', room.id);
-      u.searchParams.set('invite', res.inviteToken);
-      try {
-        await navigator.clipboard.writeText(u.toString());
-      } catch {
-        // ignore
-      }
-      announce('Copied an expired test invite URL so you can verify 410 expired-invite recovery.');
-    }
-  };
-
   // Toggle Lamp Bunny Mini Local Library Mode
   const handleToggleLocalLibrary = async () => {
-    if (!room?.id) return;
+    if (!room?.id || localLibBusy) return;
     const nextVal = !room.localLibraryEnabled;
+    setLocalLibBusy(true);
     try {
       const res = await updateStudyRoom(room.id, { localLibraryEnabled: nextVal });
       setRoom(res.room);
@@ -637,6 +663,9 @@ export default function StudyRoomWorkspace({
       );
     } catch (err) {
       announce(err.message);
+      setSearchError(err.message || 'Could not switch the library. Try again.');
+    } finally {
+      setLocalLibBusy(false);
     }
   };
 
@@ -668,6 +697,10 @@ export default function StudyRoomWorkspace({
   // Search handler
   const handleSearchSubmit = async (e) => {
     e?.preventDefault();
+    if (!searchQuery.trim()) {
+      setSearchError('Type a topic to search, for example “photosynthesis”.');
+      return;
+    }
     setSearchBusy(true);
     setSearchError('');
     try {
@@ -675,6 +708,7 @@ export default function StudyRoomWorkspace({
         localLibrary: Boolean(room?.localLibraryEnabled),
       });
       setSearchResults(res.results || []);
+      setSearchHasRun(true);
       if (res.integration) setSearchIntegration(res.integration);
       announce(`Found ${(res.results || []).length} study sources for "${searchQuery}".`);
     } catch (err) {
@@ -747,7 +781,7 @@ export default function StudyRoomWorkspace({
     requestAnimationFrame(() => {
       outlineListRef.current
         ?.querySelector(`[data-node-id="${CSS.escape(node.id)}"]`)
-        ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        ?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     });
     announce(parent ? `Pinned "${node.title}" to the map, linked to "${parent.title}".` : `Pinned "${node.title}" to the map.`);
   }
@@ -812,8 +846,9 @@ export default function StudyRoomWorkspace({
   // Add manual note from Outline or Pad double-click
   const handleAddManualNote = async (e) => {
     e?.preventDefault();
-    if (!room?.id || !manualNoteTitle.trim()) return;
+    if (!room?.id || !manualNoteTitle.trim() || noteBusy) return;
     setSaveNoteError('');
+    setNoteBusy(true);
     try {
       const res = await addStudyRoomNode(room.id, {
         kind: 'note',
@@ -826,11 +861,13 @@ export default function StudyRoomWorkspace({
       setSelectedNodeId(res.node.id);
       setManualNoteTitle('');
       setManualNoteBody('');
-      setShowAddNoteForm(false);
+      if (addNoteDetailsRef.current) addNoteDetailsRef.current.open = false;
       rtRef.current?.broadcastRoomSync({ reason: 'manual-note' });
       announce(`Added note "${res.node.title}" to mind map.`);
     } catch (err) {
-      setSaveNoteError(err.message || 'Could not save note — your draft is preserved.');
+      setSaveNoteError(err.message || 'Could not save the note. Your draft is still here.');
+    } finally {
+      setNoteBusy(false);
     }
   };
 
@@ -1055,7 +1092,7 @@ export default function StudyRoomWorkspace({
                   setLoading(false);
                 }
               }}
-              style={{ display: 'flex', gap: '0.45rem', marginBottom: '0.85rem', flexWrap: 'wrap' }}
+              style={{ display: 'flex', gap: 'var(--space-4)', marginBottom: 'var(--space-5)', flexWrap: 'wrap' }}
             >
               <input
                 type="text"
@@ -1072,7 +1109,7 @@ export default function StudyRoomWorkspace({
             </form>
           )}
 
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap', justifyContent: 'space-between' }}>
             {backupToken && (
               <button
                 type="button"
@@ -1087,7 +1124,7 @@ export default function StudyRoomWorkspace({
             )}
             <button
               type="button"
-              className="btn btn-primary btn-sm"
+              className={`btn btn-sm ${isMissing ? 'btn-primary' : ''}`}
               onClick={async () => {
                 onRoomUrlChange?.('', '');
                 setLoading(true);
@@ -1157,8 +1194,10 @@ export default function StudyRoomWorkspace({
             <Compass size={13} /> Back to the Pad
           </button>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-              <h1 className="study-room-bar__title">{room.title}</h1>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
+              <h1 className="study-room-bar__title" ref={roomHeadingRef} tabIndex={-1}>
+                {room.title}
+              </h1>
               <span className="status-badge status-badge--live">Private room</span>
             </div>
             <div className="study-room-steps" aria-label="Self-guided study checklist">
@@ -1257,14 +1296,6 @@ export default function StudyRoomWorkspace({
               </button>
             );
           })}
-          <button
-            type="button"
-            className="chip"
-            onClick={handleMintExpiredInviteDemo}
-            title="Generate an already-expired invite URL to verify expired invite recovery"
-          >
-            <Clock size={11} /> Test an expired invite
-          </button>
         </div>
       )}
 
@@ -1328,27 +1359,25 @@ export default function StudyRoomWorkspace({
                 const res = await updateStudyRoomNode(room.id, nodeId, { reorderDirection: dir }).catch(() => null);
                 if (res?.room) setRoom(res.room);
               }}
-              onDoubleClickPaper={() => setShowAddNoteForm(true)}
+              onDoubleClickPaper={() => {
+                if (addNoteDetailsRef.current) addNoteDetailsRef.current.open = true;
+              }}
             />
           </div>
 
           {/* Synchronized Keyboard-Accessible Outline */}
           <div className="study-sync-outline" role="region" aria-label="Synchronized Mind-Map Outline">
-            <div className="study-sync-outline__head">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                <ListTree size={14} />
-                <strong>Mind-Map Outline ({room.nodes.length})</strong>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setShowAddNoteForm((v) => !v)}
-              >
-                <Plus size={12} /> Add Note
-              </button>
-            </div>
+            <details ref={addNoteDetailsRef} className="study-add-note-disclosure">
+              <summary className="study-sync-outline__head">
+                <span style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+                  <ListTree size={14} />
+                  <strong>Mind-Map Outline ({room.nodes.length})</strong>
+                </span>
+                <span className="btn btn-sm">
+                  <Plus size={12} /> Add Note
+                </span>
+              </summary>
 
-            {showAddNoteForm && (
               <form className="study-inline-note-form" onSubmit={handleAddManualNote}>
                 <input
                   type="text"
@@ -1367,16 +1396,27 @@ export default function StudyRoomWorkspace({
                   value={manualNoteBody}
                   onChange={(e) => setManualNoteBody(e.target.value)}
                 />
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.4rem' }}>
-                  <button type="button" className="btn btn-sm" onClick={() => setShowAddNoteForm(false)}>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-3)' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      if (addNoteDetailsRef.current) addNoteDetailsRef.current.open = false;
+                    }}
+                  >
                     Cancel
                   </button>
-                  <button type="submit" className="btn btn-primary btn-sm">
-                    Save Note
+                  <button type="submit" className="btn btn-sm" aria-busy={noteBusy} disabled={noteBusy}>
+                    {noteBusy ? 'Saving…' : 'Save note'}
                   </button>
                 </div>
+                {saveNoteError && (
+                  <p className="form-status form-status--error" role="alert">
+                    {saveNoteError}
+                  </p>
+                )}
               </form>
-            )}
+            </details>
 
             <ul className="study-outline-items" ref={outlineListRef}>
               {room.nodes.map((node, idx) => {
@@ -1625,6 +1665,7 @@ export default function StudyRoomWorkspace({
               ) : (
                 <div className="watch-player-frame">
                   <iframe
+                    credentialless=""
                     ref={ytIframeRef}
                     className="watch-yt-iframe"
                     title={`Captioned YouTube Study Video: ${activeYtVideo?.title || 'Study Lecture'}`}
@@ -1635,7 +1676,7 @@ export default function StudyRoomWorkspace({
                   <div className="watch-yt-controls">
                     <button
                       type="button"
-                      className="btn btn-sm btn-primary"
+                      className="btn btn-sm"
                       onClick={() => {
                         sendYouTubeCommand('playVideo', []);
                         setMediaPlaying(true);
@@ -1743,33 +1784,33 @@ export default function StudyRoomWorkspace({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
-              <button type="submit" className="btn btn-primary btn-sm" disabled={searchBusy}>
+              <button type="submit" className="btn btn-sm" disabled={searchBusy}>
                 <Search size={13} /> {searchBusy ? 'Searching…' : 'Search'}
               </button>
             </form>
 
             {openKiwixArticle && (
               <article className="kiwix-reader-card" aria-label={`Local Kiwix Article: ${openKiwixArticle.title}`}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-4)' }}>
                   <div>
-                    <h4 style={{ margin: '0 0 0.25rem' }}>{openKiwixArticle.title}</h4>
+                    <h4 style={{ margin: '0 0 var(--space-2)' }}>{openKiwixArticle.title}</h4>
                     <span className="status-badge status-badge--live">Kiwix local ZIM, offline</span>
                   </div>
                   <button type="button" className="btn btn-sm" onClick={() => setOpenKiwixArticle(null)}>
                     Close Reader
                   </button>
                 </div>
-                <p style={{ fontSize: '0.82rem', margin: '0.4rem 0' }}>{openKiwixArticle.summary}</p>
+                <p style={{ fontSize: 'var(--fs-sm)', margin: 'var(--space-3) 0' }}>{openKiwixArticle.summary}</p>
                 {(openKiwixArticle.sections || []).map((sec, idx) => (
-                  <div key={idx} style={{ marginTop: '0.45rem' }}>
-                    <strong style={{ fontSize: '0.8rem' }}>{sec.heading}</strong>
-                    <p style={{ margin: '0.15rem 0', fontSize: '0.8rem', color: 'var(--color-ink-2)' }}>{sec.body}</p>
+                  <div key={idx} style={{ marginTop: 'var(--space-4)' }}>
+                    <strong style={{ fontSize: 'var(--fs-sm)' }}>{sec.heading}</strong>
+                    <p style={{ margin: 'var(--space-1) 0', fontSize: 'var(--fs-sm)', color: 'var(--color-ink-2)' }}>{sec.body}</p>
                   </div>
                 ))}
                 <button
                   type="button"
-                  className="btn btn-primary btn-sm"
-                  style={{ marginTop: '0.5rem' }}
+                  className="btn btn-sm"
+                  style={{ marginTop: 'var(--space-4)' }}
                   onClick={() =>
                     handlePinSource({
                       title: openKiwixArticle.title,
@@ -1785,6 +1826,11 @@ export default function StudyRoomWorkspace({
               </article>
             )}
 
+            {searchHasRun && !searchResults.length && !searchError && (
+              <p className="empty-note" role="status">
+                No sources match{searchQuery ? ` “${searchQuery}”` : ''}. Try fewer or different words.
+              </p>
+            )}
             <div className="study-search-results" role="list" aria-label="Search results">
               {searchResults.map((item) => (
                 <div key={item.id} role="listitem" className="study-search-item">
@@ -1801,7 +1847,7 @@ export default function StudyRoomWorkspace({
                   <div className="study-search-item__actions">
                     <button
                       type="button"
-                      className="btn btn-primary btn-sm"
+                      className="btn btn-sm"
                       onClick={() => handlePinSource(item)}
                       disabled={Boolean(pinningUrl)}
                       aria-busy={pinningUrl === (item.url || item.title)}
@@ -1901,7 +1947,7 @@ export default function StudyRoomWorkspace({
                 ))}
               </div>
 
-              <form onSubmit={(e) => handleAskAi(e)} style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              <form onSubmit={(e) => handleAskAi(e)} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
                 <label className="field-label" htmlFor="study-ai-prompt">
                   Ask about this source (draft auto-saved)
                 </label>
@@ -1914,7 +1960,7 @@ export default function StudyRoomWorkspace({
                   onChange={(e) => setAiQuestion(e.target.value)}
                 />
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <button type="submit" className="btn btn-primary btn-sm" disabled={aiBusy || !aiQuestion.trim()}>
+                  <button type="submit" className="btn btn-sm" disabled={aiBusy || !aiQuestion.trim()}>
                     <Sparkles size={13} /> {aiBusy ? 'Thinking…' : 'Ask Study AI'}
                   </button>
                 </div>
@@ -1926,7 +1972,7 @@ export default function StudyRoomWorkspace({
                   <div className="study-ai-answer__foot">
                     <button
                       type="button"
-                      className="btn btn-primary btn-sm"
+                      className="btn btn-sm"
                       disabled={saveNoteBusy}
                       onClick={handleSaveAiLinkedNote}
                     >
@@ -1977,7 +2023,7 @@ export default function StudyRoomWorkspace({
               {/* Opt-In Video Call Section — NEVER requests camera/mic until user clicks Join! */}
               {!callJoined ? (
                 <div className="call-prejoin-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
                     <strong>Shared Study Video &amp; Voice Call</strong>
                     <select
                       className="field-select"
@@ -1990,13 +2036,13 @@ export default function StudyRoomWorkspace({
                       <option value="webrtc">Browser WebRTC Mesh</option>
                     </select>
                   </div>
-                  <p style={{ margin: '0.35rem 0 0.55rem', fontSize: '0.8rem', color: 'var(--color-ink-2)' }}>
+                  <p style={{ margin: 'var(--space-3) 0 var(--space-4)', fontSize: 'var(--fs-sm)', color: 'var(--color-ink-2)' }}>
                     Camera and microphone access are requested <strong>only after</strong> you choose to join below. Your call stays active even while you browse other panels.
                   </p>
-                  <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
                     <button
                       type="button"
-                      className="btn btn-primary btn-sm"
+                      className="btn btn-sm"
                       onClick={() => handleJoinCall({ withCamera: true })}
                     >
                       <Video size={13} /> Join Video Call
@@ -2023,12 +2069,13 @@ export default function StudyRoomWorkspace({
                   {callMode === 'jitsi' && !jitsiEmbedBlocked ? (
                     <div className="jitsi-frame-wrap">
                       <iframe
+                    credentialless=""
                         className="jitsi-iframe"
                         title={`Jitsi Video Call for ${room.title}`}
                         src={`https://meet.jit.si/${encodeURIComponent(room.jitsiRoomName)}#userInfo.displayName="${encodeURIComponent(viewerMember?.displayName || viewerMember?.handle || 'Scholar')}"&config.prejoinPageEnabled=false`}
                         allow="camera; microphone; fullscreen; display-capture; autoplay"
                       />
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.35rem', flexWrap: 'wrap', gap: '0.35rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-3)', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
                         <button
                           type="button"
                           className="btn btn-sm"
@@ -2043,7 +2090,7 @@ export default function StudyRoomWorkspace({
                     </div>
                   ) : (
                     <div className="webrtc-stage-card">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
                         <video
                           ref={localCamPreviewRef}
                           autoPlay
@@ -2055,12 +2102,12 @@ export default function StudyRoomWorkspace({
                         />
                         <div>
                           <strong>Connected to Study Room Audio/Video</strong>
-                          <p style={{ margin: '0.2rem 0 0', fontSize: '0.78rem', color: 'var(--color-ink-2)' }}>
+                          <p style={{ margin: 'var(--space-2) 0 0', fontSize: 'var(--fs-xs)', color: 'var(--color-ink-2)' }}>
                             Active participants in call: {realParticipants.filter((m) => m.inCall).length || 1}
                           </p>
                         </div>
                       </div>
-                      <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
+                      <div style={{ display: 'flex', gap: 'var(--space-3)', marginTop: 'var(--space-4)', flexWrap: 'wrap' }}>
                         <button type="button" className="btn btn-sm" onClick={handleToggleCallMic}>
                           {localMicMuted ? <MicOff size={12} /> : <Mic size={12} />}{' '}
                           {localMicMuted ? 'Unmute Mic' : 'Mute Mic'}
@@ -2082,6 +2129,9 @@ export default function StudyRoomWorkspace({
               {/* Live Scoped Room Chat */}
               <div className="study-chat-box" aria-label="Room Chat Messages">
                 <div className="study-chat-messages">
+                  {!(room.messages || []).length && (
+                    <p className="empty-note">No messages yet. Say hi, or invite a partner first.</p>
+                  )}
                   {(room.messages || []).map((msg) => (
                     <div
                       key={msg.id}
@@ -2091,7 +2141,7 @@ export default function StudyRoomWorkspace({
                         <button
                           type="button"
                           className="study-chat-author"
-                          style={{ color: msg.authorColor || '#2563eb' }}
+                          style={{ color: msg.authorColor || 'var(--color-focus)' }}
                           onClick={() => onOpenMemberProfile?.(msg.authorHandle)}
                         >
                           @{msg.authorHandle}
@@ -2110,8 +2160,8 @@ export default function StudyRoomWorkspace({
                     value={chatDraft}
                     onChange={(e) => setChatDraft(e.target.value)}
                   />
-                  <button type="submit" className="btn btn-primary btn-sm" disabled={chatBusy || !chatDraft.trim()}>
-                    <Send size={12} /> Send
+                  <button type="submit" className="btn btn-sm" aria-busy={chatBusy} disabled={chatBusy || !chatDraft.trim()}>
+                    <Send size={12} /> {chatBusy ? 'Sending…' : 'Send'}
                   </button>
                 </form>
               </div>
@@ -2137,7 +2187,7 @@ export default function StudyRoomWorkspace({
           >
             <div className="study-game-tool">
               <div className="study-game-head">
-                <div style={{ display: 'flex', gap: '0.35rem' }}>
+                <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
                   <button
                     type="button"
                     className={`chip ${room.gameState?.mode !== 'trivia' ? 'chip--active' : ''}`}
@@ -2182,7 +2232,7 @@ export default function StudyRoomWorkspace({
                   );
                 })}
                 {(room.gameState?.players || []).length < 2 && (
-                  <span style={{ fontSize: '0.75rem', color: 'var(--color-ink-2)' }}>
+                  <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--color-ink-2)' }}>
                     (Practice solo now — when a 2nd visitor joins via invite, they automatically take Slot 2!)
                   </span>
                 )}
@@ -2190,13 +2240,13 @@ export default function StudyRoomWorkspace({
 
               {room.gameState?.mode === 'trivia' ? (
                 <div className="study-trivia-card">
-                  <div style={{ fontSize: '0.76rem', color: 'var(--color-ink-2)' }}>
+                  <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--color-ink-2)' }}>
                     Round {(room.gameState.currentTrivia?.roundIndex || 0) + 1} of {room.gameState.triviaDeckLength || 3}
                   </div>
-                  <strong style={{ display: 'block', margin: '0.3rem 0 0.55rem' }}>
+                  <strong style={{ display: 'block', margin: 'var(--space-2) 0 var(--space-4)' }}>
                     {room.gameState.currentTrivia?.prompt}
                   </strong>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
                     {(room.gameState.currentTrivia?.options || []).map((opt, idx) => {
                       const roundAnswers =
                         room.gameState.trivia?.answersByRound?.[room.gameState.currentTrivia.roundIndex] || {};
@@ -2221,14 +2271,14 @@ export default function StudyRoomWorkspace({
                     room.gameState.trivia?.answersByRound?.[room.gameState.currentTrivia?.roundIndex]?.[
                       viewerMember.handle
                     ] !== undefined && (
-                      <div style={{ marginTop: '0.55rem' }}>
-                        <p style={{ margin: '0 0 0.4rem', fontSize: '0.78rem', color: 'var(--color-ink-2)' }}>
+                      <div style={{ marginTop: 'var(--space-4)' }}>
+                        <p style={{ margin: '0 0 var(--space-3)', fontSize: 'var(--fs-xs)', color: 'var(--color-ink-2)' }}>
                           {room.gameState.currentTrivia?.explanation}
                         </p>
                         {!room.gameState.trivia?.completed && (
                           <button
                             type="button"
-                            className="btn btn-primary btn-sm"
+                            className="btn btn-sm"
                             onClick={() => handlePlayAction({ action: 'next-trivia' })}
                           >
                             Next question
@@ -2303,10 +2353,10 @@ export default function StudyRoomWorkspace({
             onClose={handleClosePanel}
           >
             <div className="study-food-tool">
-              <p style={{ margin: '0 0 0.5rem', fontSize: '0.8rem', color: 'var(--color-ink-2)' }}>
+              <p style={{ margin: '0 0 var(--space-4)', fontSize: 'var(--fs-sm)', color: 'var(--color-ink-2)' }}>
                 Pick group study snacks to estimate a split, then continue on an <strong>external ordering website</strong> (checkout is handled outside Open Hop).
               </p>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
                 {FOOD_MENU_ITEMS.map((item) => {
                   const checked = selectedFoodIds.includes(item.id);
                   return (
@@ -2337,12 +2387,33 @@ export default function StudyRoomWorkspace({
                   </strong>{' '}
                   ({Math.max(1, realParticipants.length)}-way split)
                 </span>
-                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={!selectedFoodIds.length}
+                    onClick={async () => {
+                      const items = FOOD_MENU_ITEMS.filter((i) => selectedFoodIds.includes(i.id));
+                      const total = items.reduce((sum, i) => sum + i.estPrice, 0);
+                      const ways = Math.max(1, realParticipants.length);
+                      const text = `Study room order\n${items.map((i) => `${i.name}: about $${i.estPrice.toFixed(2)}`).join('\n')}\nEstimated total $${total.toFixed(2)}, $${(total / ways).toFixed(2)} each for ${ways}`;
+                      try {
+                        await navigator.clipboard.writeText(text);
+                        setFoodCopied('copied');
+                        announce('Order copied. Paste it into the delivery site.');
+                      } catch {
+                        setFoodCopied('blocked');
+                        announce('Copying is blocked. The list above is your order.');
+                      }
+                    }}
+                  >
+                    {foodCopied === 'copied' ? 'Order copied' : 'Copy order'}
+                  </button>
                   <a
                     href="https://www.doordash.com"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn btn-sm btn-primary"
+                    className="btn btn-sm"
                   >
                     Open DoorDash (External) <ExternalLink size={11} />
                   </a>
@@ -2355,6 +2426,13 @@ export default function StudyRoomWorkspace({
                     Open Uber Eats (External) <ExternalLink size={11} />
                   </a>
                 </div>
+                <p className="form-status form-status--ok" role="status">
+                  {foodCopied === 'copied'
+                    ? 'Order copied. Open a delivery site and paste it into your cart or group chat.'
+                    : foodCopied === 'blocked'
+                      ? 'Copying is blocked in this browser. The list above is your order.'
+                      : 'Prices are estimates. Ordering and payment happen on the delivery site.'}
+                </p>
               </div>
             </div>
           </PanelShell>

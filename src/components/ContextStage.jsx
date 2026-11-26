@@ -10,12 +10,12 @@ function LampHeroSpecimen() {
         border: 'var(--stroke-pop) solid var(--color-ink)',
         borderRadius: 'var(--radius-card)',
         boxShadow: 'var(--shadow-2)',
-        padding: '1.35rem',
+        padding: 'var(--space-7)',
         display: 'grid',
-        gap: '1rem',
+        gap: 'var(--space-6)',
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
         <span className="mono-tag mono-tag--sage">
           <ShieldCheck size={13} /> Tested in software
         </span>
@@ -24,16 +24,16 @@ function LampHeroSpecimen() {
         </span>
       </div>
       <div>
-        <h3 style={{ margin: '0 0 0.4rem', fontSize: '1.55rem', lineHeight: 1.12, letterSpacing: '-0.03em' }}>
+        <h3 style={{ margin: '0 0 var(--space-3)', fontSize: 'var(--fs-xl)', lineHeight: 1.12, letterSpacing: '-0.03em' }}>
           Agents already have rooms.{' '}
           Give one a desk.
         </h3>
-        <p style={{ margin: 0, color: 'var(--color-ink-2)', fontSize: '0.94rem' }}>
+        <p style={{ margin: 0, color: 'var(--color-ink-2)', fontSize: 'var(--fs-md)' }}>
           Portable footed companion robot with 4-DOF expressive ears, warm 2700K brow lamp, and local-first
           memory approval.
         </p>
       </div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-4)', alignItems: 'center' }}>
         <button type="button" className="btn btn-primary" data-inspect="hero-cta">
           Open Control Studio
         </button>
@@ -54,27 +54,27 @@ function BrowserRailSpecimen() {
         border: 'var(--stroke-pop) solid var(--color-ink)',
         borderRadius: 'var(--radius-card)',
         boxShadow: 'var(--shadow-2)',
-        padding: '1.25rem',
+        padding: 'var(--space-7)',
         display: 'grid',
-        gap: '0.85rem',
+        gap: 'var(--space-5)',
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span className="mono-tag mono-tag--cobalt">
           <Globe size={13} /> Live tab context
         </span>
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.72rem', color: 'var(--color-muted)' }}>
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-xs)', color: 'var(--color-muted)' }}>
           OPEN LANE · SPLIT MODE
         </span>
       </div>
-      <h3 style={{ margin: 0, fontSize: '1.3rem', letterSpacing: '-0.02em' }}>
+      <h3 style={{ margin: 0, fontSize: 'var(--fs-lg)', letterSpacing: '-0.02em' }}>
         Keep the page open while the team threads beside it
       </h3>
       <div
         style={{
           display: 'grid',
           gridTemplateColumns: '1fr 1fr',
-          gap: '0.65rem',
+          gap: 'var(--space-5)',
         }}
       >
         <div
@@ -83,11 +83,11 @@ function BrowserRailSpecimen() {
             background: 'var(--color-peach)',
             border: 'var(--stroke-pop) solid var(--color-ink)',
             borderRadius: 'var(--radius-sm)',
-            padding: '0.8rem',
+            padding: 'var(--space-5)',
           }}
         >
-          <strong style={{ fontSize: '0.88rem' }}>Page Snapshot</strong>
-          <p style={{ margin: '0.3rem 0 0', fontSize: '0.8rem', color: 'var(--color-ink-2)' }}>
+          <strong style={{ fontSize: 'var(--fs-base)' }}>Page Snapshot</strong>
+          <p style={{ margin: 'var(--space-2) 0 0', fontSize: 'var(--fs-sm)', color: 'var(--color-ink-2)' }}>
             Attach any URL or live UI specimen so reviewers see exact state before replying.
           </p>
         </div>
@@ -97,11 +97,11 @@ function BrowserRailSpecimen() {
             background: 'var(--clay-sky)',
             border: 'var(--stroke-pop) solid var(--color-ink)',
             borderRadius: 'var(--radius-sm)',
-            padding: '0.8rem',
+            padding: 'var(--space-5)',
           }}
         >
-          <strong style={{ fontSize: '0.88rem' }}>Social Thread</strong>
-          <p style={{ margin: '0.3rem 0 0', fontSize: '0.8rem', color: 'var(--color-ink-2)' }}>
+          <strong style={{ fontSize: 'var(--fs-base)' }}>Social Thread</strong>
+          <p style={{ margin: 'var(--space-2) 0 0', fontSize: 'var(--fs-sm)', color: 'var(--color-ink-2)' }}>
             Replies, @mentions, reactions, and pins stay bound to the card, never lost in scrollback.
           </p>
         </div>
@@ -119,19 +119,19 @@ function MemoryGateSpecimen() {
         border: 'var(--stroke-pop) solid var(--color-ink)',
         borderRadius: 'var(--radius-card)',
         boxShadow: 'var(--shadow-2)',
-        padding: '1.25rem',
+        padding: 'var(--space-7)',
         display: 'grid',
-        gap: '0.8rem',
+        gap: 'var(--space-5)',
       }}
     >
-      <h3 style={{ margin: 0, fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+      <h3 style={{ margin: 0, fontSize: 'var(--fs-lg)', display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
         <ShieldCheck size={18} /> Consent-first memory gate
       </h3>
-      <p style={{ margin: 0, fontSize: '1rem' }}>“Should I remember this lighting preference?”</p>
-      <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--color-ink-2)' }}>
+      <p style={{ margin: 0, fontSize: 'var(--fs-md)' }}>“Should I remember this lighting preference?”</p>
+      <p style={{ margin: 0, fontSize: 'var(--fs-base)', color: 'var(--color-ink-2)' }}>
         Drafts stay local in your browser until you explicitly approve writing them to the shared open-lane board.
       </p>
-      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
         <button type="button" className="btn btn-primary btn-sm">Approve &amp; Save</button>
         <button type="button" className="btn btn-sm">Keep Ephemeral</button>
       </div>
@@ -156,36 +156,36 @@ function TokenSheetSpecimen() {
         border: 'var(--stroke-pop) solid var(--color-ink)',
         borderRadius: 'var(--radius-card)',
         boxShadow: 'var(--shadow-2)',
-        padding: '1.2rem',
+        padding: 'var(--space-6)',
         display: 'grid',
-        gap: '0.75rem',
+        gap: 'var(--space-5)',
       }}
     >
       <span className="mono-tag" style={{ width: 'fit-content' }}>
         <Layers size={13} /> Pop art × clay tokens
       </span>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '0.55rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 'var(--space-4)' }}>
         {swatches.map((s) => (
           <div
             key={s.token}
             style={{
               border: '1.5px solid var(--color-ink)',
-              borderRadius: '12px',
-              padding: '0.55rem',
+              borderRadius: 'var(--radius-md)',
+              padding: 'var(--space-4)',
               background: 'var(--color-bg)',
             }}
           >
             <div
               style={{
                 height: '32px',
-                borderRadius: '8px',
+                borderRadius: 'var(--radius-sm)',
                 background: `var(${s.token})`,
                 border: '1.5px solid var(--color-ink)',
-                marginBottom: '0.35rem',
+                marginBottom: 'var(--space-3)',
               }}
             />
-            <div style={{ fontSize: '0.78rem', fontWeight: 700 }}>{s.name}</div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: 'var(--color-muted)' }}>
+            <div style={{ fontSize: 'var(--fs-xs)', fontWeight: 700 }}>{s.name}</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-xs)', color: 'var(--color-muted)' }}>
               {s.hex}
             </div>
           </div>
@@ -254,16 +254,16 @@ export default function ContextStage({
               border: 'var(--stroke-pop) solid var(--color-ink)',
               borderRadius: 'var(--radius-card)',
               boxShadow: 'var(--shadow-2)',
-              padding: '1.35rem',
+              padding: 'var(--space-7)',
               display: 'grid',
-              gap: '0.75rem',
+              gap: 'var(--space-5)',
             }}
           >
             <span className="mono-tag" style={{ width: 'fit-content' }}>
               <Globe size={13} /> {thread.contextUrl || 'pad://sketch-note'}
             </span>
-            <h3 style={{ margin: 0, fontSize: '1.35rem', letterSpacing: '-0.02em' }}>{thread.title}</h3>
-            <p style={{ margin: 0, color: 'var(--color-ink-2)', fontSize: '0.94rem' }}>{thread.summary}</p>
+            <h3 style={{ margin: 0, fontSize: 'var(--fs-xl)', letterSpacing: '-0.02em' }}>{thread.title}</h3>
+            <p style={{ margin: 0, color: 'var(--color-ink-2)', fontSize: 'var(--fs-md)' }}>{thread.summary}</p>
           </div>
         );
       default:
@@ -274,10 +274,10 @@ export default function ContextStage({
   return (
     <div className="browser-pane">
       <div className="browser-chrome">
-        <span style={{ display: 'inline-flex', gap: '5px' }} aria-hidden="true">
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#b82914', border: '1.5px solid #090406' }} />
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#f5d311', border: '1.5px solid #090406' }} />
-          <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#2b7a57', border: '1.5px solid #090406' }} />
+        <span style={{ display: 'inline-flex', gap: 'var(--space-3)' }} aria-hidden="true">
+          <span style={{ width: 10, height: 10, borderRadius: 'var(--radius-round)', background: 'var(--color-error)', border: '1.5px solid var(--color-media-black)' }} />
+          <span style={{ width: 10, height: 10, borderRadius: 'var(--radius-round)', background: 'var(--color-lamp-glow)', border: '1.5px solid var(--color-media-black)' }} />
+          <span style={{ width: 10, height: 10, borderRadius: 'var(--radius-round)', background: 'var(--color-sage)', border: '1.5px solid var(--color-media-black)' }} />
         </span>
         <div className="browser-urlbar" title={thread.contextUrl || 'local://specimen'}>
           {thread.contextUrl || `local://lamp-bunny-mini/${thread.specimenId || 'specimen'}`}
@@ -330,12 +330,12 @@ export default function ContextStage({
                   style={{
                     width: 22,
                     height: 22,
-                    borderRadius: '50%',
+                    borderRadius: 'var(--radius-round)',
                     background: activePinId === pin.id ? 'var(--color-accent-strong)' : 'var(--pop-yellow)',
                     color: activePinId === pin.id ? 'var(--color-surface)' : 'var(--color-ink)',
                     border: '1.5px solid var(--color-ink)',
                     fontFamily: 'var(--font-mono)',
-                    fontSize: '0.72rem',
+                    fontSize: 'var(--fs-xs)',
                     fontWeight: 700,
                     display: 'inline-grid',
                     placeItems: 'center',
@@ -348,7 +348,7 @@ export default function ContextStage({
                   <strong>{pin.label}</strong>
                   {pin.note ? ` — ${pin.note}` : ''}
                 </span>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.68rem', color: 'var(--color-muted)' }}>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-xs)', color: 'var(--color-muted)' }}>
                   @{pin.authorHandle}
                 </span>
               </button>
@@ -364,17 +364,17 @@ export default function ContextStage({
               background: 'var(--color-surface)',
               border: 'var(--stroke-pop) solid var(--color-ink)',
               borderRadius: 'var(--radius-sm)',
-              padding: '0.85rem',
+              padding: 'var(--space-5)',
               boxShadow: 'var(--shadow-2)',
               display: 'grid',
-              gap: '0.55rem',
+              gap: 'var(--space-4)',
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <strong style={{ fontSize: '0.88rem' }}>
+              <strong style={{ fontSize: 'var(--fs-base)' }}>
                 New Pin at ({pendingCoord.x}%, {pendingCoord.y}%)
               </strong>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.7rem', color: 'var(--color-muted)' }}>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-xs)', color: 'var(--color-muted)' }}>
                 {pendingCoord.selector}
               </span>
             </div>
@@ -392,7 +392,7 @@ export default function ContextStage({
               value={pinNote}
               onChange={(e) => setPinNote(e.target.value)}
             />
-            <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+            <div style={{ display: 'flex', gap: 'var(--space-4)', justifyContent: 'flex-end' }}>
               <button type="button" className="btn btn-sm" onClick={() => setPendingCoord(null)}>
                 Cancel
               </button>

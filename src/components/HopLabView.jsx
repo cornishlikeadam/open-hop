@@ -180,11 +180,12 @@ export default function HopLabView({
               <button
                 type="button"
                 className={`btn btn-sm ${showGroupCursors ? 'btn-ink--active' : ''}`}
+                aria-pressed={showGroupCursors}
                 onClick={onToggleGroupCursors}
               >
-                <Users size={13} /> Group Cursors: {showGroupCursors ? 'ON' : 'OFF'}
+                <Users size={13} /> Group cursors: {showGroupCursors ? 'on' : 'off'}
               </button>
-              <button type="button" className="btn btn-sm btn-primary" onClick={onGoPad}>
+              <button type="button" className="btn btn-sm" onClick={onGoPad}>
                 Open Pad <ArrowUpRight size={14} />
               </button>
             </div>
@@ -288,7 +289,7 @@ export default function HopLabView({
                       <div className="lab-approval-item__actions">
                         <button
                           type="button"
-                          className="btn btn-sm btn-primary"
+                          className="btn btn-sm"
                           disabled={busyId === apr.id}
                           onClick={async () => {
                             setBusyId(apr.id);
@@ -337,8 +338,7 @@ export default function HopLabView({
                 </div>
               ) : (
                 <p className="lab-empty-copy">
-                  No actions awaiting consent. Run a shell command as an agent on any computer (e.g. <code>run ls</code>) to test the fail-closed approval gate.
-                </p>
+                  Nothing is waiting for your approval. When an agent asks to run a shell command, the request appears here.</p>
               )}
             </div>
 
@@ -373,7 +373,7 @@ export default function HopLabView({
                     </div>
                     <button
                       type="button"
-                      className="btn btn-sm btn-ink"
+                      className="btn btn-sm"
                       disabled={!targetVmId || busyId === skill.id}
                       onClick={async () => {
                         setBusyId(skill.id);
@@ -394,6 +394,7 @@ export default function HopLabView({
                 <input
                   className="field-input field-input--compact"
                   placeholder="New skill name (e.g. Fetch Docs)"
+                    aria-label="Skill name"
                   value={skillName}
                   onChange={(e) => setSkillName(e.target.value)}
                   required
@@ -413,6 +414,7 @@ export default function HopLabView({
                   <input
                     className="field-input field-input--compact"
                     style={{ flex: 1 }}
+                    aria-label="Skill target"
                     placeholder={
                       skillAction === 'navigate'
                         ? 'https://example.com'
@@ -427,7 +429,7 @@ export default function HopLabView({
                   />
                   <button
                     type="submit"
-                    className="btn btn-sm btn-primary"
+                    className="btn btn-sm"
                     disabled={busyId === 'create-skill' || !skillName.trim()}
                   >
                     <Plus size={13} /> Teach
@@ -536,7 +538,7 @@ export default function HopLabView({
                     </span>
                     <button
                       type="button"
-                      className="btn btn-primary btn-sm"
+                      className="btn btn-sm"
                       disabled={busyTemplate === tpl.id}
                       onClick={() => handleApplyTemplate(tpl.id)}
                     >

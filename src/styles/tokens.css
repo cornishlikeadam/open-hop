@@ -1,4 +1,6 @@
 :root {
+  /* Open Hop design tokens. DESIGN.md documents every value here; nothing else in
+   * the stylesheets or components may use a raw colour, font size, spacing or radius. */
   /* Open Hop · Direction A: Warm Sculpted Clay × 90s Toy Hardware */
   --clay-cream: #f5efe2;
   --clay-sand: #ebe3d2;
@@ -40,17 +42,62 @@
   --color-amber-soft: #fef3c7;
   --color-amber-ink: #5c2800;
   --color-focus: var(--pop-cobalt);
+  --color-on-focus: #fffdf9;
+  --color-error: #b3261e;
+  --color-media-black: #141210;
+  --color-overlay: rgba(20, 18, 16, 0.42);
+  /* Theme-stable colours: shadows stay black and bevel highlights white in both
+   * themes; the warm glow is Lamp Bunny Mini's 2700K desk light. */
+  --color-shadow: #000000;
+  --color-highlight: #ffffff;
+  --color-lamp-glow: #ffce66;
+  /* Terminal text on the media-black screen, same in both themes. */
+  --color-terminal: #6ee7b7;
 
   /* Typography */
   --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
   --font-serif: 'Brygada 1918', Georgia, serif;
   --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-base: 0.875rem;
+  --fs-md: 1rem;
+  --fs-lg: 1.2rem;
+  --fs-xl: 1.4375rem;
+  --fs-2xl: 1.725rem;
+  --fs-3xl: 2.4875rem;
+  --fs-display: clamp(2.15rem, 5vw, 3.9rem);
+  --lh-tight: 1.15;
+  --lh-snug: 1.35;
+  --lh-body: 1.55;
+
+  /* Spacing */
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 6px;
+  --space-4: 8px;
+  --space-5: 12px;
+  --space-6: 16px;
+  --space-7: 24px;
+  --space-8: 32px;
+  --space-9: 48px;
+  --space-10: 64px;
+  /* Top offset that clears the fixed header (one row at every width). */
+  --space-header: 5.5rem;
+
+  /* Control sizes */
+  --control-sm: 32px;
+  --control-md: 40px;
+  --control-lg: 44px;
 
   /* Geometry & Tactile Sculpted Clay Elevation */
+  --radius-xs: 6px;
   --radius-sm: 10px;
+  --radius-md: 14px;
   --radius-card: 18px;
   --radius-lg: 24px;
   --radius-pill: 999px;
+  --radius-round: 50%;
   --stroke-pop: 1.5px;
   --shadow-offset: 2px;
   --clay-bevel: inset 0 2px 0 rgba(255, 255, 255, 0.78), inset 0 -2px 0 rgba(20, 18, 16, 0.08);
@@ -63,7 +110,7 @@
   --dur-fast: 140ms;
   --dur-base: 220ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --tap: 40px;
+  --tap: 44px;
 }
 
 /* Open Hop · Direction B: Obsidian 90s Arcade CRT (Zero brown/amber · Multicolor arcade gradients) */
@@ -90,7 +137,7 @@
 
   --color-line: rgba(148, 163, 204, 0.18);
   --color-line-med: rgba(148, 163, 204, 0.32);
-  --color-line-strong: #38bdf8;
+  --color-line-strong: rgba(205, 210, 226, 0.6);
 
   --color-accent: #f43f5e;
   --color-accent-strong: #e11d48;
@@ -106,12 +153,15 @@
   --color-amber-soft: rgba(168, 85, 247, 0.18);
   --color-amber-ink: #e9d5ff;
   --color-focus: #38bdf8;
+  --color-on-focus: #0b0d14;
+  --color-error: #ff8a80;
+  --color-overlay: rgba(0, 0, 0, 0.6);
 
   --clay-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.11), inset 0 -2px 0 rgba(0, 0, 0, 0.42);
   --shadow-1: 0 2px 6px rgba(0, 0, 0, 0.4);
-  --shadow-2: 0 6px 20px rgba(0, 0, 0, 0.52), 0 0 0 1px rgba(168, 85, 247, 0.14);
-  --shadow-3: 0 14px 36px rgba(0, 0, 0, 0.65), 0 0 28px rgba(56, 189, 248, 0.12);
-  --shadow-tactile: 0 0 0 1.5px rgba(56, 189, 248, 0.5), 0 4px 14px rgba(168, 85, 247, 0.22);
+  --shadow-2: 0 6px 20px rgba(0, 0, 0, 0.52);
+  --shadow-3: 0 14px 36px rgba(0, 0, 0, 0.65);
+  --shadow-tactile: 0 0 0 1.5px var(--color-line-strong), 0 4px 14px rgba(0, 0, 0, 0.4);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -56,7 +56,7 @@ export default function StrangerModePanel({
         </span>
 
         {strangerStatus === 'searching' && (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
             <span className="stranger-dock__status" role="status" aria-live="polite">
               <Radio size={13} className="spin-soft" /> Searching live Open Hop pads…
             </span>
@@ -81,7 +81,7 @@ export default function StrangerModePanel({
               onClick={() => onSelectHandle?.(strangerPeer.handle)}
               title={`View @${strangerPeer.handle}'s profile`}
             >
-              <span className="pad-avatar" style={{ background: strangerPeer.color || '#2563eb' }}>
+              <span className="pad-avatar" style={{ background: strangerPeer.color || 'var(--color-focus)' }}>
                 {(strangerPeer.handle || 'S').slice(0, 2).toUpperCase()}
               </span>
               <strong>@{strangerPeer.handle}</strong>
@@ -108,6 +108,7 @@ export default function StrangerModePanel({
               key={t.id}
               type="button"
               className={`stranger-board-chip ${picked ? 'stranger-board-chip--on' : ''}`}
+              aria-pressed={picked}
               disabled={lockedOut}
               onClick={() => onToggleBoardShare?.(t.id)}
             >
@@ -139,16 +140,6 @@ export default function StrangerModePanel({
             {voiceMuted ? 'Unmute' : 'Mute'}
           </button>
         )}
-
-        {/* Pro FaceTime Video Gate */}
-        <button
-          type="button"
-          className="btn btn-sm stranger-pro-btn"
-          onClick={onClickProVideo}
-          title="Live circular FaceTime video bubbles require the Pro plan"
-        >
-          <Video size={13} /> FaceTime <Crown size={11} />
-        </button>
 
         {strangerStatus === 'matched' && (
           <>

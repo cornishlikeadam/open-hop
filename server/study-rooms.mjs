@@ -13,7 +13,7 @@ const DEFAULT_ROOMS_FILE = process.env.VERCEL
   ? path.join(os.tmpdir(), 'open-hop-study-rooms.json')
   : path.resolve(__dirname, '..', 'data', 'study-rooms.json');
 
-const MEMBER_COLORS = ['#d93829', '#2563eb', '#16a34a', '#7c3aed', '#0891b2', '#be185d'];
+const MEMBER_COLORS = ['#c82e23', '#2563eb', '#15803d', '#7c3aed', '#0e7490', '#be185d'];
 
 export const STARTER_STUDY_VIDEOS = [
   {

@@ -19,6 +19,6 @@
   ],
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index.mjs?__route=$1" },
-    { "source": "/((?!assets/|api/|local-library/).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|api/|local-library/|[^/]+\\.(?:svg|png|ico|webmanifest|txt|xml)$).*)", "destination": "/index.html" }
   ]
 }

@@ -62,10 +62,18 @@ async function request(path, opts = {}, _retried = false) {
   return data;
 }
 
+let sessionInflight = null;
 export async function fetchSession() {
-  const data = await request('/api/session');
-  if (data.csrfToken) cachedCsrf = data.csrfToken;
-  return data;
+  // Calls that arrive together share one request, so they all get the same CSRF token.
+  sessionInflight ||= request('/api/session')
+    .then((data) => {
+      if (data.csrfToken) cachedCsrf = data.csrfToken;
+      return data;
+    })
+    .finally(() => {
+      sessionInflight = null;
+    });
+  return sessionInflight;
 }
 
 export async function signInHandle({ handle, displayName, role, bio, vibe, color, lampBunnyPaired }) {

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Link2,
   MessageSquare,
@@ -29,6 +29,7 @@ import {
   ArrowDown,
 } from 'lucide-react';
 import RichText from './RichText';
+import { pickLiveEmbeds } from '../lib/live-embeds';
 
 const CARD_W = 318;
 const CARD_H = 266;
@@ -64,7 +65,12 @@ function extractYouTubeId(rawUrl) {
   return null;
 }
 
-function MiniBrowserPreview({ thread, onSelectHandle }) {
+function isYoutubeThread(thread) {
+  if (!thread || thread.isStrangerCard) return false;
+  return Boolean(extractYouTubeId(thread.browser?.url || thread.contextUrl || '') || thread.specimenId === 'youtube-live');
+}
+
+function MiniBrowserPreview({ thread, onSelectHandle, embed = false }) {
   const browser = thread.browser;
   const activeUrl = browser?.url || thread.contextUrl || '';
   const ytId = extractYouTubeId(activeUrl);
@@ -76,7 +82,7 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
           <span className="mini-pill mini-pill--red">Start here, 3 easy steps</span>
         </div>
         <ol className="mini-steps">
-          <li><strong>1</strong> Tap any box to open &amp; play</li>
+          <li><strong>1</strong> Tap a video to keep it playing here</li>
           <li><strong>2</strong> Ask the AI inside any box</li>
           <li><strong>3</strong> Try Voice, Stranger 3+3 &amp; Profile</li>
         </ol>
@@ -85,7 +91,21 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
   }
 
   if (ytId || thread.specimenId === 'youtube-live') {
-    const thumbId = ytId || 'jfKfPfyJRdk';
+    const thumbId = ytId || '00jbG_cfGuQ';
+    if (embed) {
+      return (
+        <div className="mini-page mini-page--youtube mini-page--youtube-live">
+          <iframe
+            className="mini-yt-frame"
+            title={browser?.title || thread.title || 'YouTube'}
+            src={`https://www.youtube-nocookie.com/embed/${thumbId}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1`}
+            allow="autoplay; encrypted-media; picture-in-picture"
+            allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
+          />
+        </div>
+      );
+    }
     return (
       <div className="mini-page mini-page--youtube">
         <img
@@ -93,11 +113,14 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
           alt={browser?.title || thread.title}
           className="mini-yt-thumb"
           loading="lazy"
+          onError={(e) => {
+            e.currentTarget.style.display = 'none';
+          }}
         />
         <span className="mini-yt-play" aria-hidden="true">
           <Play size={16} fill="currentColor" />
         </span>
-        <span className="mini-yt-badge">YouTube, click to watch</span>
+        <span className="mini-yt-badge">Tap to play here</span>
       </div>
     );
   }
@@ -108,15 +131,9 @@ function MiniBrowserPreview({ thread, onSelectHandle }) {
         <div className="mini-page__tags">
           <span className="mini-pill mini-pill--sage">Free voice</span>
           <span className="mini-pill mini-pill--cobalt">Stranger 3+3</span>
-          <span className="mini-pill mini-pill--violet">FaceTime, Pro</span>
-        </div>
-        <div className="mini-avatar-row">
-          <span className="mini-avatar-chip" style={{ '--av': '#2563eb' }}>@maya</span>
-          <span className="mini-avatar-chip" style={{ '--av': '#15803d' }}>@devon</span>
-          <span className="mini-avatar-chip" style={{ '--av': '#7c3aed' }}>@aria</span>
         </div>
         <div className="mini-page__sub">
-          Talk free with live avatars, match 3+3 boards with strangers, or preview Pro FaceTime.
+          Talk with voice, or meet another Pad and show three boxes each.
         </div>
       </div>
     );
@@ -352,22 +369,23 @@ export default function PadCanvas({
   onDoubleClickPaper,
   onPingGroup,
   pingFocus = null,
+  revealFocus = null,
   landedThreadId = null,
   onVotePoll,
 }) {
   const stageRef = useRef(null);
-  const [pan, setPan] = useState({ x: 32, y: 24 });
   const [zoom, setZoom] = useState(1);
+  const [viewOrigin, setViewOrigin] = useState({ x: 0, y: 0 });
   const [localPos, setLocalPos] = useState({});
   const [draggingId, setDraggingId] = useState(null);
-  const [panning, setPanning] = useState(false);
   const [connectFromId, setConnectFromId] = useState(null);
   const [cursorWorld, setCursorWorld] = useState(null);
   const [hoveredId, setHoveredId] = useState(null);
-  const [showPulse, setShowPulse] = useState(false);
-  const [showPostBox, setShowPostBox] = useState(false);
-  const [showVoiceConsent, setShowVoiceConsent] = useState(false);
   const [showOutline, setShowOutline] = useState(false);
+  const postPopoverRef = useRef(null);
+  const postBtnRef = useRef(null);
+  const voicePopoverRef = useRef(null);
+  const voiceBtnRef = useRef(null);
   const [postTitle, setPostTitle] = useState(() => {
     try {
       return window.localStorage.getItem('openhop_quick_post_title') || '';
@@ -386,8 +404,29 @@ export default function PadCanvas({
   const [postError, setPostError] = useState('');
 
   const dragRef = useRef(null);
-  const panRef = useRef(null);
   const lastBroadcastRef = useRef(0);
+  const lastTapRef = useRef({ id: null, at: 0 });
+  const [pinnedLive, setPinnedLive] = useState([]);
+  const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
+
+  const openPopoverAnchored = (popoverEl, sourceEl) => {
+    if (!popoverEl?.showPopover) return;
+    try {
+      popoverEl.showPopover(sourceEl ? { source: sourceEl } : undefined);
+    } catch {
+      try {
+        popoverEl.showPopover();
+      } catch {
+        // already open or detached
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (voiceError && voicePopoverRef.current && !voicePopoverRef.current.matches?.(':popover-open')) {
+      openPopoverAnchored(voicePopoverRef.current, voiceBtnRef.current);
+    }
+  }, [voiceError]);
 
   useEffect(() => {
     try {
@@ -459,12 +498,60 @@ export default function PadCanvas({
   }, [positionedThreads]);
 
   const toWorld = (clientX, clientY) => {
-    const rect = stageRef.current?.getBoundingClientRect();
-    if (!rect) return { x: 0, y: 0 };
+    const el = stageRef.current;
+    const rect = el?.getBoundingClientRect();
+    if (!rect || !el) return { x: 0, y: 0 };
     return {
-      x: (clientX - rect.left - pan.x) / zoom,
-      y: (clientY - rect.top - pan.y) / zoom,
+      x: (clientX - rect.left + el.scrollLeft) / zoom,
+      y: (clientY - rect.top + el.scrollTop) / zoom,
     };
+  };
+
+  const pendingScrollRef = useRef(null);
+
+  const applyScroll = (el, job) => {
+    const ax = Number.isFinite(job.anchorX) ? job.anchorX : el.clientWidth / 2;
+    const ay = Number.isFinite(job.anchorY) ? job.anchorY : el.clientHeight / 2;
+    el.scrollTo({
+      left: Math.max(0, job.worldX * job.zoom - ax),
+      top: Math.max(0, job.worldY * job.zoom - ay),
+    });
+  };
+
+  const scrollToWorld = (worldX, worldY, nextZoom = zoom, anchor) => {
+    const job = {
+      worldX,
+      worldY,
+      zoom: nextZoom,
+      anchorX: anchor?.x,
+      anchorY: anchor?.y,
+    };
+    pendingScrollRef.current = job;
+    const el = stageRef.current;
+    if (el && nextZoom === zoom) {
+      applyScroll(el, job);
+      pendingScrollRef.current = null;
+    }
+  };
+
+  const zoomAround = (nextZoom, anchor) => {
+    const el = stageRef.current;
+    const clamped = Math.max(0.55, Math.min(1.5, Number(nextZoom.toFixed(2))));
+    if (!el || clamped === zoom) {
+      pendingScrollRef.current = null;
+      if (!el) setZoom(clamped);
+      return;
+    }
+    const ax = anchor?.x ?? el.clientWidth / 2;
+    const ay = anchor?.y ?? el.clientHeight / 2;
+    pendingScrollRef.current = {
+      worldX: (el.scrollLeft + ax) / zoom,
+      worldY: (el.scrollTop + ay) / zoom,
+      zoom: clamped,
+      anchorX: ax,
+      anchorY: ay,
+    };
+    setZoom(clamped);
   };
 
   const isInteractiveOverlayTarget = (target) =>
@@ -479,16 +566,7 @@ export default function PadCanvas({
     if (connectFromId) {
       setConnectFromId(null);
       setCursorWorld(null);
-      return;
     }
-    setPanning(true);
-    panRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      originX: pan.x,
-      originY: pan.y,
-    };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
   };
 
   const handleStagePointerMove = (e) => {
@@ -503,12 +581,6 @@ export default function PadCanvas({
         onPointerWorldMove(Math.round(worldPt.x), Math.round(worldPt.y));
       }
     }
-    if (panning && panRef.current) {
-      const dx = e.clientX - panRef.current.startX;
-      const dy = e.clientY - panRef.current.startY;
-      setPan({ x: panRef.current.originX + dx, y: panRef.current.originY + dy });
-      return;
-    }
     if (dragRef.current) {
       const d = dragRef.current;
       const dx = (e.clientX - d.startX) / zoom;
@@ -516,36 +588,47 @@ export default function PadCanvas({
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) d.moved = true;
       setLocalPos((prev) => ({
         ...prev,
-        [d.id]: { x: Math.round(d.origX + dx), y: Math.round(d.origY + dy) },
+        [d.id]: {
+          x: Math.max(0, Math.round(d.origX + dx)),
+          y: Math.max(0, Math.round(d.origY + dy)),
+        },
       }));
     }
   };
 
   const handleStagePointerUp = (e) => {
-    if (panning) {
-      setPanning(false);
-      panRef.current = null;
-      e.currentTarget.releasePointerCapture?.(e.pointerId);
-    }
-    if (dragRef.current) {
-      const d = dragRef.current;
-      dragRef.current = null;
-      setDraggingId(null);
-      if (d.moved) {
-        const finalPos = localPos[d.id];
-        if (finalPos) {
-          onMoveThreadPos(d.id, finalPos.x, finalPos.y);
+    if (!dragRef.current) return;
+    const d = dragRef.current;
+    dragRef.current = null;
+    setDraggingId(null);
+    if (d.moved) {
+      const finalPos = localPos[d.id];
+      if (finalPos) onMoveThreadPos(d.id, finalPos.x, finalPos.y);
+    } else {
+      const thread = threadById[d.id];
+      if (thread && !thread.isStrangerCard) {
+        const now = Date.now();
+        const last = lastTapRef.current;
+        if (last.id === d.id && now - last.at < 400) {
+          lastTapRef.current = { id: null, at: 0 };
+          onOpenThread?.(d.id);
+        } else {
+          lastTapRef.current = { id: d.id, at: now };
+          if (isYoutubeThread(thread)) {
+            setPinnedLive((prev) => (prev.includes(d.id) ? prev.filter((id) => id !== d.id) : [...prev, d.id].slice(-6)));
+          }
         }
       }
     }
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
   };
 
   const handleStageWheel = (e) => {
-    if (e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      const factor = e.deltaY < 0 ? 1.08 : 0.92;
-      setZoom((z) => Math.max(0.55, Math.min(1.5, Number((z * factor).toFixed(2)))));
-    }
+    const el = stageRef.current;
+    const rect = el?.getBoundingClientRect();
+    const anchor = rect ? { x: e.clientX - rect.left, y: e.clientY - rect.top } : undefined;
+    const factor = e.deltaY < 0 ? 1.08 : 0.92;
+    zoomAround(zoom * factor, anchor);
   };
 
   const handleStageDoubleClick = (e) => {
@@ -559,22 +642,22 @@ export default function PadCanvas({
     const step = e.shiftKey ? 96 : 44;
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      setPan((p) => ({ ...p, x: p.x + step }));
+      e.currentTarget.scrollBy({ left: -step });
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
-      setPan((p) => ({ ...p, x: p.x - step }));
+      e.currentTarget.scrollBy({ left: step });
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      setPan((p) => ({ ...p, y: p.y + step }));
+      e.currentTarget.scrollBy({ top: -step });
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      setPan((p) => ({ ...p, y: p.y - step }));
+      e.currentTarget.scrollBy({ top: step });
     } else if (e.key === '+' || e.key === '=') {
       e.preventDefault();
-      setZoom((z) => Math.min(1.5, Number((z + 0.1).toFixed(2))));
+      zoomAround(zoom + 0.1);
     } else if (e.key === '-') {
       e.preventDefault();
-      setZoom((z) => Math.max(0.55, Number((z - 0.1).toFixed(2))));
+      zoomAround(zoom - 0.1);
     } else if (e.key === '0') {
       e.preventDefault();
       fitMap();
@@ -585,22 +668,20 @@ export default function PadCanvas({
   };
 
   const focusNodeInView = (thread) => {
-    if (!thread || !stageRef.current) return;
-    const rect = stageRef.current.getBoundingClientRect();
-    setPan({
-      x: Math.round(rect.width / 2 - (thread.x + CARD_W / 2) * zoom),
-      y: Math.round(rect.height / 2 - (thread.y + CARD_H / 2) * zoom),
-    });
+    if (!thread) return;
+    scrollToWorld(thread.x + CARD_W / 2, thread.y + CARD_H / 2);
   };
+
+  const outlineDrawerRef = useRef(null);
+  const outlineBtnRef = useRef(null);
+  useEffect(() => {
+    if (showOutline) outlineDrawerRef.current?.querySelector('button, [tabindex]')?.focus();
+  }, [showOutline]);
 
   // A teammate's ping pans this Pad so the beacon sits in the middle of the view.
   useEffect(() => {
     if (!pingFocus || !stageRef.current) return;
-    const rect = stageRef.current.getBoundingClientRect();
-    setPan({
-      x: Math.round(rect.width / 2 - pingFocus.x * zoom),
-      y: Math.round(rect.height / 2 - pingFocus.y * zoom),
-    });
+    scrollToWorld(pingFocus.x, pingFocus.y);
     // zoom intentionally omitted: only a new ping should move the view
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pingFocus?.nonce]);
@@ -626,7 +707,7 @@ export default function PadCanvas({
       });
       setPostTitle('');
       setPostBody('');
-      setShowPostBox(false);
+      postPopoverRef.current?.hidePopover?.();
     } catch (err) {
       setPostError(err.message || 'Save failed — your draft is kept safely here so you can retry.');
     } finally {
@@ -635,7 +716,7 @@ export default function PadCanvas({
   };
 
   const startCardDrag = (e, thread) => {
-    if (e.target.closest('button')) return;
+    if (e.target.closest('button, a, iframe, input, textarea, select')) return;
     if (connectFromId) {
       e.stopPropagation();
       if (connectFromId !== thread.id) {
@@ -645,6 +726,7 @@ export default function PadCanvas({
       setCursorWorld(null);
       return;
     }
+    if (e.pointerType === 'touch' && !e.target.closest('.pad-card__bar')) return;
     e.stopPropagation();
     setDraggingId(thread.id);
     dragRef.current = {
@@ -655,15 +737,16 @@ export default function PadCanvas({
       origY: thread.y,
       moved: false,
     };
+    stageRef.current?.setPointerCapture?.(e.pointerId);
   };
 
   const fitMap = () => {
-    if (!positionedThreads.length || !stageRef.current) {
-      setPan({ x: 32, y: 24 });
+    const el = stageRef.current;
+    if (!positionedThreads.length || !el) {
       setZoom(1);
+      el?.scrollTo({ left: 0, top: 0 });
       return;
     }
-    const rect = stageRef.current.getBoundingClientRect();
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -679,41 +762,124 @@ export default function PadCanvas({
     const mapH = Math.max(300, maxY - minY);
     const nextZoom = Math.max(
       0.55,
-      Math.min(1.04, Math.min((rect.width - padMargin * 2) / mapW, (rect.height - padMargin * 2) / mapH))
+      Math.min(1.04, Math.min((el.clientWidth - padMargin * 2) / mapW, (el.clientHeight - padMargin * 2) / mapH))
     );
-    const cx = (minX + maxX) / 2;
-    const cy = (minY + maxY) / 2;
-    setZoom(Number(nextZoom.toFixed(2)));
-    setPan({
-      x: Math.round(rect.width / 2 - cx * nextZoom),
-      y: Math.round(rect.height / 2 - cy * nextZoom),
-    });
+    const zoomed = Number(nextZoom.toFixed(2));
+    setZoom(zoomed);
+    scrollToWorld((minX + maxX) / 2, (minY + maxY) / 2, zoomed);
   };
+
+  const worldSize = useMemo(() => {
+    let maxX = 1680;
+    let maxY = 980;
+    // On a phone the add bar covers the bottom of the scroller. Extra room
+    // below the last card lets that card scroll up above the bar.
+    const slack = stageSize.w > 0 && stageSize.w <= 820 ? 520 : 180;
+    for (const t of positionedThreads) {
+      maxX = Math.max(maxX, (t.x || 0) + CARD_W + 180);
+      maxY = Math.max(maxY, (t.y || 0) + CARD_H + slack);
+    }
+    return { w: maxX, h: maxY };
+  }, [positionedThreads, stageSize.w]);
+
+  useLayoutEffect(() => {
+    const el = stageRef.current;
+    const job = pendingScrollRef.current;
+    if (!el || !job || job.zoom !== zoom) return;
+    applyScroll(el, job);
+    pendingScrollRef.current = null;
+  }, [zoom, worldSize.w, worldSize.h]);
+
+  // A box just added on a phone. The anchor keeps the card under the header
+  // and above the add bar. worldSize.h is a dependency so the pan runs again
+  // once the extra scroll room below the card exists.
+  useEffect(() => {
+    if (!revealFocus || !stageRef.current) return;
+    const el = stageRef.current;
+    // Left-align the new box so the next column still peeks in from the right.
+    scrollToWorld(revealFocus.x, revealFocus.y, zoom, {
+      x: Math.max(150, Math.min(190, el.clientWidth * 0.34)),
+      y: Math.min(260, Math.max(200, el.clientHeight * 0.36)),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [revealFocus?.nonce, worldSize.h]);
+
+  const wheelHandlerRef = useRef(handleStageWheel);
+  wheelHandlerRef.current = handleStageWheel;
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return undefined;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      setStageSize({ w: rect.width, h: rect.height });
+    };
+    measure();
+    const onWheel = (event) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      wheelHandlerRef.current(event);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    observer?.observe(el);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      observer?.disconnect();
+    };
+  }, []);
+
+  const embeddedIds = useMemo(() => {
+    const ids = pickLiveEmbeds({
+      threads: positionedThreads.map((t) => ({
+        id: t.id,
+        x: t.x,
+        y: t.y,
+        isYoutube: isYoutubeThread(t),
+        isStrangerCard: Boolean(t.isStrangerCard),
+      })),
+      pinnedIds: pinnedLive,
+      pan: { x: -viewOrigin.x, y: -viewOrigin.y },
+      zoom,
+      stageW: stageSize.w,
+      stageH: stageSize.h,
+      cardW: CARD_W,
+      cardH: CARD_H,
+      limit: 6,
+    });
+    return new Set(ids);
+  }, [positionedThreads, pinnedLive, viewOrigin, zoom, stageSize]);
 
   const connectSource = connectFromId ? threadById[connectFromId] : null;
 
   return (
     <div
-      ref={stageRef}
-      tabIndex={0}
-      role="region"
-      className={`pad-stage ${embeddedMode ? 'pad-stage--embedded' : ''} ${panning ? 'pad-stage--panning' : ''} ${connectFromId ? 'pad-stage--linking' : ''}`}
-      onPointerDown={handleStagePointerDown}
-      onPointerMove={handleStagePointerMove}
-      onPointerUp={handleStagePointerUp}
-      onWheel={handleStageWheel}
-      onDoubleClick={handleStageDoubleClick}
-      onKeyDown={handleStageKeyDown}
-      aria-label="Visual Mind-Map Browser Pad (Use Arrow keys to pan, + or - to zoom, 0 to fit)"
+      className={`pad-stage ${embeddedMode ? 'pad-stage--embedded' : ''} ${connectFromId ? 'pad-stage--linking' : ''}`}
     >
+      <div
+        ref={stageRef}
+        tabIndex={0}
+        role="region"
+        className="pad-scroller"
+        onPointerDown={handleStagePointerDown}
+        onPointerMove={handleStagePointerMove}
+        onPointerUp={handleStagePointerUp}
+        onScroll={(e) => setViewOrigin({ x: e.currentTarget.scrollLeft, y: e.currentTarget.scrollTop })}
+        onDoubleClick={handleStageDoubleClick}
+        onKeyDown={handleStageKeyDown}
+        aria-label="Visual Mind-Map Browser Pad. Scroll sideways and down to move across the board. Arrow keys scroll, plus or minus zoom, 0 fits. Tap a video to keep it playing here. Double-tap or Open for the full view. Up to six videos play at once."
+      >
+      <div className="pad-scroll-size" style={{ width: worldSize.w * zoom, height: worldSize.h * zoom }}>
       <div
         className="pad-world"
         style={{
-          transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+          width: worldSize.w,
+          height: worldSize.h,
+          transform: `scale(${zoom})`,
         }}
       >
         {/* Organic Curved Mind-Map Connectors */}
-        <svg className="pad-edges" width="4000" height="3000" aria-hidden="true">
+        <svg className="pad-edges" width={worldSize.w} height={worldSize.h} aria-hidden="true">
           {(links || []).map((link) => {
             const a = threadById[link.from];
             const b = threadById[link.to];
@@ -807,6 +973,8 @@ export default function PadCanvas({
           const haystack = `${t.title || ''} ${t.browser?.url || ''} ${t.contextUrl || ''} ${t.summary || ''} ${vmTag}`.toLowerCase();
           const searchDimmed = Boolean(normalizedQuery) && !haystack.includes(normalizedQuery);
           const searchMatch = Boolean(normalizedQuery) && haystack.includes(normalizedQuery);
+          const watching = embeddedIds.has(t.id);
+          const kept = pinnedLive.includes(t.id);
           const dotClass = isStopped
             ? 'pad-vm-dot--stopped'
             : waitingCount > 0 || isHumanWheel
@@ -819,7 +987,7 @@ export default function PadCanvas({
             <article
               key={t.id}
               data-inspect={`pad-card-${t.specimenId || 'tab'}`}
-              className={`pad-card ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''} ${searchDimmed ? 'pad-card--dimmed' : ''} ${searchMatch ? 'pad-card--match' : ''} ${t.isStrangerCard ? 'pad-card--stranger' : ''} ${landedThreadId === t.id ? 'pad-card--landed' : ''}`}
+              className={`pad-card ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''} ${searchDimmed ? 'pad-card--dimmed' : ''} ${searchMatch ? 'pad-card--match' : ''} ${t.isStrangerCard ? 'pad-card--stranger' : ''} ${landedThreadId === t.id ? 'pad-card--landed' : ''} ${watching ? 'pad-card--watching' : ''}`}
               style={{ left: t.x, top: t.y, width: CARD_W }}
               onPointerDown={(e) => {
                 if (t.isStrangerCard) return;
@@ -827,10 +995,6 @@ export default function PadCanvas({
               }}
               onPointerEnter={() => setHoveredId(t.id)}
               onPointerLeave={() => setHoveredId((prev) => (prev === t.id ? null : prev))}
-              onDoubleClick={(e) => {
-                e.stopPropagation();
-                if (!t.isStrangerCard) onOpenThread(t.id);
-              }}
             >
               {/* Tactile Instrument Chrome Bar */}
               <div className="pad-card__bar">
@@ -881,13 +1045,18 @@ export default function PadCanvas({
 
               {/* Miniature Visual Browser Engine Viewport */}
               <div className="pad-card__viewport">
-                <MiniBrowserPreview thread={t} onSelectHandle={onSelectHandle} />
+                <MiniBrowserPreview thread={t} onSelectHandle={onSelectHandle} embed={watching} />
               </div>
 
               {/* Calm Instrument Footer */}
               <div className="pad-card__foot">
                 <div className="pad-card__title-row">
                   <span className="pad-card__title">{t.title}</span>
+                  {watching && (
+                    <span className="pad-card__live-chip" title={kept ? 'Kept playing in this box' : 'Playing in this box'}>
+                      {kept ? 'Kept' : 'Live'}
+                    </span>
+                  )}
                   {t.state === 'RESOLVED' && (
                     <span className="pad-card__verified" title="Resolved">
                       <CheckCircle2 size={13} />
@@ -927,6 +1096,7 @@ export default function PadCanvas({
                     <button
                       type="button"
                       className="pad-card__open-btn"
+                      title="Open the full view"
                       onClick={(ev) => {
                         ev.stopPropagation();
                         onOpenThread(t.id);
@@ -943,7 +1113,7 @@ export default function PadCanvas({
 
         {/* Live Multiplayer Group Cursors (clickable @handle pills) */}
         {showGroupCursors &&
-          [...(room?.members || []), ...Object.values(remoteCursors || {})].map((m) => (
+          [...(room?.members || []).filter((m) => !m.isSample), ...Object.values(remoteCursors || {})].map((m) => (
             <button
               key={m.id || m.handle}
               type="button"
@@ -955,8 +1125,8 @@ export default function PadCanvas({
                 if (m.handle) onSelectHandle?.(m.handle);
               }}
             >
-              <span className="group-cursor__arrow" style={{ background: m.color || '#2563eb' }} />
-              <span className="group-cursor__tag" style={{ background: m.color || '#2563eb' }}>
+              <span className="group-cursor__arrow" style={{ background: m.color || 'var(--color-focus)' }} />
+              <span className="group-cursor__tag" style={{ background: m.color || 'var(--color-focus)' }}>
                 @{m.handle}
               </span>
             </button>
@@ -974,12 +1144,14 @@ export default function PadCanvas({
               if (room.activeBeacon.by) onSelectHandle?.(room.activeBeacon.by);
             }}
           >
-            <span className="group-beacon__ring" style={{ borderColor: room.activeBeacon.color || '#e03c31' }} />
-            <span className="group-beacon__pill" style={{ background: room.activeBeacon.color || '#e03c31' }}>
+            <span className="group-beacon__ring" style={{ borderColor: room.activeBeacon.color || 'var(--color-accent)' }} />
+            <span className="group-beacon__pill" style={{ background: room.activeBeacon.color || 'var(--color-accent)' }}>
               @{room.activeBeacon.by}: {room.activeBeacon.note}
             </span>
           </button>
         )}
+      </div>
+      </div>
       </div>
 
       {/* Linking Mode Banner */}
@@ -1011,11 +1183,19 @@ export default function PadCanvas({
           className="pad-outline-drawer"
           data-overlay-ui="true"
           aria-label="Synchronized Mind-Map Outline"
+          ref={outlineDrawerRef}
           onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.stopPropagation();
+              setShowOutline(false);
+              outlineBtnRef.current?.focus();
+            }
+          }}
         >
           <div className="group-pulse__head">
             <span className="mono-tag mono-tag--cobalt">
-              <ListTree size={11} /> MIND-MAP OUTLINE ({positionedThreads.length})
+              <ListTree size={11} /> Outline ({positionedThreads.length})
             </span>
             <button
               type="button"
@@ -1026,7 +1206,7 @@ export default function PadCanvas({
               <X size={13} />
             </button>
           </div>
-          <p style={{ margin: '0.25rem 0 0.5rem', fontSize: '0.75rem', color: 'var(--color-ink-2)' }}>
+          <p style={{ margin: 'var(--space-2) 0 var(--space-4)', fontSize: 'var(--fs-xs)', color: 'var(--color-ink-2)' }}>
             Keyboard-synchronized view of every card &amp; linked note on this pad.
           </p>
           <ul className="pad-outline-list">
@@ -1104,9 +1284,12 @@ export default function PadCanvas({
         </aside>
       )}
 
-      {/* Quick Post Note / Source Composer (Right Above Bottom Bar) */}
-      {showPostBox && (
+      {/* Quick Post Note / Source Composer (Native HTML Popover) */}
+      {!embeddedMode && onQuickPost && (
         <form
+          ref={postPopoverRef}
+          id="pad-quick-post-popover"
+          popover="auto"
           className="group-pulse-popover pad-quick-post-popover"
           data-overlay-ui="true"
           aria-label="Post a note or card to the Pad"
@@ -1121,12 +1304,13 @@ export default function PadCanvas({
               type="button"
               className="pad-icon-close"
               aria-label="Close quick post composer"
-              onClick={() => setShowPostBox(false)}
+              popoverTarget="pad-quick-post-popover"
+              popoverTargetAction="hide"
             >
               <X size={13} />
             </button>
           </div>
-          <label className="field-label" htmlFor="pad-quick-post-title" style={{ marginTop: '0.35rem' }}>
+          <label className="field-label" htmlFor="pad-quick-post-title" style={{ marginTop: 'var(--space-3)' }}>
             Card or note title
           </label>
           <input
@@ -1137,7 +1321,7 @@ export default function PadCanvas({
             onChange={(e) => setPostTitle(e.target.value)}
             required
           />
-          <label className="field-label" htmlFor="pad-quick-post-body" style={{ marginTop: '0.4rem' }}>
+          <label className="field-label" htmlFor="pad-quick-post-body" style={{ marginTop: 'var(--space-3)' }}>
             Note details (auto-saved locally while typing)
           </label>
           <textarea
@@ -1154,8 +1338,13 @@ export default function PadCanvas({
               <span>{postError}</span>
             </div>
           )}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.4rem', marginTop: '0.5rem' }}>
-            <button type="button" className="btn btn-sm" onClick={() => setShowPostBox(false)}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-3)', marginTop: 'var(--space-4)' }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              popoverTarget="pad-quick-post-popover"
+              popoverTargetAction="hide"
+            >
               Cancel
             </button>
             <button type="submit" className="btn btn-primary btn-sm" disabled={postBusy}>
@@ -1166,8 +1355,11 @@ export default function PadCanvas({
       )}
 
       {/* Explicit Voice Opt-In & Denied Microphone Recovery Popover */}
-      {(showVoiceConsent || voiceError) && (
+      {!embeddedMode && (
         <div
+          ref={voicePopoverRef}
+          id="pad-voice-popover"
+          popover="auto"
           className="group-pulse-popover pad-voice-popover"
           data-overlay-ui="true"
           role="dialog"
@@ -1182,38 +1374,37 @@ export default function PadCanvas({
               type="button"
               className="pad-icon-close"
               aria-label="Close voice panel"
-              onClick={() => {
-                setShowVoiceConsent(false);
-                onClearVoiceError?.();
-              }}
+              popoverTarget="pad-voice-popover"
+              popoverTargetAction="hide"
+              onClick={() => onClearVoiceError?.()}
             >
               <X size={13} />
             </button>
           </div>
           {voiceError ? (
-            <div className="recovery-banner recovery-banner--error" role="alert" style={{ marginTop: '0.4rem' }}>
+            <div className="recovery-banner recovery-banner--error" role="alert" style={{ marginTop: 'var(--space-3)' }}>
               <AlertTriangle size={14} />
               <div>
                 <strong>Microphone unavailable or permission denied:</strong> {voiceError}
-                <p style={{ margin: '0.25rem 0 0', fontSize: '0.75rem' }}>
+                <p style={{ margin: 'var(--space-2) 0 0', fontSize: 'var(--fs-xs)' }}>
                   Recovery: allow Microphone in your browser address bar settings, then click Retry Mic, or use text Post / Study Room Chat without audio.
                 </p>
               </div>
             </div>
           ) : (
-            <p style={{ margin: '0.35rem 0 0.55rem', fontSize: '0.8rem', color: 'var(--color-ink-2)', lineHeight: 1.45 }}>
+            <p style={{ margin: 'var(--space-3) 0 var(--space-4)', fontSize: 'var(--fs-sm)', color: 'var(--color-ink-2)', lineHeight: 1.45 }}>
               Open Hop only requests microphone access after you click <strong>Connect Mic</strong> below. Everyone in this room hears live spatial audio.
             </p>
           )}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.45rem', marginTop: '0.5rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-4)', marginTop: 'var(--space-4)' }}>
             {voiceError && (
               <button
                 type="button"
                 className="btn btn-sm"
                 onClick={() => {
-                  setShowVoiceConsent(false);
                   onClearVoiceError?.();
-                  setShowPostBox(true);
+                  voicePopoverRef.current?.hidePopover?.();
+                  openPopoverAnchored(postPopoverRef.current, postBtnRef.current);
                 }}
               >
                 Use Text Post Instead
@@ -1222,8 +1413,9 @@ export default function PadCanvas({
             <button
               type="button"
               className="btn btn-primary btn-sm"
+              popoverTarget="pad-voice-popover"
+              popoverTargetAction="hide"
               onClick={async () => {
-                setShowVoiceConsent(false);
                 onClearVoiceError?.();
                 await onToggleVoice?.();
               }}
@@ -1235,8 +1427,10 @@ export default function PadCanvas({
       )}
 
       {/* Compact Multiplayer Group Pulse Popover */}
-      {showPulse && room?.activePoll && (
+      {!embeddedMode && room?.activePoll && (
         <div
+          id="pad-group-pulse-popover"
+          popover="auto"
           className="group-pulse-popover"
           data-overlay-ui="true"
           role="dialog"
@@ -1251,7 +1445,8 @@ export default function PadCanvas({
               type="button"
               className="pad-icon-close"
               aria-label="Close group pulse"
-              onClick={() => setShowPulse(false)}
+              popoverTarget="pad-group-pulse-popover"
+              popoverTargetAction="hide"
             >
               <X size={13} />
             </button>
@@ -1281,7 +1476,7 @@ export default function PadCanvas({
           </div>
           <div className="group-pulse__foot">
             <span>
-              <Users size={12} /> {(room.members?.length || 0) + (user ? 1 : 0)} live in {room.name}
+              <Users size={12} /> {(room.members || []).filter((m) => !m.isSample).length + 1} online in {room.name}
             </span>
           </div>
         </div>
@@ -1299,7 +1494,7 @@ export default function PadCanvas({
           type="button"
           className="pad-ctrl-btn"
           aria-label="Zoom out"
-          onClick={() => setZoom((z) => Math.max(0.55, Number((z - 0.1).toFixed(2))))}
+          onClick={() => zoomAround(zoom - 0.1)}
         >
           <Minus size={13} />
         </button>
@@ -1308,7 +1503,7 @@ export default function PadCanvas({
           type="button"
           className="pad-ctrl-btn"
           aria-label="Zoom in"
-          onClick={() => setZoom((z) => Math.min(1.5, Number((z + 0.1).toFixed(2))))}
+          onClick={() => zoomAround(zoom + 0.1)}
         >
           <Plus size={13} />
         </button>
@@ -1320,6 +1515,7 @@ export default function PadCanvas({
           type="button"
           className={`pad-ctrl-btn pad-ctrl-btn--text ${showOutline ? 'pad-ctrl-btn--active' : ''}`}
           aria-expanded={showOutline}
+          ref={outlineBtnRef}
           onClick={() => setShowOutline((v) => !v)}
           title="Open keyboard-accessible Mind-Map Outline"
         >
@@ -1351,15 +1547,11 @@ export default function PadCanvas({
             </button>
             {onQuickPost && (
               <button
+                ref={postBtnRef}
                 type="button"
-                className={`pad-ctrl-btn pad-ctrl-btn--text ${showPostBox ? 'pad-ctrl-btn--active' : ''}`}
-                aria-expanded={showPostBox}
+                className="pad-ctrl-btn pad-ctrl-btn--text"
+                popoverTarget="pad-quick-post-popover"
                 title="Quick-post a note or source card onto the Pad"
-                onClick={() => {
-                  setShowPulse(false);
-                  setShowVoiceConsent(false);
-                  setShowPostBox((v) => !v);
-                }}
               >
                 <Send size={12} /> Post
               </button>
@@ -1367,32 +1559,21 @@ export default function PadCanvas({
             {room?.activePoll && (
               <button
                 type="button"
-                className={`pad-ctrl-btn pad-ctrl-btn--text ${showPulse ? 'pad-ctrl-btn--active' : ''}`}
-                aria-expanded={showPulse}
+                className="pad-ctrl-btn pad-ctrl-btn--text"
+                popoverTarget="pad-group-pulse-popover"
                 title="Live multiplayer Group Pulse poll"
-                onClick={() => {
-                  setShowPostBox(false);
-                  setShowVoiceConsent(false);
-                  setShowPulse((v) => !v);
-                }}
               >
                 <Sparkles size={12} /> Pulse
               </button>
             )}
             <span className="pad-ctrl-sep" aria-hidden="true" />
             <button
+              ref={voiceBtnRef}
               type="button"
               className={`pad-ctrl-btn pad-ctrl-btn--text ${voiceOn ? 'pad-ctrl-btn--voice' : ''}`}
+              popoverTarget={voiceOn ? undefined : 'pad-voice-popover'}
               title="Free live WebRTC spatial voice"
-              onClick={() => {
-                if (voiceOn) {
-                  onToggleVoice?.();
-                } else {
-                  setShowPostBox(false);
-                  setShowPulse(false);
-                  setShowVoiceConsent((v) => !v);
-                }
-              }}
+              onClick={voiceOn ? () => onToggleVoice?.() : undefined}
             >
               {voiceOn ? <Mic size={12} /> : <MicOff size={12} />}{' '}
               {voiceOn ? (voiceSpeaking ? 'Live' : 'Voice ON') : 'Voice'}

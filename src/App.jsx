@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MotionConfig, motion, AnimatePresence } from 'framer-motion';
+import { MotionConfig, motion } from 'framer-motion';
 import {
   Globe,
   Plus,
@@ -16,7 +16,8 @@ import {
   Youtube,
   Terminal,
   ShoppingBag,
-  Crown,
+  Menu,
+  RefreshCw,
   Video,
   Mic,
   Shuffle,
@@ -69,6 +70,27 @@ import ProfileModal from './components/ProfileModal';
 import StrangerModePanel from './components/StrangerModePanel';
 import StudyRoomWorkspace from './components/StudyRoomWorkspace';
 import DesignOverlay, { clearTokensFromRoot } from './components/DesignOverlay';
+import NativeDialog from './components/NativeDialog';
+import NavDrawer from './components/NavDrawer';
+
+// Phone columns match the seeded map (guide, video, hangout). A new box takes
+// the next free cell to the right, then wraps to the next row, so a sideways
+// swipe still reaches it.
+const MOBILE_COLS = [90, 455, 820];
+const MOBILE_ROW0 = 120;
+const MOBILE_ROW_H = 305;
+
+function nextMobileSlot(threads) {
+  const taken = (x, y) =>
+    threads.some((thread) => Math.abs((thread.x || 0) - x) < 160 && Math.abs((thread.y || 0) - y) < 150);
+  for (let row = 0; row < 12; row += 1) {
+    const y = MOBILE_ROW0 + row * MOBILE_ROW_H;
+    for (const x of MOBILE_COLS) {
+      if (!taken(x, y)) return { x, y };
+    }
+  }
+  return { x: MOBILE_COLS[0], y: MOBILE_ROW0 + 12 * MOBILE_ROW_H };
+}
 
 const SITE_TABS = [
   { id: 'pad', label: 'Pad', icon: Compass },
@@ -97,7 +119,7 @@ const PREPARED_DEMOS = [
     label: 'YouTube',
     icon: Youtube,
     title: 'YouTube · Lo-Fi Beats & Study Live',
-    url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+    url: 'https://www.youtube.com/watch?v=00jbG_cfGuQ',
     specimenId: 'youtube-live',
     body: 'Play this video right inside the box and ask the AI below for a quick breakdown or study notes.',
   },
@@ -212,7 +234,25 @@ export default function App() {
   const [harnesses, setHarnesses] = useState([]);
   const [aiEngines, setAiEngines] = useState([]);
   const demoCycleRef = useRef(0);
-  const [notice, setNotice] = useState('');
+  const [notice, setNoticeText] = useState('');
+  const [noticeTone, setNoticeTone] = useState('info');
+  const setNotice = useCallback((msg) => {
+    setNoticeTone('info');
+    setNoticeText(msg);
+  }, []);
+  // Failures get the error style, stay longer, and are announced assertively.
+  const notifyError = useCallback((msg) => {
+    setNoticeTone('error');
+    setNoticeText(msg || 'Something went wrong. Please try again.');
+  }, []);
+  const toastRef = useRef(null);
+  // First load: 'loading' until the session and Pad arrive, 'error' if they fail.
+  const [bootState, setBootState] = useState('loading');
+  const [bootError, setBootError] = useState('');
+  const [navOpen, setNavOpen] = useState(false);
+  const [omniBusy, setOmniBusy] = useState(false);
+  const [dropBusy, setDropBusy] = useState(false);
+  const [dropError, setDropError] = useState('');
   const [activeThreadId, setActiveThreadId] = useState(null);
 
   // Multiplayer group cursor visibility, Supabase Realtime & WebRTC Voice
@@ -229,6 +269,9 @@ export default function App() {
   const [voiceError, setVoiceError] = useState('');
   // Set when a teammate pings: the Pad pans to this world point ("hop here").
   const [pingFocus, setPingFocus] = useState(null);
+  // Set after a box is added on a narrow screen, so the new card is on screen
+  // instead of opening the workstation over the board.
+  const [revealFocus, setRevealFocus] = useState(null);
 
   // Stranger Mode (max 3 boards per person = 6 visible together)
   const [strangerActive, setStrangerActive] = useState(false);
@@ -245,8 +288,6 @@ export default function App() {
       return false;
     }
   });
-  const [showTogetherMenu, setShowTogetherMenu] = useState(false);
-  const [showDemoMenu, setShowDemoMenu] = useState(false);
   const dismissPadIntro = useCallback(() => {
     setPadIntroDismissed(true);
     try {
@@ -255,28 +296,6 @@ export default function App() {
       // storage blocked: the card simply returns next visit
     }
   }, []);
-  // Close either menu on Escape or a click outside it.
-  useEffect(() => {
-    if (!showTogetherMenu && !showDemoMenu) return undefined;
-    const onKey = (e) => {
-      if (e.key === 'Escape') {
-        setShowTogetherMenu(false);
-        setShowDemoMenu(false);
-      }
-    };
-    const onDown = (e) => {
-      if (!e.target.closest?.('.together-menu, .demo-menu')) {
-        setShowTogetherMenu(false);
-        setShowDemoMenu(false);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('pointerdown', onDown);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('pointerdown', onDown);
-    };
-  }, [showTogetherMenu, showDemoMenu]);
 
   // Lamp Bunny Mini Extra Effects state
   const [bunnyEffects, setBunnyEffects] = useState({
@@ -390,8 +409,19 @@ export default function App() {
     mergeLivePeers(b?.room?.livePeers);
   }, [mergeLivePeers]);
 
+  const bootLoad = useCallback(() => {
+    setBootState('loading');
+    setBootError('');
+    return loadAll()
+      .then(() => setBootState('ready'))
+      .catch((e) => {
+        setBootError(e?.message || 'The server did not answer.');
+        setBootState('error');
+      });
+  }, [loadAll]);
+
   useEffect(() => {
-    loadAll().catch((e) => setNotice(e.message));
+    bootLoad();
     const unsub = onSync((msg) => {
       if (msg?.type === 'session' || msg?.type === 'board') {
         loadAll().catch(() => {});
@@ -596,12 +626,47 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [activeTab]);
 
+  useEffect(() => {
+    const el = toastRef.current;
+    if (!el || typeof el.showPopover !== 'function') return;
+    try {
+      if (el.matches(':popover-open')) el.hidePopover();
+      if (notice) el.showPopover();
+    } catch {
+      // popover unsupported: the element still renders in place
+    }
+  }, [notice, noticeTone]);
+
+  // One title per screen (the Study Room adds its room name once it loads).
+  useEffect(() => {
+    const titles = {
+      pad: 'Open Hop · Study together on a shared map',
+      study: 'Study Room · Open Hop',
+      profiles: user?.handle ? `@${user.handle} · Open Hop` : 'Profiles · Open Hop',
+      lab: 'Hop Lab · Open Hop',
+      about: 'About Open Hop',
+    };
+    document.title = titles[activeTab] || 'Open Hop';
+    // Private study rooms and their invite links are never indexed.
+    let robots = document.querySelector('meta[name="robots"]');
+    if (activeTab === 'study') {
+      if (!robots) {
+        robots = document.createElement('meta');
+        robots.name = 'robots';
+        document.head.appendChild(robots);
+      }
+      robots.content = 'noindex, nofollow';
+    } else if (robots) {
+      robots.remove();
+    }
+  }, [activeTab, user?.handle]);
+
   // Auto-fade quiet status toasts
   useEffect(() => {
     if (!notice) return;
-    const t = setTimeout(() => setNotice(''), 3800);
+    const t = setTimeout(() => setNoticeText(''), noticeTone === 'error' ? 7000 : 3800);
     return () => clearTimeout(t);
-  }, [notice]);
+  }, [notice, noticeTone]);
 
   const activeThread = useMemo(
     () => board.threads.find((t) => t.id === activeThreadId) || null,
@@ -893,11 +958,17 @@ export default function App() {
 
   const spawnPresetOrUrl = async ({ title, contextUrl, body, specimenId = 'ai-orchestrator', linkLabel = 'demo box' }) => {
     if (board.threads.length >= (board.maxComputers || 20)) {
-      setNotice(`This pad is full (${board.maxComputers || 20} live boxes max).`);
-      return;
+      notifyError(`This Pad is full (${board.maxComputers || 20} boxes). Remove a box to add another.`);
+      return false;
     }
     const hub = board.threads[0];
     const extraCount = Math.max(0, board.threads.length - 6);
+    const narrowPad = typeof window !== 'undefined' && window.matchMedia('(max-width: 820px)').matches;
+    // Phone keeps the same sideways map as the desk: columns you swipe across.
+    // The next free cell is to the right of the last box, then the next row.
+    const slot = narrowPad ? nextMobileSlot(board.threads) : null;
+    const x = slot ? slot.x : 64 + (extraCount % 3) * 356;
+    const y = slot ? slot.y : 660 + Math.floor(extraCount / 3) * 296;
     try {
       const res = await createThread({
         laneId: 'lane-open',
@@ -905,17 +976,30 @@ export default function App() {
         body,
         contextUrl,
         specimenId,
-        x: 64 + (extraCount % 3) * 356,
-        y: 660 + Math.floor(extraCount / 3) * 296,
+        x,
+        y,
         connectToId: hub?.id,
         linkLabel,
       });
       setBoard(res.board);
       triggerEarCue();
-      setNotice(`Added "${title}" — open & ready!`);
-      if (res.thread?.id) setActiveThreadId(res.thread.id);
+      setNotice(`Added "${title}" to your Pad.`);
+      if (narrowPad) {
+        dismissPadIntro();
+        if (res.thread?.id) {
+          setRevealFocus({
+            x: (res.thread.x ?? x) + 159,
+            y: (res.thread.y ?? y) + 150,
+            nonce: `${res.thread.id}-${Date.now()}`,
+          });
+        }
+      } else if (res.thread?.id) {
+        setActiveThreadId(res.thread.id);
+      }
+      return true;
     } catch (err) {
-      setNotice(err.message);
+      notifyError(err.message || 'Could not add that box. Try again.');
+      return false;
     }
   };
 
@@ -936,9 +1020,11 @@ export default function App() {
     if (omniMode === 'search') return;
     const raw = omniInput.trim();
     if (!raw) {
-      await handleSpawnNextDemo();
+      setNotice('Paste a link or type a topic first, or pick a box from "Add a demo box".');
+      e.currentTarget.querySelector('input')?.focus();
       return;
     }
+    if (omniBusy) return;
     const looksLikeUrl = /^(https?:\/\/|[a-z0-9-]+\.[a-z]{2,})/i.test(raw);
     const contextUrl = looksLikeUrl
       ? raw.startsWith('http')
@@ -952,14 +1038,16 @@ export default function App() {
     const body = looksLikeUrl
       ? `Live demo tab on ${contextUrl} — open to watch, explore, or ask the screen-aware AI.`
       : `AI Crew box for "${raw}" — open to run our OpenMOSS + Muse + Grok specialist workers.`;
-    setOmniInput('');
-    await spawnPresetOrUrl({
+    setOmniBusy(true);
+    const ok = await spawnPresetOrUrl({
       title,
       contextUrl,
       body,
       specimenId: isYt ? 'youtube-live' : looksLikeUrl ? 'custom-note' : 'ai-orchestrator',
       linkLabel: looksLikeUrl ? 'web box' : 'ai box',
     });
+    setOmniBusy(false);
+    if (ok) setOmniInput('');
   };
 
   const handleQuickSpawn = async (preset) => {
@@ -974,7 +1062,10 @@ export default function App() {
 
   const handleCreateDroppedTab = async (e) => {
     e.preventDefault();
+    if (dropBusy) return;
     const hub = board.threads[0];
+    setDropBusy(true);
+    setDropError('');
     try {
       const res = await createThread({
         laneId: 'lane-open',
@@ -993,10 +1084,12 @@ export default function App() {
       setDropUrl('');
       setDropBody('');
       triggerEarCue();
-      setNotice(`Added "${res.thread.title}" onto Open Hop`);
+      setNotice(`Added "${res.thread.title}" to your Pad.`);
       if (res.thread?.id) setActiveThreadId(res.thread.id);
     } catch (err) {
-      setNotice(err.message);
+      setDropError(err.message || 'Could not add that box. Try again.');
+    } finally {
+      setDropBusy(false);
     }
   };
 
@@ -1020,7 +1113,7 @@ export default function App() {
       triggerEarCue();
       setNotice('Connected mind-map cards');
     } catch (err) {
-      setNotice(err.message);
+      notifyError(err.message);
     }
   };
 
@@ -1029,7 +1122,7 @@ export default function App() {
       const res = await deleteLink(linkId);
       setBoard(res.board);
     } catch (err) {
-      setNotice(err.message);
+      notifyError(err.message);
     }
   };
 
@@ -1041,7 +1134,7 @@ export default function App() {
       triggerEarCue();
       setNotice('Loaded agentic group pad template onto Open Hop');
     } catch (err) {
-      setNotice(err.message);
+      notifyError(err.message);
     }
   };
 
@@ -1099,7 +1192,7 @@ export default function App() {
       if (res.poll) rtRef.current?.sendPoll(res.poll);
       triggerEarCue();
     } catch (err) {
-      setNotice(err.message);
+      notifyError(err.message);
     }
   };
 
@@ -1116,8 +1209,8 @@ export default function App() {
       triggerEarCue();
       return res;
     } catch (err) {
-      setNotice(err.message);
-      return null;
+      notifyError(err.message);
+      throw err;
     }
   };
 
@@ -1135,8 +1228,8 @@ export default function App() {
       }
       return res;
     } catch (err) {
-      setNotice(err.message);
-      return null;
+      notifyError(err.message);
+      throw err;
     }
   };
 
@@ -1147,7 +1240,7 @@ export default function App() {
       triggerEarCue();
       setNotice(`${res.status?.computerId || 'VM'} ${mode} complete`);
     } catch (err) {
-      setNotice(err.message);
+      notifyError(err.message);
     }
   };
 
@@ -1157,7 +1250,7 @@ export default function App() {
       setBoard((prev) => ({ ...prev, ...res.board }));
       setNotice(`Updated ${res.status?.computerId || 'VM'} policy & harness`);
     } catch (err) {
-      setNotice(err.message);
+      notifyError(err.message);
     }
   };
 
@@ -1172,7 +1265,7 @@ export default function App() {
           : `Released ${res.status?.computerId || 'VM'} back to bot`
       );
     } catch (err) {
-      setNotice(err.message);
+      notifyError(err.message);
     }
   };
 
@@ -1188,7 +1281,7 @@ export default function App() {
       }
       return res;
     } catch (err) {
-      setNotice(err.message);
+      notifyError(err.message);
       return null;
     }
   };
@@ -1200,7 +1293,7 @@ export default function App() {
       triggerEarCue();
       setNotice(`Handed off ${res.from?.computerId} → ${res.to?.computerId}`);
     } catch (err) {
-      setNotice(err.message);
+      notifyError(err.message);
     }
   };
 
@@ -1211,7 +1304,7 @@ export default function App() {
       triggerEarCue();
       setNotice(`Approval ${decision.replace('_', ' ')} applied`);
     } catch (err) {
-      setNotice(err.message);
+      notifyError(err.message);
     }
   };
 
@@ -1222,7 +1315,8 @@ export default function App() {
       triggerEarCue();
       setNotice(`Taught new skill "${res.skill?.name}"`);
     } catch (err) {
-      setNotice(err.message);
+      notifyError(err.message || 'Could not save the skill. Your entries are still there.');
+      throw err;
     }
   };
 
@@ -1233,7 +1327,7 @@ export default function App() {
       triggerEarCue();
       setNotice(`Ran skill "${res.skill?.name}" on ${res.thread?.computerId || 'VM'}`);
     } catch (err) {
-      setNotice(err.message);
+      notifyError(err.message);
     }
   };
 
@@ -1259,7 +1353,7 @@ export default function App() {
       triggerEarCue();
       setNotice(`Spawned "${variant.name}" onto Open Hop`);
     } catch (err) {
-      setNotice(err.message);
+      notifyError(err.message);
     }
   };
 
@@ -1271,6 +1365,10 @@ export default function App() {
         data-theme={theme}
         className={`hop-shell ${isPadMode ? 'hop-shell--pad' : 'hop-shell--scroll'} ${bunnyEffects.glow2700k ? 'hop-shell--bunny-glow' : ''}`}
       >
+        <a className="skip-link" href="#main">
+          Skip to content
+        </a>
+
         {/* Warm 2700K Lamp Bunny Mini Ambient Desk Glow Layer */}
         {bunnyEffects.glow2700k && <div className="bunny-2700k-halo" aria-hidden="true" />}
 
@@ -1347,7 +1445,7 @@ export default function App() {
 
           {/* Unmistakable Action Bar: Try a Study Room · Free Voice · Stranger 3+3 · FaceTime Pro · Profile · Dark/Light */}
           <div className="pad-right-group">
-            {activeTab !== 'study' && (
+            {activeTab !== 'study' && activeTab !== 'about' && !(isPadMode && !padIntroDismissed) && (
               <button
                 type="button"
                 className="top-mode-pill top-study-cta"
@@ -1369,6 +1467,7 @@ export default function App() {
                   else setActiveTab('lab');
                 }}
                 title="Pending OpenBot approvals awaiting human review"
+                aria-label={`${waitingApprovals.length} pending approval${waitingApprovals.length === 1 ? '' : 's'}`}
               >
                 <ShieldAlert size={13} />
                 <span>{waitingApprovals.length}</span>
@@ -1379,53 +1478,48 @@ export default function App() {
               <button
                 type="button"
                 className={`top-mode-pill ${voiceOn || strangerActive ? 'top-mode-pill--active' : ''}`}
-                aria-expanded={showTogetherMenu}
-                aria-controls="together-menu-list"
-                onClick={() => {
-                  setShowDemoMenu(false);
-                  setShowTogetherMenu((v) => !v);
-                }}
+                popoverTarget="together-menu-list"
                 title="Talk or meet someone new on this Pad"
               >
                 <Users size={13} />
                 <span>Together</span>
                 {(voiceOn || strangerActive) && <span className="together-menu__live">on</span>}
               </button>
-              {showTogetherMenu && (
-                <div className="together-menu__list" id="together-menu-list" role="group" aria-label="Together">
-                  <button
-                    type="button"
-                    className="together-menu__item"
-                    aria-pressed={voiceOn}
-                    onClick={() => {
-                      setShowTogetherMenu(false);
-                      handleToggleVoice();
-                    }}
-                  >
-                    <Mic size={15} />
-                    <span>
-                      <strong>{voiceOn ? (voiceSpeaking ? 'Voice is on, talking' : 'Voice is on') : 'Join voice'}</strong>
-                      <small>Talk with everyone on this Pad. Asks for your mic first.</small>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="together-menu__item"
-                    aria-pressed={strangerActive}
-                    onClick={() => {
-                      setShowTogetherMenu(false);
-                      setActiveTab('pad');
-                      handleToggleStranger();
-                    }}
-                  >
-                    <Shuffle size={15} />
-                    <span>
-                      <strong>{strangerActive ? 'Leave Stranger 3+3' : 'Stranger 3+3'}</strong>
-                      <small>Meet another Pad. You each show up to three boxes.</small>
-                    </span>
-                  </button>
-                </div>
-              )}
+              <div className="together-menu__list" id="together-menu-list" popover="auto" role="group" aria-label="Together">
+                <button
+                  type="button"
+                  className="together-menu__item"
+                  aria-pressed={voiceOn}
+                  popoverTarget="together-menu-list"
+                  popoverTargetAction="hide"
+                  onClick={() => {
+                    handleToggleVoice();
+                  }}
+                >
+                  <Mic size={15} />
+                  <span>
+                    <strong>{voiceOn ? (voiceSpeaking ? 'Voice is on, talking' : 'Voice is on') : 'Join voice'}</strong>
+                    <small>Talk with everyone on this Pad. Asks for your mic first.</small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="together-menu__item"
+                  aria-pressed={strangerActive}
+                  popoverTarget="together-menu-list"
+                  popoverTargetAction="hide"
+                  onClick={() => {
+                    setActiveTab('pad');
+                    handleToggleStranger();
+                  }}
+                >
+                  <Shuffle size={15} />
+                  <span>
+                    <strong>{strangerActive ? 'Leave Stranger 3+3' : 'Stranger 3+3'}</strong>
+                    <small>Meet another Pad. You each show up to three boxes.</small>
+                  </span>
+                </button>
+              </div>
             </div>
 
             <button
@@ -1475,8 +1569,58 @@ export default function App() {
               {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
               <span>{theme === 'light' ? 'Dark' : 'Light'}</span>
             </button>
+
+            <button
+              type="button"
+              className="top-mode-pill nav-menu-btn"
+              aria-label="Menu"
+              aria-expanded={navOpen}
+              aria-controls="nav-drawer"
+              onClick={() => setNavOpen(true)}
+            >
+              <Menu size={18} aria-hidden="true" />
+            </button>
           </div>
         </header>
+
+        {navOpen && (
+          <NavDrawer
+            tabs={SITE_TABS}
+            activeTab={activeTab}
+            onClose={() => setNavOpen(false)}
+            onSelectTab={(id) => {
+              if (id === 'study') handleOpenTryStudyRoom();
+              else {
+                setActiveTab(id);
+                try {
+                  if (window.location.pathname.startsWith('/study') || window.location.search.includes('room=')) {
+                    window.history.pushState({}, '', '/');
+                  }
+                } catch {
+                  // ignore
+                }
+              }
+            }}
+            onTryStudyRoom={() => handleOpenTryStudyRoom()}
+            user={user}
+            onOpenProfile={() => {
+              if (!user) setProfileModal({ mode: 'onboarding', handle: null });
+              else {
+                setProfilesTabHandle(user.handle);
+                setActiveTab('profiles');
+              }
+            }}
+            voiceOn={voiceOn}
+            onToggleVoice={handleToggleVoice}
+            strangerActive={strangerActive}
+            onToggleStranger={() => {
+              setActiveTab('pad');
+              handleToggleStranger();
+            }}
+            theme={theme}
+            onToggleTheme={() => setTheme(theme === 'light' ? 'dark' : 'light')}
+          />
+        )}
 
         {/* Stranger Mode Live Hangout Bar (when active) */}
         {isPadMode && (
@@ -1531,7 +1675,7 @@ export default function App() {
                 placeholder={
                   omniMode === 'search'
                     ? `Find any of your ${board.threads.length} boxes…`
-                    : `Paste YouTube link, website, or leave blank for +Demo (${board.threads.length}/${board.maxComputers || 20})…`
+                    : 'Paste a link or type a topic'
                 }
                 value={omniInput}
                 onChange={(e) => setOmniInput(e.target.value)}
@@ -1551,7 +1695,8 @@ export default function App() {
                 <button
                   type="submit"
                   className="pad-omnibar__btn"
-                  disabled={board.threads.length >= (board.maxComputers || 20)}
+                  aria-busy={omniBusy}
+                  disabled={omniBusy || board.threads.length >= (board.maxComputers || 20)}
                   title={
                     board.threads.length >= (board.maxComputers || 20)
                       ? 'Pad reached max 20 live boxes'
@@ -1568,56 +1713,51 @@ export default function App() {
               <button
                 type="button"
                 className="demo-menu__toggle"
-                aria-expanded={showDemoMenu}
-                aria-controls="demo-menu-list"
-                onClick={() => {
-                  setShowTogetherMenu(false);
-                  setShowDemoMenu((v) => !v);
-                }}
+                popoverTarget="demo-menu-list"
               >
                 <Plus size={13} /> Add a demo box
               </button>
-              {showDemoMenu && (
-                <div className="demo-menu__list" id="demo-menu-list" role="group" aria-label="Demo boxes">
-                  {QUICK_SPAWN_PRESETS.map((preset) => {
-                    const Icon = preset.icon;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        className="demo-menu__item"
-                        onClick={() => {
-                          setShowDemoMenu(false);
-                          handleQuickSpawn(preset);
-                        }}
-                        disabled={board.threads.length >= (board.maxComputers || 20)}
-                      >
-                        <Icon size={14} /> {preset.label}
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    className="demo-menu__item"
-                    onClick={() => {
-                      setShowDemoMenu(false);
-                      handleSpawnNextDemo();
-                    }}
-                    disabled={board.threads.length >= (board.maxComputers || 20)}
-                  >
-                    <Plus size={14} /> Next demo
-                  </button>
-                </div>
-              )}
+              <div className="demo-menu__list" id="demo-menu-list" popover="auto" role="group" aria-label="Demo boxes">
+                {QUICK_SPAWN_PRESETS.map((preset) => {
+                  const Icon = preset.icon;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      className="demo-menu__item"
+                      popoverTarget="demo-menu-list"
+                      popoverTargetAction="hide"
+                      onClick={() => {
+                        handleQuickSpawn(preset);
+                      }}
+                      disabled={board.threads.length >= (board.maxComputers || 20)}
+                    >
+                      <Icon size={14} /> {preset.label}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  className="demo-menu__item"
+                  popoverTarget="demo-menu-list"
+                  popoverTargetAction="hide"
+                  onClick={() => {
+                    handleSpawnNextDemo();
+                  }}
+                  disabled={board.threads.length >= (board.maxComputers || 20)}
+                >
+                  <Plus size={14} /> Next demo
+                </button>
+              </div>
             </div>
           </div>
         )}
 
         {/* Pad front door: shown until the visitor picks one of the two actions */}
-        {isPadMode && !padIntroDismissed && (
+        {isPadMode && !padIntroDismissed && bootState === 'ready' && (
           <section className="pad-welcome" data-overlay-ui="true" aria-labelledby="pad-welcome-title">
-            <h2 id="pad-welcome-title">Study together on a shared map</h2>
-            <p>Bring in a source, pin it to the map, and work through it with a friend.</p>
+            <h1 id="pad-welcome-title">Study together on a shared map</h1>
+            <p>Open Hop is a shared study desk: bring a source, pin it to a map, and work through it with a friend.</p>
             <div className="pad-welcome__actions">
               <button
                 type="button"
@@ -1634,7 +1774,7 @@ export default function App() {
                 className="btn"
                 onClick={() => {
                   dismissPadIntro();
-                  document.querySelector('.pad-stage')?.focus();
+                  document.querySelector('.pad-scroller')?.focus();
                 }}
               >
                 <Compass size={15} /> Explore the Pad
@@ -1645,20 +1785,39 @@ export default function App() {
         )}
 
         {/* Subtle Floating Status Toast */}
-        <AnimatePresence>
-          {notice && (
-            <motion.div
-              className="pad-status-pill"
-              role="status"
-              initial={{ opacity: 0, y: -10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.18 }}
-            >
-              <span>{notice}</span>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <div
+          ref={toastRef}
+          popover="manual"
+          className={`pad-status-pill ${noticeTone === 'error' ? 'pad-status-pill--error' : ''}`}
+          role={noticeTone === 'error' ? 'alert' : 'status'}
+        >
+          <span>{notice}</span>
+        </div>
+
+        {bootState !== 'ready' && activeTab !== 'study' && (
+          <div className={`app-state-card ${bootState === 'loading' ? 'app-state-card--loading' : ''}`} role={bootState === 'error' ? 'alert' : 'status'} aria-busy={bootState === 'loading'}>
+            <div className="app-state-card__inner">
+              {bootState === 'loading' ? (
+                <>
+                  <h2>Connecting to your Pad…</h2>
+                  <p>Loading your boxes and session.</p>
+                </>
+              ) : (
+                <>
+                  <h2>We can’t reach Open Hop right now</h2>
+                  <p>{bootError} Check your connection, then try again.</p>
+                  <button type="button" className="btn btn-primary" onClick={bootLoad}>
+                    <RefreshCw size={15} aria-hidden="true" /> Try again
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        <main id="main" tabIndex={-1} key={activeTab} className="tab-panel">
+        {activeTab === 'pad' && padIntroDismissed && <h1 className="sr-only">Your Pad</h1>}
+        {activeTab === 'profiles' && <h1 className="sr-only">Profiles</h1>}
 
         {/* TAB 1: FULL-BLEED MULTIPLAYER AGENTIC COMPUTER PAD */}
         {activeTab === 'pad' && (
@@ -1693,6 +1852,7 @@ export default function App() {
             onDeleteLink={handleDeleteLink}
             onPingGroup={handlePingGroup}
             pingFocus={pingFocus}
+            revealFocus={revealFocus}
             onVotePoll={handleVotePoll}
             onDoubleClickPaper={(x, y) => {
               if (board.threads.length >= (board.maxComputers || 20)) {
@@ -1790,6 +1950,7 @@ export default function App() {
         {activeTab === 'about' && (
           <AboutView
             onGoPad={() => setActiveTab('pad')}
+            onTryStudyRoom={() => handleOpenTryStudyRoom()}
             onGoLab={() => setActiveTab('lab')}
             bunnyMode={bunnyEffects.glow2700k}
             onToggleBunnyMode={toggleAllBunnyMode}
@@ -1824,20 +1985,40 @@ export default function App() {
             setBoard(res.board);
           }}
           onTogglePinThread={async (threadId, pinned) => {
-            const res = await updateThread(threadId, { pinned });
-            setBoard(res.board);
+            try {
+              const res = await updateThread(threadId, { pinned });
+              setBoard(res.board);
+            } catch (err) {
+              notifyError(err.message || 'That change did not save. Try again.');
+              throw err;
+            }
           }}
           onToggleStar={async (threadId) => {
-            const res = await updateThread(threadId, { toggleStar: true });
-            setBoard(res.board);
+            try {
+              const res = await updateThread(threadId, { toggleStar: true });
+              setBoard(res.board);
+            } catch (err) {
+              notifyError(err.message || 'That change did not save. Try again.');
+              throw err;
+            }
           }}
           onToggleState={async (threadId, state) => {
-            const res = await updateThread(threadId, { state });
-            setBoard(res.board);
+            try {
+              const res = await updateThread(threadId, { state });
+              setBoard(res.board);
+            } catch (err) {
+              notifyError(err.message || 'That change did not save. Try again.');
+              throw err;
+            }
           }}
           onMarkResolution={async (threadId, msgId) => {
-            const res = await updateThread(threadId, { resolutionId: msgId });
-            setBoard(res.board);
+            try {
+              const res = await updateThread(threadId, { resolutionId: msgId });
+              setBoard(res.board);
+            } catch (err) {
+              notifyError(err.message || 'That change did not save. Try again.');
+              throw err;
+            }
           }}
           onPostReply={async (threadId, body) => {
             try {
@@ -1846,7 +2027,8 @@ export default function App() {
               triggerEarCue();
               setNotice('Note posted to thread!');
             } catch (err) {
-              setNotice(err.message || 'Could not post note.');
+              notifyError(err.message || 'Could not post the note. Your draft is still there.');
+              throw err;
             }
           }}
           onRunComputer={handleRunComputer}
@@ -1861,13 +2043,23 @@ export default function App() {
           onDecideApproval={handleDecideApproval}
           onRunSkill={handleRunSkill}
           onDeleteMessage={async (threadId, msgId) => {
-            const res = await deleteMessage(threadId, msgId);
-            setBoard(res.board);
-            if (res.threadDeleted) setActiveThreadId(null);
+            try {
+              const res = await deleteMessage(threadId, msgId);
+              setBoard(res.board);
+              if (res.threadDeleted) setActiveThreadId(null);
+            } catch (err) {
+              notifyError(err.message || 'Could not delete that. Try again.');
+              throw err;
+            }
           }}
           onToggleReaction={async (threadId, msgId, emoji) => {
-            const res = await toggleReaction(threadId, msgId, emoji);
-            setBoard(res.board);
+            try {
+              const res = await toggleReaction(threadId, msgId, emoji);
+              setBoard(res.board);
+            } catch (err) {
+              notifyError(err.message || 'That change did not save. Try again.');
+              throw err;
+            }
           }}
           onDropPin={async (payload) => {
             try {
@@ -1876,7 +2068,7 @@ export default function App() {
               triggerEarCue();
               setNotice('Pin saved & posted!');
             } catch (err) {
-              setNotice(err.message || 'Could not save pin.');
+              notifyError(err.message || 'Could not save pin.');
             }
           }}
         />
@@ -1913,64 +2105,11 @@ export default function App() {
           onClose={() => setProfileModal({ mode: null, handle: null })}
         />
 
-        {/* Honest Pro Plan Gate Modal for Interactive FaceTime Video Bubbles */}
-        {showProGate && (
-          <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setShowProGate(false)}>
-            <div className="dialog-card" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span className="mono-tag mono-tag--cobalt">
-                  <Crown size={12} /> Open Hop Pro, coming soon
-                </span>
-                <button
-                  type="button"
-                  className="pad-icon-close"
-                  onClick={() => setShowProGate(false)}
-                  aria-label="Close Pro plan dialog"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-              <h2 style={{ margin: '0.25rem 0 0', fontSize: '1.18rem' }}>
-                <Video size={17} style={{ verticalAlign: '-3px', marginRight: 6 }} />
-                Interactive FaceTime Video Bubbles
-              </h2>
-              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--color-ink-2)', lineHeight: 1.55 }}>
-                Floating circular FaceTime video bubbles on shared pads require an <strong>Open Hop Pro</strong> plan
-                (WebRTC SFU video relay).
-              </p>
-              <div className="profile-vibe-pill">
-                <Mic size={14} />
-                <span>
-                  <strong>Free right now:</strong> Live avatars, real-time cursors, Stranger Mode (3+3 boards), and live
-                  WebRTC spatial voice are unlocked for everyone!
-                </span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-                {!voiceOn && (
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    onClick={() => {
-                      setShowProGate(false);
-                      handleToggleVoice();
-                    }}
-                  >
-                    <Mic size={13} /> Join Free Voice Now
-                  </button>
-                )}
-                <button type="button" className="btn btn-sm" onClick={() => setShowProGate(false)}>
-                  Got it
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
         {/* Quick Spawn Agentic Computer Dialog (on double-clicking empty paper) */}
         {dropPrompt && (
-          <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setDropPrompt(null)}>
-            <form className="dialog-card" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateDroppedTab}>
-              <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Spawn an Agentic Tab on Open Hop</h2>
+          <NativeDialog labelledBy="drop-title-heading" onClose={() => setDropPrompt(null)}>
+            <form className="dialog-card" onSubmit={handleCreateDroppedTab}>
+              <h2 id="drop-title-heading" style={{ margin: 0, fontSize: 'var(--fs-lg)' }}>Add a box here</h2>
               <div>
                 <label className="field-label" htmlFor="drop-title">Tab name or mission</label>
                 <input
@@ -1983,7 +2122,7 @@ export default function App() {
                   required
                 />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-4)' }}>
                 <div>
                   <label className="field-label" htmlFor="drop-url">YouTube / Web URL (optional)</label>
                   <input
@@ -2021,17 +2160,24 @@ export default function App() {
                   onChange={(e) => setDropBody(e.target.value)}
                 />
               </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-4)' }}>
                 <button type="button" className="btn btn-sm" onClick={() => setDropPrompt(null)}>
                   Cancel
                 </button>
-                <button type="submit" className="btn btn-primary btn-sm">
-                  Spawn Tab
+                <button type="submit" className="btn btn-primary btn-sm" aria-busy={dropBusy} disabled={dropBusy}>
+                  {dropBusy ? 'Adding…' : 'Add box'}
                 </button>
               </div>
+              {dropError && (
+                <p className="form-status form-status--error" role="alert">
+                  {dropError}
+                </p>
+              )}
             </form>
-          </div>
+          </NativeDialog>
         )}
+
+        </main>
 
         {/* Floating AI Design Overlay (bottom-right, Cmd/Ctrl + .) */}
         <DesignOverlay user={user} onPostVariantThread={handlePostVariantThread} />

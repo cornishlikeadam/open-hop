@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import {
+  useReducedMotion,
   motion,
   useInView,
   useScroll,
@@ -163,11 +164,11 @@ function StickyChapterVisual({ index, scrollYProgress }) {
             <span className="mini-pill mini-pill--sage">Live page</span>
             <div className="about-pin-badge">1</div>
             <strong>Primary CTA Specimen</strong>
-            <span style={{ fontSize: '0.74rem', color: 'var(--color-muted)' }}>Anchored at 24%, 83%</span>
+            <span style={{ fontSize: 'var(--fs-xs)', color: 'var(--color-muted)' }}>Anchored at 24%, 83%</span>
           </div>
           <div className="about-split-preview__right">
             <span className="mini-pill mini-pill--cobalt">THREAD</span>
-            <p style={{ margin: 0, fontSize: '0.78rem' }}>
+            <p style={{ margin: 0, fontSize: 'var(--fs-xs)' }}>
               <strong>@kendren</strong> pinned crimson CTA, and it passes AA cleanly.
             </p>
             <span className="mini-pill">2 sparkles, 1 clap</span>
@@ -186,10 +187,10 @@ function StickyChapterVisual({ index, scrollYProgress }) {
               <span className="bunny-eye" />
             </div>
           </div>
-          <div style={{ display: 'grid', gap: '0.35rem' }}>
+          <div style={{ display: 'grid', gap: 'var(--space-3)' }}>
             <span className="mono-tag mono-tag--sage">Lamp Bunny Mini linked</span>
-            <strong style={{ fontSize: '1.05rem' }}>2700K Desk Glow + 4-DOF Ear Cues</strong>
-            <span style={{ fontSize: '0.82rem', color: 'var(--color-ink-2)' }}>
+            <strong style={{ fontSize: 'var(--fs-md)' }}>2700K Desk Glow + 4-DOF Ear Cues</strong>
+            <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--color-ink-2)' }}>
               Subtle physical warmth whenever you save a tab, drop a pin, or approve a consent gate.
             </span>
           </div>
@@ -199,10 +200,10 @@ function StickyChapterVisual({ index, scrollYProgress }) {
       {index === 3 && (
         <div className="about-rd-plate" aria-hidden="true">
           <div className="about-rd-plate__seal">RD</div>
-          <div style={{ display: 'grid', gap: '0.3rem' }}>
+          <div style={{ display: 'grid', gap: 'var(--space-2)' }}>
             <span className="brand-eyebrow">Robotic Discipline, Studio spec</span>
-            <strong style={{ fontSize: '1.15rem' }}>Tactile Software &amp; Physical Companions</strong>
-            <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.2rem' }}>
+            <strong style={{ fontSize: 'var(--fs-lg)' }}>Tactile Software &amp; Physical Companions</strong>
+            <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap', marginTop: 'var(--space-2)' }}>
               <span className="mini-pill">Open Hop</span>
               <span className="mini-pill mini-pill--sage">Lamp Bunny Mini</span>
               <span className="mini-pill mini-pill--cobalt">60 fps GPU</span>
@@ -257,6 +258,7 @@ function StickyChapterText({ index, scrollYProgress, onSelect }) {
 
 export default function AboutView({
   onGoPad,
+  onTryStudyRoom,
   onGoLab,
   bunnyMode,
   onToggleBunnyMode,
@@ -275,11 +277,14 @@ export default function AboutView({
     target: heroRef,
     offset: ['start start', 'end start'],
   });
-  const heroGridY = useTransform(heroScroll, [0, 1], [0, 110]);
-  const heroCardLeftY = useTransform(heroScroll, [0, 1], [0, -85]);
-  const heroCardRightY = useTransform(heroScroll, [0, 1], [0, -135]);
-  const heroHaloScale = useTransform(heroScroll, [0, 1], [1, 1.28]);
-  const heroTitleY = useTransform(heroScroll, [0, 1], [0, 48]);
+  // With reduced motion the scroll-linked parallax and 3D turn hold still.
+  const reduceMotion = useReducedMotion();
+  const still = (range) => (reduceMotion ? range.map(() => range[0]) : range);
+  const heroGridY = useTransform(heroScroll, [0, 1], still([0, 110]));
+  const heroCardLeftY = useTransform(heroScroll, [0, 1], still([0, -85]));
+  const heroCardRightY = useTransform(heroScroll, [0, 1], still([0, -135]));
+  const heroHaloScale = useTransform(heroScroll, [0, 1], still([1, 1.28]));
+  const heroTitleY = useTransform(heroScroll, [0, 1], still([0, 48]));
 
   // 3. 3D Product Rotation on scroll (Open Hop Pad × Lamp Bunny Mini)
   const { scrollYProgress: rotScroll } = useScroll({
@@ -287,14 +292,14 @@ export default function AboutView({
     offset: ['start start', 'end end'],
   });
   const smoothRot = useSpring(rotScroll, { stiffness: 120, damping: 24, mass: 0.6 });
-  const rotateY = useTransform(smoothRot, [0, 0.34, 0.5, 0.66, 1], [-24, 24, 90, 156, 200]);
-  const rotateX = useTransform(smoothRot, [0, 0.35, 0.65, 1], [13, -5, 10, 4]);
-  const rotateZ = useTransform(smoothRot, [0, 0.5, 1], [-2.5, 2, -2]);
-  const floatLayerZ = useTransform(smoothRot, [0, 0.34, 0.5, 1], [22, 40, 18, 22]);
-  const bunnyEarTilt = useTransform(smoothRot, [0, 0.5, 1], [-10, 14, -8]);
+  const rotateY = useTransform(smoothRot, [0, 0.4, 0.48, 0.56, 1], still([-24, 18, 162, 172, 200]));
+  const rotateX = useTransform(smoothRot, [0, 0.35, 0.65, 1], still([13, -5, 10, 4]));
+  const rotateZ = useTransform(smoothRot, [0, 0.5, 1], still([-2.5, 2, -2]));
+  const floatLayerZ = useTransform(smoothRot, [0, 0.34, 0.5, 1], still([22, 40, 18, 22]));
+  const bunnyEarTilt = useTransform(smoothRot, [0, 0.5, 1], still([-10, 14, -8]));
   const glowOpacity = useTransform(smoothRot, [0, 0.35, 0.7, 1], [0.5, 0.95, 0.85, 0.6]);
-  const frontCalloutOpacity = useTransform(smoothRot, [0, 0.42, 0.5], [1, 1, 0]);
-  const backCalloutOpacity = useTransform(smoothRot, [0.5, 0.58, 1], [0, 1, 1]);
+  const frontCalloutOpacity = useTransform(smoothRot, [0, 0.4, 0.62], [1, 1, 0]);
+  const backCalloutOpacity = useTransform(smoothRot, [0.38, 0.6, 1], [0, 1, 1]);
 
   // 4. Sticky narrative section progress
   const { scrollYProgress: stickyScroll } = useScroll({
@@ -308,7 +313,7 @@ export default function AboutView({
     const top = stickyRef.current.getBoundingClientRect().top + window.scrollY;
     const scrollable = Math.max(1, stickyRef.current.offsetHeight - window.innerHeight);
     const ratio = Math.min(0.96, index * 0.25 + 0.1);
-    window.scrollTo({ top: top + scrollable * ratio, behavior: 'smooth' });
+    window.scrollTo({ top: top + scrollable * ratio, behavior: reduceMotion ? 'auto' : 'smooth' });
   };
 
   return (
@@ -371,24 +376,25 @@ export default function AboutView({
 
           <ClipReveal immediate delay={0.07}>
             <h1 className="about-hero__title">
-              Up to 20 agentic computers on one live multiplayer pad.
+              Open Hop is a shared study desk.
             </h1>
           </ClipReveal>
 
           <ClipReveal immediate delay={0.14}>
             <p className="about-hero__lead">
-              Built by <strong>Robotic Discipline</strong>. Every card on <strong>Open Hop</strong> is a
-              full agentic computer running on an open computer agent harness, with a browser engine as
-              its interface so each machine can do everything. Work in pads in groups with live shared
-              sight and multiplayer utility, or pair with <strong>Lamp Bunny Mini</strong> for warm 2700K
-              desk effects.
+              Bring a source, pin it to a map, and work through it with a friend. Every card is a small
+              computer you can open, watch, search or ask about. Built by <strong>Robotic Discipline</strong>,
+              and it pairs with <strong>Lamp Bunny Mini</strong> for warm 2700K desk light.
             </p>
           </ClipReveal>
 
           <ClipReveal immediate delay={0.21}>
             <div className="about-hero__actions">
-              <button type="button" className="btn btn-primary" onClick={onGoPad}>
-                Open the Agentic Pad <ArrowRight size={16} />
+              <button type="button" className="btn btn-primary" onClick={() => onTryStudyRoom?.()}>
+                Try a Study Room <ArrowRight size={16} />
+              </button>
+              <button type="button" className="btn" onClick={onGoPad}>
+                Explore the Pad
               </button>
               <button
                 type="button"
@@ -585,8 +591,8 @@ export default function AboutView({
               Group Pulse — or explore Hop Lab for starter swarms and Lamp Bunny Mini extra effects.
             </p>
             <div className="about-hero__actions" style={{ justifyContent: 'center' }}>
-              <button type="button" className="btn btn-primary" onClick={onGoPad}>
-                Hop into the Pad <ArrowRight size={16} />
+              <button type="button" className="btn btn-primary" onClick={() => onTryStudyRoom?.()}>
+                Try a Study Room <ArrowRight size={16} />
               </button>
               <button type="button" className="btn" onClick={onGoLab}>
                 <Layers size={15} /> Explore Hop Lab

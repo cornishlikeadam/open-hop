@@ -119,9 +119,9 @@ export default function PanelShell({
           <div style={{ flex: 1 }}>
             <span>{recoveryError}</span>
           </div>
-          <div style={{ display: 'flex', gap: '0.35rem' }}>
+          <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
             {onRetryRecovery && (
-              <button type="button" className="btn btn-sm btn-primary" onClick={onRetryRecovery}>
+              <button type="button" className="btn btn-sm" onClick={onRetryRecovery}>
                 <RefreshCw size={12} /> Retry
               </button>
             )}

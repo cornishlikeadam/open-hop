@@ -183,7 +183,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
         <aside className="overlay-dock" data-overlay-ui="true" aria-label="AI Design Overlay">
           <div className="overlay-dock__head">
             <div>
-              <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.66rem', letterSpacing: '0.1em' }}>
+              <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-xs)', letterSpacing: '0.1em' }}>
                 {overlayStatus.configured
                   ? `LIVE AI · ${String(overlayStatus.provider).toUpperCase()} (${overlayStatus.model})`
                   : 'LOCAL WCAG ENGINE · READY FOR API KEY'}
@@ -193,7 +193,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
             <button
               type="button"
               className="btn btn-sm"
-              style={{ minHeight: '32px', padding: '0.2rem 0.5rem' }}
+              style={{ minHeight: '32px', padding: 'var(--space-2) var(--space-4)' }}
               onClick={() => {
                 setInspecting(false);
                 setOpen(false);
@@ -240,7 +240,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
           <div className="overlay-body">
             {tab === 'variants' && (
               <>
-                <form onSubmit={runGenerate} style={{ display: 'grid', gap: '0.55rem' }}>
+                <form onSubmit={runGenerate} style={{ display: 'grid', gap: 'var(--space-4)' }}>
                   <label className="field-label" htmlFor="overlay-prompt">
                     Describe a design mood or critique goal
                   </label>
@@ -252,7 +252,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
                     onChange={(e) => setPrompt(e.target.value)}
                     placeholder="e.g., High-contrast cobalt blueprint with sharp corners…"
                   />
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)' }}>
                     {quickPrompts.map((qp) => (
                       <button
                         key={qp}
@@ -265,7 +265,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
                       </button>
                     ))}
                   </div>
-                  <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
                     <button type="submit" className="btn btn-primary btn-sm" disabled={genBusy}>
                       <Wand2 size={14} /> {genBusy ? 'Generating…' : 'Generate 3 Variants'}
                     </button>
@@ -276,19 +276,19 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
                 </form>
 
                 {genNote && (
-                  <p style={{ margin: 0, fontSize: '0.76rem', color: 'var(--color-muted)' }}>{genNote}</p>
+                  <p style={{ margin: 0, fontSize: 'var(--fs-xs)', color: 'var(--color-muted)' }}>{genNote}</p>
                 )}
 
                 {variants.map((v) => (
                   <div key={v.id} className="variant-card">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                      <strong style={{ fontSize: '0.92rem' }}>{v.name}</strong>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+                      <strong style={{ fontSize: 'var(--fs-base)' }}>{v.name}</strong>
                       <span className="mono-tag mono-tag--sage">
                         AA {v.audit.bodyContrast}:1 / {v.audit.ctaContrast}:1{v.audit.wcagHealed ? ' · HEALED' : ''}
                       </span>
                     </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--color-muted)' }}>{v.mood}</div>
-                    <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--color-ink-2)' }}>
+                    <div style={{ fontSize: 'var(--fs-xs)', color: 'var(--color-muted)' }}>{v.mood}</div>
+                    <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--color-ink-2)' }}>
                       <RichText text={v.rationale} />
                     </p>
                     <div className="swatch-strip">
@@ -301,7 +301,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
                         />
                       ))}
                     </div>
-                    <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', marginTop: '0.25rem' }}>
+                    <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap', marginTop: 'var(--space-2)' }}>
                       <button type="button" className="btn btn-sm" onClick={() => applyVariant(v)}>
                         Apply Live
                       </button>
@@ -321,7 +321,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
 
             {tab === 'tokens' && (
               <>
-                <div style={{ display: 'grid', gap: '0.6rem' }}>
+                <div style={{ display: 'grid', gap: 'var(--space-4)' }}>
                   {[
                     { key: '--color-bg', label: 'Drafting Paper (--color-bg)', type: 'color' },
                     { key: '--color-surface', label: 'Instrument Card (--color-surface)', type: 'color' },
@@ -334,8 +334,8 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        gap: '0.5rem',
-                        fontSize: '0.82rem',
+                        gap: 'var(--space-4)',
+                        fontSize: 'var(--fs-sm)',
                         fontWeight: 600,
                       }}
                     >
@@ -349,7 +349,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
                     </label>
                   ))}
 
-                  <label style={{ display: 'grid', gap: '0.2rem', fontSize: '0.82rem', fontWeight: 600 }}>
+                  <label style={{ display: 'grid', gap: 'var(--space-2)', fontSize: 'var(--fs-sm)', fontWeight: 600 }}>
                     <span>Card Radius ({tokens['--radius-card']})</span>
                     <input
                       type="range"
@@ -360,7 +360,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
                     />
                   </label>
 
-                  <label style={{ display: 'grid', gap: '0.2rem', fontSize: '0.82rem', fontWeight: 600 }}>
+                  <label style={{ display: 'grid', gap: 'var(--space-2)', fontSize: 'var(--fs-sm)', fontWeight: 600 }}>
                     <span>Tactile Shadow Offset ({tokens['--shadow-offset']})</span>
                     <input
                       type="range"
@@ -372,7 +372,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
                   </label>
                 </div>
 
-                <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: 'var(--space-4)', flexWrap: 'wrap' }}>
                   <button type="button" className="btn btn-sm" onClick={copyCss}>
                     {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'Copied CSS!' : 'Copy CSS Tokens'}
                   </button>
@@ -385,7 +385,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
 
             {tab === 'inspect' && (
               <>
-                <p style={{ margin: 0, fontSize: '0.84rem', color: 'var(--color-ink-2)' }}>
+                <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--color-ink-2)' }}>
                   Click the picker, then click any element on the page to read its box size, typography, radius, and
                   computed colors without touching the DOM.
                 </p>
@@ -400,7 +400,7 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
                 {selected && (
                   <div className="variant-card">
                     <span className="mono-tag">{selected.selector}</span>
-                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '0.74rem', display: 'grid', gap: '0.25rem' }}>
+                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-xs)', display: 'grid', gap: 'var(--space-2)' }}>
                       <div>Box: {selected.rect.width}px × {selected.rect.height}px</div>
                       <div>Type: {selected.font}</div>
                       <div>Radius: {selected.radius}</div>

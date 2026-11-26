@@ -1,0 +1,14 @@
+{
+  "name": "Open Hop",
+  "short_name": "Open Hop",
+  "description": "Open Hop is a shared study desk: bring a source, pin it to a map, and work through it with a friend.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5efe2",
+  "theme_color": "#141210",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

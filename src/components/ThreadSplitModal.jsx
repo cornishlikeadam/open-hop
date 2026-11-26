@@ -1,3 +1,4 @@
+import NativeDialog from './NativeDialog';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
@@ -155,7 +156,6 @@ export default function ThreadSplitModal({
   const [aiReply, setAiReply] = useState(null);
   const [activePinId, setActivePinId] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [showMetaPop, setShowMetaPop] = useState(false);
 
   // 4-tab Computer Workbench state
   const [workbenchTab, setWorkbenchTab] = useState('browser'); // 'browser' | 'files' | 'shell' | 'audit'
@@ -169,6 +169,19 @@ export default function ThreadSplitModal({
 
   // Interactive demo box state (DoorDash cart, Moodboard hex copy, Study checklist)
   const [cartIds, setCartIds] = useState(['ramen', 'tacos', 'boba']);
+  const [pendingAction, setPendingAction] = useState('');
+  const [orderCopied, setOrderCopied] = useState('');
+  const runAction = async (key, fn) => {
+    if (pendingAction) return;
+    setPendingAction(key);
+    try {
+      await fn();
+    } catch {
+      // the parent already reported the failure
+    } finally {
+      setPendingAction('');
+    }
+  };
   const [copiedHex, setCopiedHex] = useState('');
   const [studyDone, setStudyDone] = useState(['s1', 's2']);
 
@@ -191,7 +204,7 @@ export default function ThreadSplitModal({
   useEffect(() => {
     if (!thread) return;
     setUrlInput(thread.browser?.url || thread.contextUrl || 'https://example.com');
-    setShowMetaPop(false);
+    document.getElementById('card-meta-popover')?.hidePopover?.();
     setAiReply(null);
     setWorkbenchTab(thread.specimenId === 'terminal-tab' ? 'shell' : 'browser');
     const firstFile = Object.keys(thread.files || {}).sort()[0] || '';
@@ -251,6 +264,8 @@ export default function ThreadSplitModal({
     try {
       await onPostReply(thread.id, replyBody.trim());
       setReplyBody('');
+    } catch {
+      // The parent showed the error; the draft stays so it can be sent again.
     } finally {
       setBusy(false);
     }
@@ -279,6 +294,8 @@ export default function ThreadSplitModal({
         await onRunComputer(thread.id, clean);
       }
       setCmdInput('');
+    } catch {
+      // The parent showed the error; the command stays in the bar.
     } finally {
       setBusy(false);
     }
@@ -409,8 +426,8 @@ export default function ThreadSplitModal({
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={thread.title} onClick={onClose}>
-      <div className="split-shell" onClick={(e) => e.stopPropagation()}>
+    <NativeDialog label={thread.title} onClose={onClose}>
+      <div className="split-shell">
         {/* SINGLE CALM WORKSTATION HEADER */}
         <header className="split-topbar">
           <div className="split-topbar__id">
@@ -480,68 +497,69 @@ export default function ThreadSplitModal({
               <button
                 type="button"
                 className="btn btn-sm"
-                aria-expanded={showMetaPop}
-                onClick={() => setShowMetaPop((v) => !v)}
+                popoverTarget="card-meta-popover"
                 title="Card lane, pin, star & resolution"
               >
                 <SlidersHorizontal size={13} />
               </button>
 
-              {showMetaPop && (
-                <div className="pad-popover" style={{ width: 236 }}>
-                  <div style={{ display: 'grid', gap: '0.55rem' }}>
-                    <span className="brand-eyebrow">Computer card details</span>
-                    <select
-                      aria-label="Move computer to lane"
-                      className="field-select"
-                      style={{ minHeight: '34px', fontSize: '0.8rem' }}
-                      value={thread.laneId}
-                      disabled={!user}
-                      onChange={(e) => onMoveLane(thread.id, e.target.value)}
+              <div id="card-meta-popover" popover="auto" className="pad-popover" style={{ width: 236 }}>
+                <div style={{ display: 'grid', gap: 'var(--space-4)' }}>
+                  <span className="brand-eyebrow">Computer card details</span>
+                  <select
+                    aria-label="Move computer to lane"
+                    className="field-select"
+                    style={{ minHeight: '34px', fontSize: 'var(--fs-sm)' }}
+                    value={thread.laneId}
+                    disabled={!user}
+                    onChange={(e) => onMoveLane(thread.id, e.target.value)}
+                  >
+                    {lanes.map((lane) => (
+                      <option key={lane.id} value={lane.id}>
+                        Lane: {lane.title}
+                      </option>
+                    ))}
+                  </select>
+                  <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={!user || pendingAction === 'pin'}
+                      aria-busy={pendingAction === 'pin'}
+                      aria-pressed={thread.pinned}
+                      onClick={() => runAction('pin', () => onTogglePinThread(thread.id, !thread.pinned))}
                     >
-                      {lanes.map((lane) => (
-                        <option key={lane.id} value={lane.id}>
-                          Lane: {lane.title}
-                        </option>
-                      ))}
-                    </select>
-                    <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        disabled={!user}
-                        aria-pressed={thread.pinned}
-                        onClick={() => onTogglePinThread(thread.id, !thread.pinned)}
-                      >
-                        <Pin size={12} /> {thread.pinned ? 'Pinned' : 'Pin'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        disabled={!user}
-                        aria-pressed={Boolean(isStarred)}
-                        onClick={() => onToggleStar(thread.id)}
-                      >
-                        <Star size={12} /> {thread.starredBy?.length || 0}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        disabled={!user}
-                        onClick={() => onToggleState(thread.id, thread.state === 'OPEN' ? 'RESOLVED' : 'OPEN')}
-                      >
-                        <CheckCircle2 size={12} /> {thread.state === 'OPEN' ? 'Resolve' : 'Reopen'}
-                      </button>
-                    </div>
+                      <Pin size={12} /> {thread.pinned ? 'Pinned' : 'Pin'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={!user || pendingAction === 'star'}
+                      aria-busy={pendingAction === 'star'}
+                      aria-pressed={Boolean(isStarred)}
+                      onClick={() => runAction('star', () => onToggleStar(thread.id))}
+                    >
+                      <Star size={12} /> {thread.starredBy?.length || 0}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={!user || pendingAction === 'state'}
+                      aria-busy={pendingAction === 'state'}
+                      onClick={() => runAction('state', () => onToggleState(thread.id, thread.state === 'OPEN' ? 'RESOLVED' : 'OPEN'))}
+                    >
+                      <CheckCircle2 size={12} /> {thread.state === 'OPEN' ? 'Resolve' : 'Reopen'}
+                    </button>
                   </div>
                 </div>
-              )}
+              </div>
             </div>
 
-            <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close computer sheet">
-              <X size={15} />
-            </button>
           </div>
+
+          <button type="button" className="btn btn-sm split-topbar__close" onClick={onClose} aria-label="Close computer sheet">
+            <X size={15} />
+          </button>
         </header>
 
         {/* FAIL-CLOSED APPROVAL GATE BANNER (only shown when human sign-off is required) */}
@@ -598,11 +616,27 @@ export default function ThreadSplitModal({
         <div className="split-body">
           {/* LEFT PANE: 4-TAB OPENBOT COMPUTER WORKBENCH + DOCKED AGENT COMMAND BAR */}
           <div className="workbench-pane">
-            <div className="workbench-tabs" role="tablist" aria-label="Computer workbench">
+            <div
+              className="workbench-tabs"
+              role="tablist"
+              aria-label="Computer workbench"
+              onKeyDown={(e) => {
+                const tabs = [...e.currentTarget.querySelectorAll('[role="tab"]')];
+                const i = tabs.indexOf(document.activeElement);
+                if (i < 0) return;
+                const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+                if (next === undefined) return;
+                e.preventDefault();
+                const t = tabs[(next + tabs.length) % tabs.length];
+                t.focus();
+                t.click();
+              }}
+            >
               <button
                 type="button"
                 role="tab"
                 aria-selected={workbenchTab === 'browser'}
+                tabIndex={workbenchTab === 'browser' ? 0 : -1}
                 className={`workbench-tab ${workbenchTab === 'browser' ? 'workbench-tab--active' : ''}`}
                 onClick={() => setWorkbenchTab('browser')}
               >
@@ -612,6 +646,7 @@ export default function ThreadSplitModal({
                 type="button"
                 role="tab"
                 aria-selected={workbenchTab === 'files'}
+                tabIndex={workbenchTab === 'files' ? 0 : -1}
                 className={`workbench-tab ${workbenchTab === 'files' ? 'workbench-tab--active' : ''}`}
                 onClick={() => setWorkbenchTab('files')}
               >
@@ -621,6 +656,7 @@ export default function ThreadSplitModal({
                 type="button"
                 role="tab"
                 aria-selected={workbenchTab === 'shell'}
+                tabIndex={workbenchTab === 'shell' ? 0 : -1}
                 className={`workbench-tab ${workbenchTab === 'shell' ? 'workbench-tab--active' : ''}`}
                 onClick={() => setWorkbenchTab('shell')}
               >
@@ -630,6 +666,7 @@ export default function ThreadSplitModal({
                 type="button"
                 role="tab"
                 aria-selected={workbenchTab === 'audit'}
+                tabIndex={workbenchTab === 'audit' ? 0 : -1}
                 className={`workbench-tab ${workbenchTab === 'audit' ? 'workbench-tab--active' : ''}`}
                 onClick={() => setWorkbenchTab('audit')}
               >
@@ -689,7 +726,7 @@ export default function ThreadSplitModal({
                           {activeUrl}
                         </span>
                       </div>
-                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <div style={{ display: 'flex', gap: 'var(--space-3)', flexWrap: 'wrap', alignItems: 'center' }}>
                         {activeUrl.startsWith('http') && (
                           <a
                             href={activeUrl}
@@ -712,6 +749,7 @@ export default function ThreadSplitModal({
                       <div className="yt-embed-shell">
                         <iframe
                           className="yt-embed-frame"
+                          credentialless=""
                           src={`https://www.youtube-nocookie.com/embed/${youtubeId}?rel=0`}
                           title={thread.browser?.title || thread.title || 'YouTube player'}
                           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -751,9 +789,6 @@ export default function ThreadSplitModal({
                           </button>
                           <button type="button" className="btn btn-sm btn-ink" onClick={() => { onToggleStranger?.(); onClose(); }}>
                             <Shuffle size={13} /> {strangerActive ? 'Exit Stranger 3+3' : 'Try Stranger 3+3'}
-                          </button>
-                          <button type="button" className="btn btn-sm" onClick={() => onOpenProGate?.()}>
-                            <Video size={13} /> FaceTime (Pro)
                           </button>
                           <button type="button" className="btn btn-sm" onClick={() => { onOpenProfile?.(); onClose(); }}>
                             <User size={13} /> Open Profile &amp; Libraries
@@ -800,14 +835,11 @@ export default function ThreadSplitModal({
                           <button type="button" className="btn btn-sm btn-ink" onClick={() => { onToggleStranger?.(); onClose(); }}>
                             <Shuffle size={13} /> {strangerActive ? 'Leave Stranger 3+3' : 'Start Stranger 3+3'}
                           </button>
-                          <button type="button" className="btn btn-sm" onClick={() => onOpenProGate?.()}>
-                            <Video size={13} /> Interactive FaceTime (Pro)
-                          </button>
                         </div>
                       </div>
                     )}
 
-                    {/* INTERACTIVE DEMO STAGE 3: DOORDASH GROUP LUNCH PICKER */}
+                    {/* INTERACTIVE DEMO STAGE 3: GROUP LUNCH PICKER (example prices, external ordering handoff) */}
                     {thread.specimenId === 'doordash-utility' && (() => {
                       const picked = DEMO_FOOD_ITEMS.filter((it) => cartIds.includes(it.id));
                       const total = picked.reduce((s, it) => s + it.price, 0);
@@ -826,6 +858,7 @@ export default function ThreadSplitModal({
                                   key={item.id}
                                   type="button"
                                   className={`demo-food-btn ${on ? 'demo-food-btn--on' : ''}`}
+                                  aria-pressed={on}
                                   onClick={() =>
                                     setCartIds((prev) =>
                                       prev.includes(item.id)
@@ -849,7 +882,32 @@ export default function ThreadSplitModal({
                             >
                               <Sparkles size={13} /> Ask AI: Keep it under $20
                             </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              disabled={!picked.length}
+                              onClick={async () => {
+                                const lines = picked.map((it) => `${it.name}: $${it.price.toFixed(2)}`);
+                                const text = `Group lunch order\n${lines.join('\n')}\nTotal $${total.toFixed(2)}, $${(total / 2).toFixed(2)} each for 2`;
+                                try {
+                                  await navigator.clipboard.writeText(text);
+                                  setOrderCopied('copied');
+                                } catch {
+                                  setOrderCopied('blocked');
+                                }
+                                window.open('https://www.doordash.com/', '_blank', 'noopener,noreferrer');
+                              }}
+                            >
+                              Copy order and open DoorDash
+                            </button>
                           </div>
+                          <p className="form-status form-status--ok" role="status">
+                            {orderCopied === 'copied'
+                              ? 'Order copied. Paste it into your DoorDash cart or group chat.'
+                              : orderCopied === 'blocked'
+                                ? 'Copying is blocked in this browser. The list above is your order.'
+                                : 'Example prices. Ordering happens on DoorDash.'}
+                          </p>
                         </div>
                       );
                     })()}
@@ -1026,6 +1084,7 @@ export default function ThreadSplitModal({
                     className="field-input"
                     style={{ minHeight: '34px', flex: 1 }}
                     placeholder="New file path (e.g., notes/audit.md)"
+                    aria-label="New file path"
                     value={newFileName}
                     onChange={(e) => setNewFileName(e.target.value)}
                     disabled={busy || !perms.files}
@@ -1075,6 +1134,7 @@ export default function ThreadSplitModal({
                       onChange={(e) => setFileDraft(e.target.value)}
                       disabled={!perms.files || !selectedFile}
                       placeholder="Workspace file contents…"
+                    aria-label="File contents"
                     />
                   </div>
                 </div>
@@ -1118,6 +1178,7 @@ export default function ThreadSplitModal({
                       value={shellInput}
                       onChange={(e) => setShellInput(e.target.value)}
                       placeholder="ls, cat README.md, grep ..., echo ..., wc README.md"
+                    aria-label="Shell command"
                       disabled={busy || !perms.shell}
                     />
                     <button type="submit" className="btn btn-sm btn-primary" disabled={busy || !perms.shell}>
@@ -1147,7 +1208,7 @@ export default function ThreadSplitModal({
                     <select
                       aria-label="Select agent harness"
                       className="field-select"
-                      style={{ width: 'auto', minHeight: '32px', padding: '0.15rem 0.55rem', fontSize: '0.78rem' }}
+                      style={{ width: 'auto', minHeight: '32px', padding: 'var(--space-1) var(--space-4)', fontSize: 'var(--fs-xs)' }}
                       value={thread.harnessId || 'open-hop-native'}
                       disabled={busy}
                       onChange={(e) =>
@@ -1195,7 +1256,7 @@ export default function ThreadSplitModal({
                     <form className="handoff-form" onSubmit={handleHandoff}>
                       <select
                         className="field-select"
-                        style={{ minHeight: '34px', fontSize: '0.8rem', width: 'auto' }}
+                        style={{ minHeight: '34px', fontSize: 'var(--fs-sm)', width: 'auto' }}
                         value={handoffTarget}
                         onChange={(e) => setHandoffTarget(e.target.value)}
                       >
@@ -1209,6 +1270,7 @@ export default function ThreadSplitModal({
                         className="field-input"
                         style={{ minHeight: '34px' }}
                         placeholder="Handoff note (syncs browser extract & file)…"
+                    aria-label="Handoff note"
                         value={handoffNote}
                         onChange={(e) => setHandoffNote(e.target.value)}
                       />
@@ -1229,7 +1291,7 @@ export default function ThreadSplitModal({
                     <div className="handoff-form">
                       <select
                         className="field-select"
-                        style={{ minHeight: '34px', fontSize: '0.8rem', flex: 1 }}
+                        style={{ minHeight: '34px', fontSize: 'var(--fs-sm)', flex: 1 }}
                         value={selectedSkillId}
                         onChange={(e) => setSelectedSkillId(e.target.value)}
                       >
@@ -1300,7 +1362,7 @@ export default function ThreadSplitModal({
                         ? `${aiReply.provider.toUpperCase()} · ${aiReply.model}`
                         : 'SCREEN-AWARE AI'}
                   </span>
-                  <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'center' }}>
                     {(aiReply.mode === 'needs-key' || aiReply.needsKey) && onOpenAiSettings && (
                       <button
                         type="button"
@@ -1445,7 +1507,7 @@ export default function ThreadSplitModal({
                           onClick={() => msg.author?.handle && onSelectHandle?.(msg.author.handle)}
                           title={`Open @${msg.author?.handle}'s profile`}
                         >
-                          <span className="avatar-dot" style={{ background: msg.author?.color || '#141210' }}>
+                          <span className="avatar-dot" style={{ background: msg.author?.color || 'var(--color-ink)' }}>
                             {(msg.author?.handle || '?').slice(0, 2).toUpperCase()}
                           </span>
                           <span>@{msg.author?.handle}</span>
@@ -1458,7 +1520,7 @@ export default function ThreadSplitModal({
                     </div>
 
                     {msg.pinRef && (
-                      <div style={{ marginBottom: '0.35rem' }}>
+                      <div style={{ marginBottom: 'var(--space-3)' }}>
                         <span className="mono-tag">
                           <MapPin size={11} /> {msg.pinRef.label} ({Math.round(msg.pinRef.x)}%, {Math.round(msg.pinRef.y)}%)
                         </span>
@@ -1479,7 +1541,8 @@ export default function ThreadSplitModal({
                             type="button"
                             disabled={!user}
                             className={`react-pill ${mine ? 'react-pill--mine' : ''}`}
-                            onClick={() => onToggleReaction(thread.id, msg.id, tag)}
+                            disabled={pendingAction === `react-${msg.id}-${tag}`}
+                            onClick={() => runAction(`react-${msg.id}-${tag}`, () => onToggleReaction(thread.id, msg.id, tag))}
                           >
                             {tag}
                             {reactors.length > 0 ? ` ${reactors.length}` : ''}
@@ -1492,7 +1555,8 @@ export default function ThreadSplitModal({
                           <button
                             type="button"
                             className="react-pill"
-                            onClick={() => onMarkResolution(thread.id, isResolution ? null : msg.id)}
+                            disabled={pendingAction === `resolve-${msg.id}`}
+                            onClick={() => runAction(`resolve-${msg.id}`, () => onMarkResolution(thread.id, isResolution ? null : msg.id))}
                             title="Mark as accepted decision"
                           >
                             <CheckCircle2 size={11} /> {isResolution ? 'Unmark' : 'Accept'}
@@ -1500,7 +1564,8 @@ export default function ThreadSplitModal({
                           <button
                             type="button"
                             className="react-pill"
-                            onClick={() => onDeleteMessage(thread.id, msg.id)}
+                            disabled={pendingAction === `delete-${msg.id}`}
+                            onClick={() => runAction(`delete-${msg.id}`, () => onDeleteMessage(thread.id, msg.id))}
                             title="Delete note"
                           >
                             <Trash2 size={11} />
@@ -1522,6 +1587,7 @@ export default function ThreadSplitModal({
                 className="field-textarea"
                 style={{ minHeight: '64px' }}
                 placeholder="Write a group note, @mention a friend, or save an idea…"
+                    aria-label="Group note"
                 value={replyBody}
                 onChange={(e) => setReplyBody(e.target.value)}
                 disabled={busy}
@@ -1535,6 +1601,6 @@ export default function ThreadSplitModal({
           </div>
         </div>
       </div>
-    </div>
+    </NativeDialog>
   );
 }

@@ -23,7 +23,7 @@ import { queryLocalKiwix, LOCAL_LIBRARY_VIDEOS } from './local-library.mjs';
 
 loadLocalEnv();
 
-const AVATAR_COLORS = ['#d93829', '#2563eb', '#15803d', '#b45309', '#7c3aed', '#b82914', '#1254a1', '#2b7a57', '#7c3f1c', '#5b3a82'];
+const AVATAR_COLORS = ['#c82e23', '#2563eb', '#15803d', '#b45309', '#7c3aed', '#b82914', '#1254a1', '#2b7a57', '#7c3f1c', '#5b3a82'];
 
 const DEFAULT_PROFILES = {
   kendren: {
@@ -32,7 +32,7 @@ const DEFAULT_PROFILES = {
     role: 'Founder · Robotic Discipline',
     bio: 'Building Open Hop & Lamp Bunny Mini — tactile clay hardware meets live multiplayer mind-map computers.',
     vibe: 'Tuning 90s clay arcade pads',
-    color: '#d93829',
+    color: '#c82e23',
     plan: 'free',
     lampBunnyPaired: true,
     activityVisibility: 'public',
@@ -54,7 +54,7 @@ const DEFAULT_PROFILES = {
         visibility: 'public',
         updatedAt: Date.now(),
         items: [
-          { id: 'it-k1', kind: 'youtube', title: 'Lo-Fi Beats to Build Hardware To', url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk', note: 'Desk soundtrack while sketching' },
+          { id: 'it-k1', kind: 'youtube', title: 'Lo-Fi Beats to Build Hardware To', url: 'https://www.youtube.com/watch?v=00jbG_cfGuQ', note: 'Desk soundtrack while sketching' },
           { id: 'it-k2', kind: 'web', title: 'Are.na · 90s Consumer Electronics', url: 'https://www.are.na/explore', note: 'Curved bezels & candy buttons' },
         ],
       },
@@ -67,7 +67,7 @@ const DEFAULT_PROFILES = {
         updatedAt: Date.now(),
         items: [
           { id: 'it-k3', kind: 'terminal', title: 'Open Hop Bridge Shell', url: 'terminal://open-hop-bridge', note: 'Local sandbox command checklist' },
-          { id: 'it-k4', kind: 'web', title: 'Supplier BOM & Packaging Spec', url: 'https://github.com', note: 'Shared with inner circle only' },
+          { id: 'it-k4', kind: 'web', title: 'Open Hop design system', url: 'https://github.com/cornishlikeadam/open-hop/blob/main/DESIGN.md', note: 'Shared with friends only' },
         ],
       },
     ],
@@ -87,7 +87,7 @@ const DEFAULT_PROFILES = {
       label: 'Watching · Clay Material Study',
       detail: 'YouTube embed · 2700K diffuser test',
       tabId: null,
-      url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+      url: 'https://www.youtube.com/watch?v=00jbG_cfGuQ',
       updatedAt: Date.now(),
     },
     friends: ['kendren', 'aria'],
@@ -101,7 +101,7 @@ const DEFAULT_PROFILES = {
         updatedAt: Date.now(),
         items: [
           { id: 'it-m1', kind: 'web', title: 'Dieter Rams 10 Principles Reference', url: 'https://www.vitsoe.com/us/about/good-design', note: 'Restraint + honest hardware' },
-          { id: 'it-m2', kind: 'youtube', title: 'Studio Desk Ambient & Optics', url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk', note: 'Color temperature study' },
+          { id: 'it-m2', kind: 'youtube', title: 'Studio Desk Ambient & Optics', url: 'https://www.youtube.com/watch?v=00jbG_cfGuQ', note: 'Color temperature study' },
         ],
       },
       {
@@ -112,7 +112,7 @@ const DEFAULT_PROFILES = {
         visibility: 'friends',
         updatedAt: Date.now(),
         items: [
-          { id: 'it-m3', kind: 'web', title: 'Revision C CAD Diff Notes', url: 'https://github.com', note: 'Check ear seam fillet radius' },
+          { id: 'it-m3', kind: 'web', title: 'Testing effect (Wikipedia)', url: 'https://en.wikipedia.org/wiki/Testing_effect', note: 'Why quizzing beats rereading' },
         ],
       },
     ],
@@ -190,7 +190,7 @@ const DEFAULT_PROFILES = {
         visibility: 'public',
         updatedAt: Date.now(),
         items: [
-          { id: 'it-a1', kind: 'youtube', title: 'Lofi Study & Research Stream', url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk', note: 'Always open in Tab 1' },
+          { id: 'it-a1', kind: 'youtube', title: 'Lofi Study & Research Stream', url: 'https://www.youtube.com/watch?v=00jbG_cfGuQ', note: 'Always open in Tab 1' },
         ],
       },
       {
@@ -284,6 +284,16 @@ export function createRequestHandler({
   fetchImpl = fetch,
 } = {}) {
   const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+  // Never sign production sessions with the public development secret. Without
+  // OPENHOP_SECRET, derive a private one from the server-only Supabase key.
+  if (isProd && secret === 'dev-lamp-bunny-openlane-secret-change-in-prod') {
+    const derivedFrom = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (derivedFrom) {
+      secret = crypto.createHash('sha256').update(`open-hop-session:${derivedFrom}`).digest('hex');
+    } else {
+      console.error('[open-hop] OPENHOP_SECRET is not set; sessions use the development secret.');
+    }
+  }
   const profiles = new Map(
     Object.entries(DEFAULT_PROFILES).map(([k, v]) => [
       k,
@@ -369,7 +379,7 @@ export function createRequestHandler({
           visibility: 'public',
           updatedAt: Date.now(),
           items: [
-            { id: `it-${key}-1`, kind: 'youtube', title: 'Lo-Fi Study & Build Stream', url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk', note: 'Background focus stream' },
+            { id: `it-${key}-1`, kind: 'youtube', title: 'Lo-Fi Study & Build Stream', url: 'https://www.youtube.com/watch?v=00jbG_cfGuQ', note: 'Background focus stream' },
           ],
         },
       ],

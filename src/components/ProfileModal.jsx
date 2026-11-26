@@ -1,3 +1,4 @@
+import NativeDialog from './NativeDialog';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   X,
@@ -35,7 +36,7 @@ import {
 } from '../lib/api';
 import { fetchSupabaseProfile, upsertSupabaseProfile, isSupabaseLive } from '../lib/supabase';
 
-const AVATAR_SWATCHES = ['#e03c31', '#2563eb', '#15803d', '#b45309', '#7c3aed'];
+const AVATAR_SWATCHES = ['#c82e23', '#2563eb', '#15803d', '#b45309', '#7c3aed'];
 const LIBRARY_CATEGORIES = ['Inspo', 'Watchlist', 'Research', 'Stack', 'Study', 'Hardware', 'Errands'];
 
 const VISIBILITY_META = {
@@ -80,6 +81,21 @@ function loadLocalProfileCache(handle) {
   } catch {
     return null;
   }
+}
+
+const profileMemory = new Map();
+
+function profileCacheKey(handle, audience) {
+  return `${String(handle || '').toLowerCase()}|${audience || 'self'}`;
+}
+
+function withTimeout(promise, ms) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => {
+      setTimeout(() => resolve(null), ms);
+    }),
+  ]);
 }
 
 function saveLocalProfileCache(handle, data) {
@@ -133,7 +149,6 @@ export default function ProfileModal({
   const [notice, setNotice] = useState('');
 
   // Optional BYOK free LLM settings
-  const [showAiKeys, setShowAiKeys] = useState(false);
   const [llmProvider, setLlmProvider] = useState(byok?.provider || 'groq');
   const [llmKey, setLlmKey] = useState(byok?.apiKey || '');
   const [llmModel, setLlmModel] = useState(byok?.model || '');
@@ -150,7 +165,6 @@ export default function ProfileModal({
   const [newLibVisibility, setNewLibVisibility] = useState('public');
 
   // Add item into a specific library
-  const [addingToLibId, setAddingToLibId] = useState(null);
   const [newItemTitle, setNewItemTitle] = useState('');
   const [newItemUrl, setNewItemUrl] = useState('');
   const [newItemNote, setNewItemNote] = useState('');
@@ -161,10 +175,11 @@ export default function ProfileModal({
   const targetHandle = useMemo(() => {
     if (mode === 'view' && viewHandle) return String(viewHandle).replace(/^@+/, '').toLowerCase();
     if (user?.handle) return String(user.handle).replace(/^@+/, '').toLowerCase();
+    if (mode === 'onboarding') return '';
     return 'kendren';
   }, [mode, viewHandle, user]);
 
-  const isGuestOnboarding = false;
+  const isGuestOnboarding = mode === 'onboarding' && !user;
   const isOwner = Boolean(user?.handle && targetHandle && user.handle.toLowerCase() === targetHandle);
   const canEdit = isOwner && previewAudience === 'owner';
 
@@ -174,7 +189,6 @@ export default function ProfileModal({
     setErr('');
     setNotice('');
     setShowNewLib(false);
-    setAddingToLibId(null);
     setPreviewAudience('owner');
     if (mode === 'onboarding' && !user) {
       setActiveTab('settings');
@@ -197,21 +211,62 @@ export default function ProfileModal({
     setLampBunnyPaired(Boolean(user.lampBunnyPaired));
   }, [user]);
 
-  // Fetch target profile (re-fetches when audience preview switches)
+  const [loadError, setLoadError] = useState('');
+  const handleFieldError = err && /handle|letters|taken|username/i.test(err) ? err : '';
+  const [reloadTick, setReloadTick] = useState(0);
+
+  // Fetch target profile. Paint the last copy immediately, then refresh.
   useEffect(() => {
     if (!mode || isGuestOnboarding || !targetHandle) return;
     let alive = true;
-    setLoadingProfile(true);
+    const audienceParam = isOwner && previewAudience !== 'owner' ? previewAudience : null;
+    const cacheKey = profileCacheKey(targetHandle, audienceParam);
+    const remembered = profileMemory.get(cacheKey);
+    const localCache = isOwner ? loadLocalProfileCache(targetHandle) : null;
+    const ownerSeed = isOwner && user
+      ? {
+          handle: user.handle,
+          displayName: user.displayName,
+          role: user.role,
+          bio: user.bio,
+          vibe: user.vibe,
+          color: user.color,
+          lampBunnyPaired: user.lampBunnyPaired,
+          libraries: localCache?.libraries,
+          friends: localCache?.friends,
+          activityVisibility: localCache?.activityVisibility,
+        }
+      : null;
+    const seed = remembered || ownerSeed;
+    setLoadError('');
+    if (seed) {
+      setProfile(seed);
+      setLoadingProfile(false);
+    } else {
+      setProfile({ handle: targetHandle, displayName: targetHandle, color: '#2563eb' });
+      setLoadingProfile(true);
+    }
+
+    const publish = (next) => {
+      if (!alive || !next) return;
+      profileMemory.set(cacheKey, next);
+      setProfile(next);
+      setLoadingProfile(false);
+    };
+
     (async () => {
       try {
-        const audienceParam = isOwner && previewAudience !== 'owner' ? previewAudience : null;
-        const [sbProf, apiRes] = await Promise.all([
-          fetchSupabaseProfile(targetHandle).catch(() => null),
+        const [apiRes, sbProf] = await Promise.all([
           fetchProfile(targetHandle, audienceParam).catch(() => null),
+          withTimeout(fetchSupabaseProfile(targetHandle).catch(() => null), 1200),
         ]);
         if (!alive) return;
-        const apiProf = apiRes?.profile || {};
-        const localCache = isOwner ? loadLocalProfileCache(targetHandle) : null;
+        if (!apiRes?.profile && !sbProf && !seed) {
+          setLoadError(`We couldn’t load @${targetHandle}’s profile.`);
+          setProfile(null);
+          return;
+        }
+        const apiProf = apiRes?.profile || seed || {};
         const merged = {
           ...apiProf,
           ...(sbProf
@@ -224,13 +279,12 @@ export default function ProfileModal({
             : {}),
           handle: (apiProf.handle || sbProf?.handle || targetHandle).replace(/^@+/, ''),
         };
-        // If serverless cold-started and wiped in-memory custom libs for owner, restore local cache
         if (isOwner && previewAudience === 'owner' && localCache?.libraries?.length && (!merged.libraries || merged.libraries.length <= 1)) {
           merged.libraries = localCache.libraries;
           merged.friends = localCache.friends?.length ? localCache.friends : merged.friends;
           merged.activityVisibility = localCache.activityVisibility || merged.activityVisibility;
         }
-        setProfile(merged);
+        publish(merged);
       } finally {
         if (alive) setLoadingProfile(false);
       }
@@ -238,7 +292,7 @@ export default function ProfileModal({
     return () => {
       alive = false;
     };
-  }, [mode, isGuestOnboarding, targetHandle, isOwner, previewAudience]);
+  }, [mode, isGuestOnboarding, targetHandle, isOwner, previewAudience, reloadTick, user]);
 
   const displayedActivity = useMemo(() => {
     if (!profile) return null;
@@ -357,7 +411,6 @@ export default function ProfileModal({
       setNewItemTitle('');
       setNewItemUrl('');
       setNewItemNote('');
-      setAddingToLibId(null);
     } catch (e2) {
       setErr(e2.message || 'Could not save item.');
     }
@@ -442,28 +495,21 @@ export default function ProfileModal({
     });
   };
 
-  return (
-    <div
-      className={inline ? 'profile-inline-page' : 'modal-backdrop'}
-      role={inline ? 'region' : 'dialog'}
-      aria-modal={inline ? undefined : 'true'}
-      aria-label={inline ? 'Open Hop Profiles and Curated Libraries' : undefined}
-      onClick={inline ? undefined : onClose}
-    >
-      <div
-        className={`dialog-card profile-dialog profile-studio ${inline ? 'profile-studio--inline' : ''}`}
-        onClick={(e) => e.stopPropagation()}
-      >
+  const content = (
+    <>
+      <div className={`dialog-card profile-dialog profile-studio ${inline ? 'profile-studio--inline' : ''}`}>
         {/* Top Chrome */}
         <div className="profile-dialog__head">
           <div>
-            <span className="brand-eyebrow">
-              {isGuestOnboarding ? 'JOIN OPEN HOP' : isOwner ? 'TABBED PROFILE STUDIO' : 'OPEN HOP MEMBER PROFILES & LIBRARIES'}
-            </span>
-            <h2 style={{ margin: '0.15rem 0 0', fontSize: '1.16rem' }}>
-              {isGuestOnboarding ? 'Create Your Pad Profile' : `@${targetHandle || ''}`}
+            <h2 id="profile-dialog-title" style={{ margin: 0, fontSize: 'var(--fs-xl)' }}>
+              {isGuestOnboarding ? 'Claim your @handle' : `@${targetHandle || ''}`}
             </h2>
           </div>
+          {isOwner && onSignOut && (
+            <button type="button" className="btn btn-sm" onClick={() => onSignOut?.()}>
+              <LogOut size={13} aria-hidden="true" /> Sign out
+            </button>
+          )}
           {!inline && (
             <button type="button" className="pad-icon-close" onClick={onClose} aria-label="Close profile dialog">
               <X size={14} />
@@ -480,19 +526,26 @@ export default function ProfileModal({
                 <input
                   id="prof-handle"
                   className="field-input"
-                  placeholder="kendren"
+                  placeholder="yourname"
                   value={handle}
                   onChange={(e) => setHandle(e.target.value)}
-                  autoFocus
+                  data-autofocus
                   required
+                  pattern="[A-Za-z0-9_-]{2,24}"
+                  aria-describedby="prof-handle-hint"
+                  aria-invalid={handleFieldError ? 'true' : 'false'}
+                  onInvalid={(e) => e.currentTarget.setAttribute('aria-invalid', 'true')}
                 />
+                <span id="prof-handle-hint" className={handleFieldError ? 'field-error' : 'field-hint'} role={handleFieldError ? 'alert' : undefined}>
+                  {handleFieldError || '2 to 24 letters, numbers, - or _'}
+                </span>
               </div>
               <div style={{ flex: 1 }}>
                 <label className="field-label" htmlFor="prof-name">Display Name</label>
                 <input
                   id="prof-name"
                   className="field-input"
-                  placeholder="Kendren"
+                  placeholder="Your name"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
                 />
@@ -538,7 +591,7 @@ export default function ProfileModal({
             <div className="profile-form__extras">
               <div>
                 <span className="field-label">Arcade Clay Badge Color</span>
-                <div style={{ display: 'flex', gap: '0.4rem' }}>
+                <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
                   {AVATAR_SWATCHES.map((hex) => (
                     <button
                       key={hex}
@@ -548,7 +601,7 @@ export default function ProfileModal({
                       style={{
                         width: 26,
                         height: 26,
-                        borderRadius: '50%',
+                        borderRadius: 'var(--radius-round)',
                         background: hex,
                         border: color === hex ? '3px solid var(--color-ink)' : '1.5px solid var(--color-line-med)',
                         cursor: 'pointer',
@@ -567,47 +620,54 @@ export default function ProfileModal({
               </label>
             </div>
 
-            {err && <p className="profile-err">{err}</p>}
+            {err && !handleFieldError && (
+              <p className="profile-err" role="alert">
+                {err}
+              </p>
+            )}
 
             <div className="profile-form__foot">
-              <span className="mono-tag">{isSupabaseLive() ? 'SUPABASE SYNC LIVE' : 'LOCAL + READY FOR SUPABASE'}</span>
+              <span className="mono-tag">{isSupabaseLive() ? 'Synced with Supabase' : 'Saved on this device'}</span>
               <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
                 {busy ? 'Creating…' : 'Enter Open Hop'}
               </button>
             </div>
           </form>
+        ) : loadError && !profile ? (
+          <div className="recovery-banner recovery-banner--error" role="alert">
+            <span>{loadError} Check your connection and try again.</span>
+            <button type="button" className="btn btn-sm" onClick={() => setReloadTick((t) => t + 1)}>
+              Try again
+            </button>
+          </div>
         ) : loadingProfile && !profile ? (
-          <p className="browser-empty-hint">Loading tabbed profile…</p>
+          <p className="browser-empty-hint" role="status" aria-busy="true">Loading profile…</p>
         ) : profile ? (
           <div className="profile-studio__body">
             {/* Persistent Hero Header + Live Activity Banner */}
             <div className="profile-view__hero">
               <div className={`profile-avatar-wrap ${displayedActivity ? 'profile-avatar-wrap--live' : ''}`}>
-                <span className="profile-avatar-lg" style={{ background: profile.color || '#2563eb' }}>
+                <span className="profile-avatar-lg" style={{ background: profile.color || 'var(--color-focus)' }}>
                   {(profile.handle || '?').slice(0, 2).toUpperCase()}
                 </span>
                 {displayedActivity && <span className="profile-live-dot" title="Active now on Open Hop" />}
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                  <strong style={{ fontSize: '1.08rem' }}>{profile.displayName || profile.handle}</strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: 'var(--fs-md)' }}>{profile.displayName || profile.handle}</strong>
                   <span className="mono-tag">@{profile.handle}</span>
                   <span className={`mono-tag ${profile.plan === 'pro' ? 'mono-tag--cobalt' : 'mono-tag--sage'}`}>
                     {profile.plan === 'pro' ? <Crown size={11} /> : <UserCheck size={11} />}
-                    {profile.plan === 'pro' ? 'PRO' : 'FREE'}
+                    {profile.plan === 'pro' ? 'Pro' : 'Free'}
                   </span>
                   {profile.isSample && !isOwner ? (
-                    <span className="mono-tag status-badge status-badge--sample" title="Pre-seeded demo profile">
-                      SAMPLE
-                    </span>
+                    <span className="mono-tag status-badge status-badge--sample" title="Pre-seeded demo profile">Sample</span>
                   ) : (
-                    <span className="mono-tag status-badge status-badge--live" title="Real room or session participant">
-                      LIVE
-                    </span>
+                    <span className="mono-tag status-badge status-badge--live" title="Real room or session participant">Live</span>
                   )}
                   {!isOwner && profile.relationship === 'friend' && (
                     <span className="mono-tag mono-tag--cobalt">
-                      <Users size={11} /> FRIEND
+                      <Users size={11} /> Friend
                     </span>
                   )}
                 </div>
@@ -616,7 +676,7 @@ export default function ProfileModal({
               {!isOwner && (
                 <button
                   type="button"
-                  className={`btn btn-sm ${profile.relationship === 'friend' ? 'btn-soft' : 'btn-primary'}`}
+                  className={`btn btn-sm ${profile.relationship === 'friend' ? 'btn-soft' : ''}`}
                   disabled={busy}
                   onClick={() =>
                     handleFriendAction(profile.handle, profile.relationship === 'friend' ? 'remove' : 'add')
@@ -691,6 +751,7 @@ export default function ProfileModal({
                       key={opt.id}
                       type="button"
                       className={`segmented-mini__btn ${previewAudience === opt.id ? 'segmented-mini__btn--active' : ''}`}
+                      aria-pressed={previewAudience === opt.id}
                       onClick={() => setPreviewAudience(opt.id)}
                     >
                       {opt.label}
@@ -701,11 +762,27 @@ export default function ProfileModal({
             )}
 
             {/* 4-Tab Navigation Rail */}
-            <div className="profile-tabs" role="tablist" aria-label="Profile sections">
+            <div
+              className="profile-tabs"
+              role="tablist"
+              aria-label="Profile sections"
+              onKeyDown={(e) => {
+                const tabs = [...e.currentTarget.querySelectorAll('[role="tab"]')];
+                const i = tabs.indexOf(document.activeElement);
+                if (i < 0) return;
+                const next = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+                if (next === undefined) return;
+                e.preventDefault();
+                const t = tabs[(next + tabs.length) % tabs.length];
+                t.focus();
+                t.click();
+              }}
+            >
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'overview'}
+                tabIndex={activeTab === 'overview' ? 0 : -1}
                 className={`profile-tab-btn ${activeTab === 'overview' ? 'profile-tab-btn--active' : ''}`}
                 onClick={() => setActiveTab('overview')}
               >
@@ -715,6 +792,7 @@ export default function ProfileModal({
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'libraries'}
+                tabIndex={activeTab === 'libraries' ? 0 : -1}
                 className={`profile-tab-btn ${activeTab === 'libraries' ? 'profile-tab-btn--active' : ''}`}
                 onClick={() => setActiveTab('libraries')}
               >
@@ -727,6 +805,7 @@ export default function ProfileModal({
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'friends'}
+                tabIndex={activeTab === 'friends' ? 0 : -1}
                 className={`profile-tab-btn ${activeTab === 'friends' ? 'profile-tab-btn--active' : ''}`}
                 onClick={() => setActiveTab('friends')}
               >
@@ -737,6 +816,7 @@ export default function ProfileModal({
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'settings'}
+                tabIndex={activeTab === 'settings' ? 0 : -1}
                 className={`profile-tab-btn ${activeTab === 'settings' ? 'profile-tab-btn--active' : ''}`}
                 onClick={() => setActiveTab('settings')}
               >
@@ -762,8 +842,8 @@ export default function ProfileModal({
                           style={{
                             width: 7,
                             height: 7,
-                            borderRadius: '50%',
-                            background: '#15803d',
+                            borderRadius: 'var(--radius-round)',
+                            background: 'var(--color-sage)',
                             display: 'inline-block',
                             marginRight: 5,
                           }}
@@ -781,13 +861,17 @@ export default function ProfileModal({
                   className={`chip ${targetHandle === h ? 'chip--active' : ''}`}
                   onClick={() => onSwitchProfile?.(h)}
                 >
-                  @{h} <em style={{ fontSize: '0.64rem', opacity: 0.8, fontStyle: 'normal' }}>SAMPLE</em>
+                  @{h} <em style={{ fontSize: 'var(--fs-xs)', opacity: 0.8, fontStyle: 'normal' }}>Sample</em>
                 </button>
               ))}
             </div>
 
             {notice && <div className="profile-notice">{notice}</div>}
-            {err && <p className="profile-err">{err}</p>}
+            {err && !handleFieldError && (
+              <p className="profile-err" role="alert">
+                {err}
+              </p>
+            )}
 
             {/* TAB 1: OVERVIEW */}
             {activeTab === 'overview' && (
@@ -954,12 +1038,11 @@ export default function ProfileModal({
                 {visibleLibraries.map((lib) => {
                   const visMeta = VISIBILITY_META[lib.visibility || 'public'] || VISIBILITY_META.public;
                   const VisIcon = visMeta.icon;
-                  const isAddingHere = addingToLibId === lib.id;
                   return (
                     <div key={lib.id} className="profile-lib-card">
                       <div className="profile-lib-card__head">
                         <div style={{ minWidth: 0 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexWrap: 'wrap' }}>
                             <span className="mono-tag">{lib.category || 'Inspo'}</span>
                             <strong>{lib.title}</strong>
                           </div>
@@ -1041,75 +1124,77 @@ export default function ProfileModal({
 
                       {/* Owner quick-add from Open Pad or custom URL */}
                       {canEdit && (
-                        <div className="profile-lib-add">
-                          <button
-                            type="button"
-                            className="profile-ai-toggle"
-                            onClick={() => setAddingToLibId(isAddingHere ? null : lib.id)}
-                          >
-                            <Plus size={12} /> {isAddingHere ? 'Close item picker' : 'Add from my open Pad or URL'}
-                          </button>
+                        <details className="profile-lib-add" name="profile-lib-add">
+                          <summary className="profile-ai-toggle">
+                            <Plus size={12} /> Add from my open Pad or URL
+                          </summary>
 
-                          {isAddingHere && (
-                            <div className="profile-lib-add__panel">
-                              {threads.length > 0 && (
-                                <div>
-                                  <span className="field-label">1-Click Save From Your Active Pad</span>
-                                  <div className="profile-pad-picks">
-                                    {threads.slice(0, 6).map((t) => (
-                                      <button
-                                        key={t.id}
-                                        type="button"
-                                        className="chip"
-                                        onClick={() => handleCopyFromPadTab(lib.id, t)}
-                                      >
-                                        <Plus size={11} /> {t.title}
-                                      </button>
-                                    ))}
-                                  </div>
+                          <div className="profile-lib-add__panel">
+                            {threads.length > 0 && (
+                              <div>
+                                <span className="field-label">1-Click Save From Your Active Pad</span>
+                                <div className="profile-pad-picks">
+                                  {threads.slice(0, 6).map((t) => (
+                                    <button
+                                      key={t.id}
+                                      type="button"
+                                      className="chip"
+                                      onClick={(e) => {
+                                        handleCopyFromPadTab(lib.id, t);
+                                        e.currentTarget.closest('details')?.removeAttribute('open');
+                                      }}
+                                    >
+                                      <Plus size={11} /> {t.title}
+                                    </button>
+                                  ))}
                                 </div>
-                              )}
-                              <div className="profile-form__row">
-                                <input
-                                  className="field-input field-input--compact"
-                                  placeholder="Custom item title"
-                                  value={newItemTitle}
-                                  onChange={(e) => setNewItemTitle(e.target.value)}
-                                />
-                                <input
-                                  className="field-input field-input--compact"
-                                  placeholder="https://youtube.com/... or URL"
-                                  value={newItemUrl}
-                                  onChange={(e) => setNewItemUrl(e.target.value)}
-                                />
                               </div>
-                              <div style={{ display: 'flex', gap: '0.4rem' }}>
-                                <input
-                                  className="field-input field-input--compact"
-                                  style={{ flex: 1 }}
-                                  placeholder="Optional note"
-                                  value={newItemNote}
-                                  onChange={(e) => setNewItemNote(e.target.value)}
-                                />
-                                <button
-                                  type="button"
-                                  className="btn btn-primary btn-sm"
-                                  disabled={!newItemTitle.trim()}
-                                  onClick={() =>
-                                    handleAddItemToLibrary(lib.id, {
-                                      kind: inferItemKind(newItemUrl),
-                                      title: newItemTitle.trim(),
-                                      url: newItemUrl.trim(),
-                                      note: newItemNote.trim(),
-                                    })
-                                  }
-                                >
-                                  Save Item
-                                </button>
-                              </div>
+                            )}
+                            <div className="profile-form__row">
+                              <input
+                                className="field-input field-input--compact"
+                                placeholder="Custom item title"
+                                aria-label="Item title"
+                                value={newItemTitle}
+                                onChange={(e) => setNewItemTitle(e.target.value)}
+                              />
+                              <input
+                                className="field-input field-input--compact"
+                                placeholder="https://youtube.com/... or URL"
+                                aria-label="Item link"
+                                value={newItemUrl}
+                                onChange={(e) => setNewItemUrl(e.target.value)}
+                              />
                             </div>
-                          )}
-                        </div>
+                            <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
+                              <input
+                                className="field-input field-input--compact"
+                                style={{ flex: 1 }}
+                                placeholder="Optional note"
+                                aria-label="Item note"
+                                value={newItemNote}
+                                onChange={(e) => setNewItemNote(e.target.value)}
+                              />
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-sm"
+                                disabled={!newItemTitle.trim()}
+                                onClick={(e) => {
+                                  const details = e.currentTarget.closest('details');
+                                  handleAddItemToLibrary(lib.id, {
+                                    kind: inferItemKind(newItemUrl),
+                                    title: newItemTitle.trim(),
+                                    url: newItemUrl.trim(),
+                                    note: newItemNote.trim(),
+                                  });
+                                  details?.removeAttribute('open');
+                                }}
+                              >
+                                Save Item
+                              </button>
+                            </div>
+                          </div>
+                        </details>
                       )}
                     </div>
                   );
@@ -1154,11 +1239,11 @@ export default function ProfileModal({
               <div className="profile-friends-tab">
                 {isOwner && (
                   <div className="profile-privacy-box">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
                       <Shield size={14} />
                       <strong>Dynamic Live Activity Visibility</strong>
                     </div>
-                    <p className="profile-lib-card__desc" style={{ margin: '0.2rem 0 0.55rem' }}>
+                    <p className="profile-lib-card__desc" style={{ margin: 'var(--space-2) 0 var(--space-4)' }}>
                       Control who sees what tab, YouTube video, terminal, or voice room you are actively in.
                     </p>
                     <div className="privacy-choice-row">
@@ -1192,7 +1277,8 @@ export default function ProfileModal({
                   >
                     <input
                       className="field-input"
-                      placeholder="Add friend by @handle (e.g. aria, maya, devon)"
+                      placeholder="@handle"
+                      aria-label="Add a friend by @handle"
                       value={friendInput}
                       onChange={(e) => setFriendInput(e.target.value)}
                     />
@@ -1273,14 +1359,21 @@ export default function ProfileModal({
                       value={handle}
                       onChange={(e) => setHandle(e.target.value)}
                       required
+                      pattern="[A-Za-z0-9_-]{2,24}"
+                      aria-describedby="prof-handle-edit-hint"
+                      aria-invalid={handleFieldError ? 'true' : 'false'}
+                      onInvalid={(e) => e.currentTarget.setAttribute('aria-invalid', 'true')}
                     />
+                    <span id="prof-handle-edit-hint" className={handleFieldError ? 'field-error' : 'field-hint'} role={handleFieldError ? 'alert' : undefined}>
+                      {handleFieldError || '2 to 24 letters, numbers, - or _'}
+                    </span>
                   </div>
                   <div style={{ flex: 1 }}>
                     <label className="field-label" htmlFor="prof-name-edit">Display Name</label>
                     <input
                       id="prof-name-edit"
                       className="field-input"
-                      placeholder="Your Name"
+                      placeholder="Your name"
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                     />
@@ -1326,7 +1419,7 @@ export default function ProfileModal({
                 <div className="profile-form__extras">
                   <div>
                     <span className="field-label">Arcade Clay Badge Color</span>
-                    <div style={{ display: 'flex', gap: '0.4rem' }}>
+                    <div style={{ display: 'flex', gap: 'var(--space-3)' }}>
                       {AVATAR_SWATCHES.map((hex) => (
                         <button
                           key={hex}
@@ -1336,7 +1429,7 @@ export default function ProfileModal({
                           style={{
                             width: 26,
                             height: 26,
-                            borderRadius: '50%',
+                            borderRadius: 'var(--radius-round)',
                             background: hex,
                             border: color === hex ? '3px solid var(--color-ink)' : '1.5px solid var(--color-line-med)',
                             cursor: 'pointer',
@@ -1356,52 +1449,48 @@ export default function ProfileModal({
                 </div>
 
                 {/* Optional Free BYOK LLM Key section */}
-                <div className="profile-ai-box">
-                  <button
-                    type="button"
-                    className="profile-ai-toggle"
-                    onClick={() => setShowAiKeys((v) => !v)}
-                  >
+                <details className="profile-ai-box">
+                  <summary className="profile-ai-toggle">
                     <span>
                       <KeyRound size={13} /> Free AI key (Groq, xAI Grok, OpenRouter, HuggingFace or local Ollama)
                     </span>
                     <span className="mono-tag">{byok?.apiKey ? `${byok.provider.toUpperCase()} SET` : 'OPTIONAL'}</span>
-                  </button>
-                  {showAiKeys && (
-                    <div style={{ display: 'grid', gap: '0.45rem', marginTop: '0.5rem' }}>
-                      <div className="profile-form__row">
-                        <select
-                          className="field-select field-select--compact"
-                          value={llmProvider}
-                          onChange={(e) => setLlmProvider(e.target.value)}
-                        >
-                          <option value="groq">Groq (Free Llama 3.3)</option>
-                          <option value="xai">xAI Grok (Grok-3-Mini)</option>
-                          <option value="openrouter">OpenRouter (:free Open Models)</option>
-                          <option value="huggingface">HuggingFace (Free Qwen2.5)</option>
-                          <option value="gemini">Google Gemini (Free Flash)</option>
-                          <option value="ollama">Local Ollama (100% Free Local)</option>
-                          <option value="openai">OpenAI</option>
-                          <option value="anthropic">Anthropic</option>
-                        </select>
-                        <input
-                          className="field-input field-input--compact"
-                          style={{ flex: 1 }}
-                          type="password"
-                          placeholder="Paste free API key (saved locally)"
-                          value={llmKey}
-                          onChange={(e) => setLlmKey(e.target.value)}
-                        />
-                      </div>
+                  </summary>
+                  <div className="profile-ai-box__body" style={{ display: 'grid', gap: 'var(--space-4)', paddingTop: 'var(--space-4)' }}>
+                    <div className="profile-form__row">
+                      <select
+                        className="field-select field-select--compact"
+                        value={llmProvider}
+                        onChange={(e) => setLlmProvider(e.target.value)}
+                      >
+                        <option value="groq">Groq (Free Llama 3.3)</option>
+                        <option value="xai">xAI Grok (Grok-3-Mini)</option>
+                        <option value="openrouter">OpenRouter (:free Open Models)</option>
+                        <option value="huggingface">HuggingFace (Free Qwen2.5)</option>
+                        <option value="gemini">Google Gemini (Free Flash)</option>
+                        <option value="ollama">Local Ollama (100% Free Local)</option>
+                        <option value="openai">OpenAI</option>
+                        <option value="anthropic">Anthropic</option>
+                      </select>
                       <input
                         className="field-input field-input--compact"
-                        placeholder="Optional model override (blank = fast default)"
-                        value={llmModel}
-                        onChange={(e) => setLlmModel(e.target.value)}
+                        style={{ flex: 1 }}
+                        type="password"
+                        placeholder="Paste free API key (saved locally)"
+                        aria-label="AI provider key"
+                        value={llmKey}
+                        onChange={(e) => setLlmKey(e.target.value)}
                       />
                     </div>
-                  )}
-                </div>
+                    <input
+                      className="field-input field-input--compact"
+                      placeholder="Optional model override (blank = fast default)"
+                      aria-label="Model override"
+                      value={llmModel}
+                      onChange={(e) => setLlmModel(e.target.value)}
+                    />
+                  </div>
+                </details>
 
                 <div className="profile-form__foot">
                   {user ? (
@@ -1416,7 +1505,7 @@ export default function ProfileModal({
                       <LogOut size={13} /> Sign Out
                     </button>
                   ) : (
-                    <span className="mono-tag">{isSupabaseLive() ? 'SUPABASE SYNC LIVE' : 'INSTANT LOCAL PROFILE'}</span>
+                    <span className="mono-tag">{isSupabaseLive() ? 'Synced with Supabase' : 'Saved on this device'}</span>
                   )}
                   <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
                     {busy ? 'Saving…' : user ? 'Save Profile' : 'Claim @Handle & Start'}
@@ -1429,6 +1518,18 @@ export default function ProfileModal({
           <p className="browser-empty-hint">Profile not found.</p>
         )}
       </div>
-    </div>
+    </>
+  );
+  if (inline) {
+    return (
+      <div className="profile-inline-page" role="region" aria-label="Profiles">
+        {content}
+      </div>
+    );
+  }
+  return (
+    <NativeDialog labelledBy="profile-dialog-title" onClose={onClose}>
+      {content}
+    </NativeDialog>
   );
 }
