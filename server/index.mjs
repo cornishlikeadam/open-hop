@@ -189,19 +189,23 @@ export function createAppServer({ store = new BoardStore(), secret = process.env
         return send(res, 201, { lane, board: store.getBoard() });
       }
 
-      // POST /api/threads -> create a new threaded board card
+      // POST /api/threads -> spawn a new agentic computer on the pad (max 20)
       if (method === 'POST' && pathname === '/api/threads') {
         const guard = verifyWriteGuard(req);
         if (!guard.ok) return send(res, guard.status, { error: guard.error });
         const session = getSession(req);
-        if (!session) return send(res, 401, { error: 'Pick a handle first to start a thread.' });
+        if (!session) return send(res, 401, { error: 'Pick a handle first to spawn a computer.' });
         const body = await readJson(req);
         if (!String(body.title || '').trim() || !String(body.body || '').trim()) {
-          return send(res, 400, { error: 'Thread title and opening note are required.' });
+          return send(res, 400, { error: 'Computer name and initial task are required.' });
         }
         const author = { id: session.uid, handle: session.handle, role: session.role, color: session.color };
-        const thread = store.createThread({ ...body, author });
-        return send(res, 201, { thread, board: store.getBoard() });
+        try {
+          const thread = store.createThread({ ...body, author });
+          return send(res, 201, { thread, board: store.getBoard() });
+        } catch (err) {
+          return send(res, err.statusCode || 400, { error: err.message });
+        }
       }
 
       // PATCH /api/threads/:id -> move lane, pin, resolve, star
@@ -306,6 +310,51 @@ export function createAppServer({ store = new BoardStore(), secret = process.env
         const ok = store.deleteLink(decodeURIComponent(linkDelMatch[1]));
         if (!ok) return send(res, 404, { error: 'Link not found.' });
         return send(res, 200, { ok: true, board: store.getBoard() });
+      }
+
+      // POST /api/computers/:id/run -> run an agentic task on a pad computer
+      const compRunMatch = pathname.match(/^\/api\/computers\/([^/]+)\/run$/);
+      if (method === 'POST' && compRunMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const session = getSession(req);
+        if (!session) return send(res, 401, { error: 'Pick a handle first to run agentic tasks.' });
+        const body = await readJson(req);
+        if (!String(body.command || '').trim()) {
+          return send(res, 400, { error: 'Command or agent prompt is required.' });
+        }
+        const author = { id: session.uid, handle: session.handle, role: session.role, color: session.color };
+        const result = store.runComputerTask(decodeURIComponent(compRunMatch[1]), {
+          command: body.command,
+          author,
+        });
+        if (!result) return send(res, 404, { error: 'Agentic computer not found.' });
+        return send(res, 201, { ...result, board: store.getBoard() });
+      }
+
+      // POST /api/room/beacon -> broadcast a live multiplayer "Hop Here" sync beacon
+      if (method === 'POST' && pathname === '/api/room/beacon') {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const session = getSession(req);
+        const body = await readJson(req);
+        const author = session
+          ? { id: session.uid, handle: session.handle, color: session.color }
+          : { id: 'guest', handle: 'guest-hopper', color: '#1254a1' };
+        const beacon = store.triggerBeacon({ ...body, author });
+        return send(res, 201, { beacon, board: store.getBoard() });
+      }
+
+      // POST /api/room/poll/vote -> vote in the live multiplayer Group Pulse poll
+      if (method === 'POST' && pathname === '/api/room/poll/vote') {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const session = getSession(req);
+        const body = await readJson(req);
+        const voterKey = session ? session.uid : String(body.voterKey || 'guest-voter');
+        const poll = store.votePoll(body.optionId, voterKey);
+        if (!poll) return send(res, 400, { error: 'Unknown poll option.' });
+        return send(res, 200, { poll, board: store.getBoard() });
       }
 
       // POST /api/templates/apply -> load a curated starter mind map onto the Open Hop pad

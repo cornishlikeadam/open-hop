@@ -188,6 +188,87 @@ test('Open-Lane API: signed cookie auth, CSRF guard, threads, pins, and overlay 
     const tplJson = await tplRes.json();
     assert.ok(tplJson.board.threads.some((t) => t.id === 'thr-res-hub'));
     assert.equal(tplJson.board.links.length, 3);
+    assert.equal(tplJson.board.maxComputers, 20);
+
+    // 8. Run an agentic task on a pad computer
+    const runRes = await fetch(`${base}/api/computers/thr-res-hub/run`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookieHeader(jar),
+        'X-CSRF-Token': s0Json.csrfToken,
+      },
+      body: JSON.stringify({ command: 'audit contrast and capture tokens' }),
+    });
+    assert.equal(runRes.status, 201);
+    const runJson = await runRes.json();
+    assert.equal(runJson.thread.agentStatus, 'co-pilot');
+    assert.ok(runJson.thread.lastAction.includes('audit contrast'));
+
+    // 9. Multiplayer group sync beacon & Group Pulse live poll vote
+    const beaconRes = await fetch(`${base}/api/room/beacon`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookieHeader(jar),
+        'X-CSRF-Token': s0Json.csrfToken,
+      },
+      body: JSON.stringify({ x: 520, y: 300, note: 'Look at VM-01 together' }),
+    });
+    assert.equal(beaconRes.status, 201);
+    const beaconJson = await beaconRes.json();
+    assert.equal(beaconJson.beacon.by, 'kendren');
+    assert.equal(beaconJson.board.room.activeBeacon.note, 'Look at VM-01 together');
+
+    const voteRes = await fetch(`${base}/api/room/poll/vote`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookieHeader(jar),
+        'X-CSRF-Token': s0Json.csrfToken,
+      },
+      body: JSON.stringify({ optionId: 'opt-2' }),
+    });
+    assert.equal(voteRes.status, 200);
+    const voteJson = await voteRes.json();
+    const opt2 = voteJson.poll.options.find((o) => o.id === 'opt-2');
+    assert.ok(opt2.votes.includes(loginJson.user.id));
+
+    // 10. Enforce max 20 live agentic computers per pad
+    const currentCount = voteJson.board.threads.length;
+    for (let i = currentCount; i < 20; i++) {
+      const spawnRes = await fetch(`${base}/api/threads`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Cookie: cookieHeader(jar),
+          'X-CSRF-Token': s0Json.csrfToken,
+        },
+        body: JSON.stringify({
+          laneId: 'lane-open',
+          title: `Compute Slot ${i + 1}`,
+          body: 'Live browser-engine agentic computer.',
+        }),
+      });
+      assert.equal(spawnRes.status, 201);
+    }
+
+    const overflowRes = await fetch(`${base}/api/threads`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Cookie: cookieHeader(jar),
+        'X-CSRF-Token': s0Json.csrfToken,
+      },
+      body: JSON.stringify({
+        laneId: 'lane-open',
+        title: 'Compute Slot 21',
+        body: 'Should be rejected by 20-computer cap.',
+      }),
+    });
+    assert.equal(overflowRes.status, 400);
+    const overflowJson = await overflowRes.json();
+    assert.match(overflowJson.error, /20 live agentic computers/i);
   } finally {
     server.close();
     if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);

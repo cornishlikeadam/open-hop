@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Pin, Star, Trash2, X, Send, MapPin } from 'lucide-react';
+import { CheckCircle2, Pin, Star, Trash2, X, Send, MapPin, Cpu, Zap } from 'lucide-react';
 import ContextStage from './ContextStage';
 import RichText from './RichText';
 
@@ -26,11 +26,13 @@ export default function ThreadSplitModal({
   onToggleState,
   onMarkResolution,
   onPostReply,
+  onRunComputer,
   onDeleteMessage,
   onToggleReaction,
   onDropPin,
 }) {
   const [replyBody, setReplyBody] = useState('');
+  const [cmdInput, setCmdInput] = useState('');
   const [activePinId, setActivePinId] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -50,11 +52,26 @@ export default function ThreadSplitModal({
     }
   };
 
+  const handleRunCommand = async (e) => {
+    e.preventDefault();
+    if (!cmdInput.trim() || !user || !onRunComputer) return;
+    setBusy(true);
+    try {
+      await onRunComputer(thread.id, cmdInput.trim());
+      setCmdInput('');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label={thread.title} onClick={onClose}>
       <div className="split-shell" onClick={(e) => e.stopPropagation()}>
         <div className="split-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+            <span className="mono-tag mono-tag--cobalt">
+              <Cpu size={12} /> {thread.computerId || 'VM-01'} · BROWSER ENGINE
+            </span>
             <span className={`mono-tag ${thread.state === 'RESOLVED' ? 'mono-tag--sage' : ''}`}>
               {thread.state}
             </span>
@@ -63,7 +80,7 @@ export default function ThreadSplitModal({
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
             <select
-              aria-label="Move thread to lane"
+              aria-label="Move computer to lane"
               className="field-select"
               style={{ width: 'auto', minHeight: '36px', padding: '0.25rem 0.65rem', fontSize: '0.82rem' }}
               value={thread.laneId}
@@ -106,11 +123,32 @@ export default function ThreadSplitModal({
               <CheckCircle2 size={14} /> {thread.state === 'OPEN' ? 'Resolve' : 'Reopen'}
             </button>
 
-            <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close thread">
+            <button type="button" className="btn btn-sm" onClick={onClose} aria-label="Close computer sheet">
               <X size={16} />
             </button>
           </div>
         </div>
+
+        {/* Agentic Computer Harness Command Bar (shared live with the group) */}
+        <form className="vm-command-bar" onSubmit={handleRunCommand}>
+          <span className="vm-command-bar__label">
+            <Zap size={13} /> {thread.computerId || 'VM-01'} Harness
+          </span>
+          <input
+            className="vm-command-bar__input"
+            value={cmdInput}
+            onChange={(e) => setCmdInput(e.target.value)}
+            disabled={!user || busy}
+            placeholder={
+              user
+                ? `Run any task, browser action, or tool inside ${thread.computerId || 'VM-01'} (live for group)…`
+                : 'Pick a quick handle first to co-pilot this agentic computer…'
+            }
+          />
+          <button type="submit" className="btn btn-sm btn-primary" disabled={!user || busy || !cmdInput.trim()}>
+            Run Live
+          </button>
+        </form>
 
         <div className="split-body">
           <ContextStage

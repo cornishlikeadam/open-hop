@@ -147,6 +147,44 @@ export async function applyTemplate(templateId) {
   return data;
 }
 
+export async function runComputerTask(threadId, command) {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request(`/api/computers/${encodeURIComponent(threadId)}/run`, {
+    method: 'POST',
+    body: { command },
+  });
+  broadcastSync('board');
+  return data;
+}
+
+export async function triggerRoomBeacon(payload) {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request('/api/room/beacon', {
+    method: 'POST',
+    body: payload,
+  });
+  broadcastSync('board');
+  return data;
+}
+
+export async function voteRoomPoll(optionId, voterKey) {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request('/api/room/poll/vote', {
+    method: 'POST',
+    body: { optionId, voterKey },
+  });
+  broadcastSync('board');
+  return data;
+}
+
+export function broadcastCursor(payload) {
+  try {
+    channel?.postMessage({ type: 'cursor', ...payload, at: Date.now() });
+  } catch {
+    // ignore in restricted environments
+  }
+}
+
 export async function fetchOverlayStatus() {
   return request('/api/overlay/status');
 }

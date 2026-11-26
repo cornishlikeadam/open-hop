@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig, motion, AnimatePresence } from 'framer-motion';
 import {
   Globe,
@@ -26,6 +26,10 @@ import {
   createLink,
   deleteLink,
   applyTemplate,
+  runComputerTask,
+  triggerRoomBeacon,
+  voteRoomPoll,
+  broadcastCursor,
   onSync,
 } from './lib/api';
 import PadCanvas from './components/PadCanvas';
@@ -45,9 +49,21 @@ const SITE_TABS = [
 export default function App() {
   const [activeTab, setActiveTab] = useState('pad'); // 'pad' | 'lab' | 'about'
   const [user, setUser] = useState(null);
-  const [board, setBoard] = useState({ lanes: [], threads: [], links: [], pins: [] });
+  const [board, setBoard] = useState({
+    maxComputers: 20,
+    room: null,
+    lanes: [],
+    threads: [],
+    links: [],
+    pins: [],
+  });
   const [notice, setNotice] = useState('');
   const [activeThreadId, setActiveThreadId] = useState(null);
+
+  // Multiplayer group cursor visibility & multi-tab BroadcastChannel cursors
+  const [showGroupCursors, setShowGroupCursors] = useState(true);
+  const [remoteCursors, setRemoteCursors] = useState({});
+  const clientIdRef = useRef(`tab-${Math.random().toString(36).slice(2, 9)}`);
 
   // Lamp Bunny Mini Extra Effects state
   const [bunnyEffects, setBunnyEffects] = useState({
@@ -80,7 +96,7 @@ export default function App() {
   const loadAll = useCallback(async () => {
     const [sess, b] = await Promise.all([fetchSession(), fetchBoard()]);
     setUser(sess.user);
-    setBoard({ lanes: [], threads: [], links: [], pins: [], ...b });
+    setBoard({ maxComputers: 20, room: null, lanes: [], threads: [], links: [], pins: [], ...b });
   }, []);
 
   useEffect(() => {
@@ -88,9 +104,36 @@ export default function App() {
     const unsub = onSync((msg) => {
       if (msg?.type === 'session' || msg?.type === 'board') {
         loadAll().catch(() => {});
+      } else if (msg?.type === 'cursor' && msg.clientId && msg.clientId !== clientIdRef.current) {
+        setRemoteCursors((prev) => ({
+          ...prev,
+          [msg.clientId]: {
+            id: msg.clientId,
+            handle: msg.handle || 'teammate',
+            color: msg.color || '#1254a1',
+            x: msg.x,
+            y: msg.y,
+            at: Date.now(),
+          },
+        }));
       }
     });
-    return unsub;
+    const prune = setInterval(() => {
+      const now = Date.now();
+      setRemoteCursors((prev) => {
+        const next = {};
+        let changed = false;
+        for (const [k, v] of Object.entries(prev)) {
+          if (now - v.at < 6000) next[k] = v;
+          else changed = true;
+        }
+        return changed ? next : prev;
+      });
+    }, 2000);
+    return () => {
+      unsub();
+      clearInterval(prune);
+    };
   }, [loadAll]);
 
   // Reset scroll to top when switching between scrollable tabs
@@ -158,13 +201,17 @@ export default function App() {
   const handleOmniSubmit = async (e) => {
     e.preventDefault();
     const raw = omniInput.trim();
+    if (board.threads.length >= (board.maxComputers || 20)) {
+      setNotice(`This pad is at capacity (${board.maxComputers || 20} live agentic computers).`);
+      return;
+    }
     if (!raw) {
       setDropPrompt({ x: 340, y: 455 });
       return;
     }
     if (!user) {
       setShowAuthPop(true);
-      setNotice('Pick a quick handle first to drop tabs onto the pad.');
+      setNotice('Pick a quick handle first to spawn an agentic computer on the pad.');
       return;
     }
 
@@ -173,13 +220,13 @@ export default function App() {
       ? raw.startsWith('http')
         ? raw
         : `https://${raw}`
-      : 'hop://sketch-note';
+      : 'vm://open-hop-agent';
     const title = looksLikeUrl
       ? raw.replace(/^https?:\/\//, '').replace(/\/.*$/, '')
       : raw.slice(0, 80);
     const body = looksLikeUrl
-      ? `Dropped ${contextUrl} onto Open Hop for live notes and spatial pins.`
-      : 'Quick sketch tab pinned onto the mind map — open to add pins or thread notes.';
+      ? `Spawned live agentic computer on ${contextUrl} — open to co-pilot, run tasks, or drop pins together.`
+      : 'Live agentic computer booted on the Open Computer Agent Harness — open to run commands or co-pilot with your group.';
 
     const hub = board.threads[0];
     const extraCount = Math.max(0, board.threads.length - 4);
@@ -193,12 +240,12 @@ export default function App() {
         x: 75 + (extraCount % 2) * 465,
         y: 470 + Math.floor(extraCount / 2) * 280,
         connectToId: hub?.id,
-        linkLabel: looksLikeUrl ? 'reference' : 'idea',
+        linkLabel: looksLikeUrl ? 'browser vm' : 'agent task',
       });
       setBoard(res.board);
       setOmniInput('');
       triggerEarCue();
-      setNotice(`Dropped "${title}" onto Open Hop`);
+      setNotice(`Spawned ${res.thread?.computerId || 'VM'} "${title}" onto Open Hop`);
     } catch (err) {
       setNotice(err.message);
     }
@@ -208,7 +255,7 @@ export default function App() {
     e.preventDefault();
     if (!user) {
       setShowAuthPop(true);
-      setNotice('Pick a quick handle first to drop tabs.');
+      setNotice('Pick a quick handle first to spawn an agentic computer.');
       return;
     }
     const hub = board.threads[0];
@@ -216,13 +263,13 @@ export default function App() {
       const res = await createThread({
         laneId: 'lane-open',
         title: dropTitle,
-        body: dropBody || `Sketch tab for ${dropTitle}`,
-        contextUrl: dropUrl || 'hop://sketch-note',
+        body: dropBody || `Agentic computer session for ${dropTitle}`,
+        contextUrl: dropUrl || 'vm://open-hop-agent',
         specimenId: dropSpecimen,
         x: dropPrompt?.x ?? 320,
         y: dropPrompt?.y ?? 455,
         connectToId: hub?.id,
-        linkLabel: 'branch',
+        linkLabel: 'vm branch',
       });
       setBoard(res.board);
       setDropPrompt(null);
@@ -230,7 +277,7 @@ export default function App() {
       setDropUrl('');
       setDropBody('');
       triggerEarCue();
-      setNotice(`Dropped "${res.thread.title}" onto Open Hop`);
+      setNotice(`Spawned ${res.thread?.computerId || 'VM'} "${res.thread.title}" onto Open Hop`);
     } catch (err) {
       setNotice(err.message);
     }
@@ -279,10 +326,59 @@ export default function App() {
   const handleLoadTemplate = async (templateId) => {
     try {
       const res = await applyTemplate(templateId);
-      setBoard({ lanes: [], threads: [], links: [], pins: [], ...res.board });
+      setBoard({ maxComputers: 20, room: null, lanes: [], threads: [], links: [], pins: [], ...res.board });
       setActiveTab('pad');
       triggerEarCue();
-      setNotice('Loaded starter mind map onto Open Hop');
+      setNotice('Loaded agentic group pad template onto Open Hop');
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handlePointerWorldMove = useCallback(
+    (x, y) => {
+      broadcastCursor({
+        clientId: clientIdRef.current,
+        handle: user?.handle || 'guest',
+        color: user?.color || '#1254a1',
+        x,
+        y,
+      });
+    },
+    [user]
+  );
+
+  const handlePingGroup = async (x, y) => {
+    try {
+      const res = await triggerRoomBeacon({
+        x,
+        y,
+        note: 'Hop here — watch this computer live!',
+      });
+      setBoard((prev) => ({ ...prev, ...res.board }));
+      triggerEarCue();
+      setNotice(`Pinged ${board.room?.name || 'group pad'} to your view`);
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handleVotePoll = async (optionId) => {
+    try {
+      const res = await voteRoomPoll(optionId, user?.id || 'guest-voter');
+      setBoard((prev) => ({ ...prev, ...res.board }));
+      triggerEarCue();
+    } catch (err) {
+      setNotice(err.message);
+    }
+  };
+
+  const handleRunComputer = async (threadId, command) => {
+    try {
+      const res = await runComputerTask(threadId, command);
+      setBoard((prev) => ({ ...prev, ...res.board }));
+      triggerEarCue();
+      setNotice(`${res.thread?.computerId || 'VM'} executed: ${command.slice(0, 48)}`);
     } catch (err) {
       setNotice(err.message);
     }
@@ -313,7 +409,7 @@ export default function App() {
       setBoard(res.board);
       setActiveTab('pad');
       triggerEarCue();
-      setNotice(`Pinned "${variant.name}" onto Open Hop`);
+      setNotice(`Spawned "${variant.name}" onto Open Hop`);
     } catch (err) {
       setNotice(err.message);
     }
@@ -521,7 +617,7 @@ export default function App() {
           </div>
         </header>
 
-        {/* Quiet Floating Browser Omnibar (only on the Pad tab) */}
+        {/* Quiet Floating Agentic Computer Omnibar (only on the Pad tab) */}
         {isPadMode && (
           <div className="pad-omnibar-dock" data-overlay-ui="true">
             <form className="pad-omnibar" onSubmit={handleOmniSubmit} data-inspect="pad-omnibar">
@@ -529,13 +625,22 @@ export default function App() {
               <input
                 type="text"
                 className="pad-omnibar__input"
-                placeholder="Paste a URL or sketch a thought onto Open Hop…"
+                placeholder={`Spawn an agentic computer (URL, task, or tool) · ${board.threads.length}/${board.maxComputers || 20} live…`}
                 value={omniInput}
                 onChange={(e) => setOmniInput(e.target.value)}
-                aria-label="Paste a URL or drop a new browser card onto the map"
+                aria-label="Spawn an agentic computer onto the Open Hop pad"
               />
-              <button type="submit" className="pad-omnibar__btn">
-                <Plus size={14} /> Drop
+              <button
+                type="submit"
+                className="pad-omnibar__btn"
+                disabled={board.threads.length >= (board.maxComputers || 20)}
+                title={
+                  board.threads.length >= (board.maxComputers || 20)
+                    ? 'Pad reached max 20 live agentic computers'
+                    : 'Spawn a new agentic computer'
+                }
+              >
+                <Plus size={14} /> Spawn
               </button>
             </form>
           </div>
@@ -557,23 +662,34 @@ export default function App() {
           )}
         </AnimatePresence>
 
-        {/* TAB 1: FULL-BLEED VISUAL MIND-MAP BROWSER PAD */}
+        {/* TAB 1: FULL-BLEED MULTIPLAYER AGENTIC COMPUTER PAD */}
         {activeTab === 'pad' && (
           <PadCanvas
             threads={board.threads}
             lanes={board.lanes}
             links={board.links}
             pins={board.pins}
+            room={board.room}
+            maxComputers={board.maxComputers || 20}
             user={user}
             activeThreadId={activeThreadId}
+            showGroupCursors={showGroupCursors}
+            remoteCursors={remoteCursors}
+            onPointerWorldMove={handlePointerWorldMove}
             onOpenThread={(id) => setActiveThreadId(id)}
             onMoveThreadPos={handleMoveThreadPos}
             onCreateLink={handleCreateLink}
             onDeleteLink={handleDeleteLink}
+            onPingGroup={handlePingGroup}
+            onVotePoll={handleVotePoll}
             onDoubleClickPaper={(x, y) => {
               if (!user) {
                 setShowAuthPop(true);
-                setNotice('Pick a quick handle first to drop tabs on the paper.');
+                setNotice('Pick a quick handle first to spawn an agentic computer on the pad.');
+                return;
+              }
+              if (board.threads.length >= (board.maxComputers || 20)) {
+                setNotice(`This pad is at capacity (${board.maxComputers || 20} live agentic computers).`);
                 return;
               }
               setDropPrompt({ x, y });
@@ -581,9 +697,14 @@ export default function App() {
           />
         )}
 
-        {/* TAB 2: HOP LAB (ADDED FEATURES — TEMPLATES, LAMP BUNNY MINI BRIDGE, TOKEN LAB) */}
+        {/* TAB 2: HOP LAB (20-SLOT COMPUTE RACK, GROUP PAD TEMPLATES, LAMP BUNNY MINI BRIDGE) */}
         {activeTab === 'lab' && (
           <HopLabView
+            computerCount={board.threads.length}
+            maxComputers={board.maxComputers || 20}
+            room={board.room}
+            showGroupCursors={showGroupCursors}
+            onToggleGroupCursors={() => setShowGroupCursors((v) => !v)}
             bunnyEffects={bunnyEffects}
             onToggleEffect={toggleBunnyEffect}
             onLoadTemplate={handleLoadTemplate}
@@ -601,7 +722,7 @@ export default function App() {
           />
         )}
 
-        {/* Side-by-Side Split Sheet (Live Browser + Pins + Thread) */}
+        {/* Side-by-Side Split Sheet (Live Browser Engine + Agent Harness + Group Thread) */}
         <ThreadSplitModal
           thread={activeThread}
           lanes={board.lanes}
@@ -633,6 +754,7 @@ export default function App() {
             setBoard(res.board);
             triggerEarCue();
           }}
+          onRunComputer={handleRunComputer}
           onDeleteMessage={async (threadId, msgId) => {
             const res = await deleteMessage(threadId, msgId);
             setBoard(res.board);
@@ -649,17 +771,17 @@ export default function App() {
           }}
         />
 
-        {/* Quick Drop Tab Dialog (on double-clicking empty paper) */}
+        {/* Quick Spawn Agentic Computer Dialog (on double-clicking empty paper) */}
         {dropPrompt && (
           <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setDropPrompt(null)}>
             <form className="dialog-card" onClick={(e) => e.stopPropagation()} onSubmit={handleCreateDroppedTab}>
-              <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Drop a Browser Tab on Open Hop</h2>
+              <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Spawn an Agentic Computer on Open Hop</h2>
               <div>
-                <label className="field-label" htmlFor="drop-title">Title or thought</label>
+                <label className="field-label" htmlFor="drop-title">Computer name or mission</label>
                 <input
                   id="drop-title"
                   className="field-input"
-                  placeholder="e.g., Warm 2700K ear hinge sketch"
+                  placeholder="e.g., Live Browser Synth · Co-Build VM"
                   value={dropTitle}
                   onChange={(e) => setDropTitle(e.target.value)}
                   autoFocus
@@ -668,7 +790,7 @@ export default function App() {
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
                 <div>
-                  <label className="field-label" htmlFor="drop-url">URL (optional)</label>
+                  <label className="field-label" htmlFor="drop-url">App / Browser URL (optional)</label>
                   <input
                     id="drop-url"
                     className="field-input"
@@ -678,28 +800,28 @@ export default function App() {
                   />
                 </div>
                 <div>
-                  <label className="field-label" htmlFor="drop-spec">Card style</label>
+                  <label className="field-label" htmlFor="drop-spec">Browser engine view</label>
                   <select
                     id="drop-spec"
                     className="field-select"
                     value={dropSpecimen}
                     onChange={(e) => setDropSpecimen(e.target.value)}
                   >
-                    <option value="custom-note">Clean Sketch Note</option>
-                    <option value="lamp-hero">Lamp Hero Specimen</option>
-                    <option value="browser-rail">Side-by-Side Tab</option>
-                    <option value="memory-gate">Memory Consent Gate</option>
-                    <option value="token-sheet">Pop-Clay Token Sheet</option>
+                    <option value="custom-note">General Agentic Computer</option>
+                    <option value="lamp-hero">Lamp Bunny Mini Bridge VM</option>
+                    <option value="browser-rail">Multiplayer Co-Pilot Stage</option>
+                    <option value="memory-gate">Harness Consent Gate</option>
+                    <option value="token-sheet">Pop-Clay QA & Token VM</option>
                   </select>
                 </div>
               </div>
               <div>
-                <label className="field-label" htmlFor="drop-body">Opening note</label>
+                <label className="field-label" htmlFor="drop-body">Initial agent instruction or group note</label>
                 <textarea
                   id="drop-body"
                   className="field-textarea"
                   style={{ minHeight: '72px' }}
-                  placeholder="Jot a quick note or @mention someone…"
+                  placeholder="Tell this agentic computer what to run or @mention a teammate…"
                   value={dropBody}
                   onChange={(e) => setDropBody(e.target.value)}
                 />
@@ -709,7 +831,7 @@ export default function App() {
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary btn-sm">
-                  Drop on Pad
+                  Spawn Computer
                 </button>
               </div>
             </form>

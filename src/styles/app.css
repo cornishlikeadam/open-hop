@@ -2734,4 +2734,372 @@ a:focus-visible {
   }
 }
 
+/* ============================================================
+   AGENTIC COMPUTERS (MAX 20/PAD) & MULTIPLAYER GROUP PAD
+   ============================================================ */
+
+.pad-vm-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 0.14rem 0.42rem;
+  border-radius: 7px;
+  border: 1.5px solid var(--color-ink);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  flex-shrink: 0;
+}
+
+.pad-vm-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1px solid var(--color-ink);
+  display: inline-block;
+}
+
+.pad-vm-dot--co-pilot {
+  background: var(--color-sage);
+}
+
+.pad-vm-dot--running {
+  background: var(--pop-cobalt);
+}
+
+.pad-vm-dot--ready {
+  background: var(--pop-yellow);
+}
+
+.pad-card__harness-line {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.15rem;
+  padding: 0.28rem 0.48rem;
+  border-radius: 9px;
+  background: var(--color-surface-2);
+  border: 1px dashed rgba(9, 4, 6, 0.25);
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  color: var(--color-ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pad-vm-meter {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0 0.48rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+
+.pad-ctrl-btn--active {
+  background: var(--color-ink);
+  color: var(--color-surface);
+}
+
+.pad-ctrl-btn--active:hover {
+  background: var(--color-ink);
+  color: var(--color-surface);
+}
+
+/* Live Multiplayer Group Cursors */
+.group-cursor {
+  position: absolute;
+  pointer-events: none;
+  z-index: 32;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+  transition: left 140ms linear, top 140ms linear;
+}
+
+.group-cursor__arrow {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--color-ink);
+  border-radius: 2px 999px 999px 999px;
+  box-shadow: 2px 2px 0 var(--color-ink);
+  flex-shrink: 0;
+}
+
+.group-cursor__tag {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: #fffdf6;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  border: 1.5px solid var(--color-ink);
+  box-shadow: 2px 2px 0 var(--color-ink);
+  white-space: nowrap;
+  transform: translateY(6px);
+}
+
+/* Live Multiplayer Sync Beacon */
+@keyframes hopBeaconPulse {
+  0% {
+    transform: translate(-50%, -50%) scale(0.65);
+    opacity: 0.95;
+  }
+  70% {
+    transform: translate(-50%, -50%) scale(2.15);
+    opacity: 0.15;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(2.4);
+    opacity: 0;
+  }
+}
+
+.group-beacon {
+  position: absolute;
+  z-index: 34;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.group-beacon__ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 3px solid var(--color-accent-strong);
+  animation: hopBeaconPulse 1.8s ease-out infinite;
+}
+
+.group-beacon__pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.68rem;
+  border-radius: 999px;
+  border: var(--stroke-pop) solid var(--color-ink);
+  color: #fffdf6;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  box-shadow: var(--shadow-2);
+  white-space: nowrap;
+}
+
+/* Compact Group Pulse Multiplayer Poll Popover */
+.group-pulse-popover {
+  position: fixed;
+  left: 1.25rem;
+  bottom: 4.9rem;
+  width: min(330px, calc(100vw - 2.5rem));
+  background: var(--color-surface);
+  border: var(--stroke-pop) solid var(--color-ink);
+  border-radius: 20px;
+  box-shadow: var(--shadow-3);
+  padding: 0.9rem 1rem;
+  z-index: 46;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.group-pulse__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.group-pulse-popover h4 {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.group-pulse__opts {
+  display: grid;
+  gap: 0.42rem;
+}
+
+.group-pulse__opt {
+  position: relative;
+  overflow: hidden;
+  min-height: 36px;
+  padding: 0.42rem 0.65rem;
+  border-radius: 12px;
+  border: 1.5px solid var(--color-ink);
+  background: var(--color-bg);
+  color: var(--color-ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-align: left;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.group-pulse__opt--voted {
+  box-shadow: 2px 2px 0 var(--color-ink);
+  background: #fff8df;
+}
+
+.group-pulse__bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: rgba(18, 84, 161, 0.16);
+  pointer-events: none;
+  transition: width 220ms ease;
+}
+
+.group-pulse__opt--voted .group-pulse__bar {
+  background: rgba(43, 122, 87, 0.22);
+}
+
+.group-pulse__label,
+.group-pulse__count {
+  position: relative;
+  z-index: 1;
+}
+
+.group-pulse__count {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.1rem 0.4rem;
+  border-radius: 999px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-ink);
+}
+
+.group-pulse__foot {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--color-muted);
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.group-pulse__foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/* Split Modal Live Agentic Computer Command Bar */
+.vm-command-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 1rem;
+  background: #fbf3cc;
+  border-bottom: var(--stroke-pop) solid var(--color-ink);
+  flex-wrap: wrap;
+}
+
+.vm-command-bar__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+
+.vm-command-bar__input {
+  flex: 1;
+  min-width: 220px;
+  min-height: 36px;
+  padding: 0.35rem 0.75rem;
+  border-radius: 10px;
+  border: 1.5px solid var(--color-ink);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 0.84rem;
+}
+
+/* Hop Lab 20-Slot Active Pad Compute Rack */
+.harness-rack-card {
+  background: var(--color-surface);
+  border: var(--stroke-pop) solid var(--color-ink);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-2);
+  padding: 1.15rem 1.25rem;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.harness-rack-grid {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.harness-slot {
+  min-height: 36px;
+  border-radius: 10px;
+  border: 1.5px dashed rgba(9, 4, 6, 0.32);
+  background: var(--color-bg);
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+
+.harness-slot--live {
+  border-style: solid;
+  border-color: var(--color-ink);
+  background: var(--color-sage-soft);
+  color: var(--color-sage-ink);
+  box-shadow: 2px 2px 0 var(--color-ink);
+}
+
+.harness-rack-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: var(--color-ink-2);
+}
+
+.harness-rack-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+@media (max-width: 760px) {
+  .harness-rack-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .pad-vm-meter {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group-beacon__ring {
+    animation: none;
+  }
+}
+
+
 

@@ -1,12 +1,26 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Link2, MessageSquare, MapPin, ArrowUpRight, Plus, Minus, Maximize2, X, CheckCircle2 } from 'lucide-react';
+import {
+  Link2,
+  MessageSquare,
+  MapPin,
+  ArrowUpRight,
+  Plus,
+  Minus,
+  Maximize2,
+  X,
+  CheckCircle2,
+  Radio,
+  Sparkles,
+  Users,
+  Cpu,
+} from 'lucide-react';
 import RichText from './RichText';
 
-const CARD_W = 310;
-const CARD_H = 232;
+const CARD_W = 316;
+const CARD_H = 244;
 
 function cleanHost(url) {
-  if (!url) return 'pad://sketch';
+  if (!url) return 'vm://open-hop-engine';
   return url.replace(/^https?:\/\//, '').replace(/\/$/, '');
 }
 
@@ -15,7 +29,7 @@ function MiniBrowserPreview({ thread }) {
     return (
       <div className="mini-page mini-page--cream">
         <div className="mini-page__tags">
-          <span className="mini-pill mini-pill--sage">TESTED</span>
+          <span className="mini-pill mini-pill--sage">LIVE ENGINE</span>
           <span className="mini-pill">2700K LAMP</span>
         </div>
         <div className="mini-page__h">
@@ -33,10 +47,10 @@ function MiniBrowserPreview({ thread }) {
     return (
       <div className="mini-page mini-page--sage">
         <span className="mini-pill mini-pill--sage" style={{ width: 'fit-content' }}>
-          CONSENT GATE
+          HARNESS CONSENT GATE
         </span>
         <div className="mini-page__h" style={{ fontSize: '0.88rem' }}>
-          “Remember this lighting preference?”
+          “Allow VM-03 to sync lighting state?”
         </div>
         <div className="mini-page__btns">
           <span className="mini-btn mini-btn--cta">Approve</span>
@@ -50,16 +64,16 @@ function MiniBrowserPreview({ thread }) {
     return (
       <div className="mini-page mini-page--sky">
         <span className="mini-pill mini-pill--cobalt" style={{ width: 'fit-content' }}>
-          SIDE-BY-SIDE TAB
+          MULTIPLAYER CO-PILOT ENGINE
         </span>
         <div className="mini-split-sketch">
           <div className="mini-split-box mini-split-box--warm">
-            <strong>Page</strong>
-            <span>Live context</span>
+            <strong>Browser OS</strong>
+            <span>Live full apps</span>
           </div>
           <div className="mini-split-box mini-split-box--sky">
-            <strong>Notes</strong>
-            <span>Pins &amp; chat</span>
+            <strong>Group Sight</strong>
+            <span>3 watching live</span>
           </div>
         </div>
       </div>
@@ -71,7 +85,7 @@ function MiniBrowserPreview({ thread }) {
     return (
       <div className="mini-page mini-page--linen">
         <span className="mini-pill" style={{ width: 'fit-content' }}>
-          WCAG AA TOKENS
+          WCAG AA QA ENGINE
         </span>
         <div className="mini-swatches">
           {dots.map((hex) => (
@@ -88,17 +102,17 @@ function MiniBrowserPreview({ thread }) {
   return (
     <div className="mini-page mini-page--cream">
       <span className="mini-pill" style={{ width: 'fit-content' }}>
-        {thread.contextUrl?.startsWith('http') ? 'WEB TAB' : 'SKETCH NOTE'}
+        {thread.contextUrl?.startsWith('http') ? 'AGENTIC BROWSER VM' : 'AGENTIC COMPUTER'}
       </span>
       <div style={{ fontSize: '0.78rem', color: 'var(--color-ink-2)', lineHeight: 1.42 }}>
-        <RichText text={thread.summary || 'Open this tab to sketch notes or drop spatial pins.'} />
+        <RichText text={thread.summary || 'Open this agentic computer to run tasks, browse live, or co-pilot with your group.'} />
       </div>
     </div>
   );
 }
 
 /**
- * Computes an organic mind-map cubic Bezier path between two browser cards,
+ * Computes an organic mind-map cubic Bezier path between two agentic computer cards,
  * anchoring cleanly on the side facing the partner card.
  */
 function buildCurve(a, b) {
@@ -128,7 +142,6 @@ function buildCurve(a, b) {
   const c2y = ty;
 
   const d = `M ${sx} ${sy} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${tx} ${ty}`;
-  // Midpoint at t = 0.5 on cubic Bezier
   const mx = 0.125 * sx + 0.375 * c1x + 0.375 * c2x + 0.125 * tx;
   const my = 0.125 * sy + 0.375 * c1y + 0.375 * c2y + 0.125 * ty;
 
@@ -140,13 +153,20 @@ export default function PadCanvas({
   lanes,
   links,
   pins,
+  room,
+  maxComputers = 20,
   user,
   activeThreadId,
+  showGroupCursors = true,
+  remoteCursors = {},
+  onPointerWorldMove,
   onOpenThread,
   onMoveThreadPos,
   onCreateLink,
   onDeleteLink,
   onDoubleClickPaper,
+  onPingGroup,
+  onVotePoll,
 }) {
   const stageRef = useRef(null);
   const [pan, setPan] = useState({ x: 32, y: 24 });
@@ -157,9 +177,11 @@ export default function PadCanvas({
   const [connectFromId, setConnectFromId] = useState(null);
   const [cursorWorld, setCursorWorld] = useState(null);
   const [hoveredId, setHoveredId] = useState(null);
+  const [showPulse, setShowPulse] = useState(false);
 
   const dragRef = useRef(null);
   const panRef = useRef(null);
+  const lastBroadcastRef = useRef(0);
 
   const laneAccentMap = useMemo(() => {
     const map = {};
@@ -213,8 +235,16 @@ export default function PadCanvas({
   };
 
   const handleStagePointerMove = (e) => {
+    const worldPt = toWorld(e.clientX, e.clientY);
     if (connectFromId) {
-      setCursorWorld(toWorld(e.clientX, e.clientY));
+      setCursorWorld(worldPt);
+    }
+    if (onPointerWorldMove) {
+      const now = Date.now();
+      if (now - lastBroadcastRef.current > 70) {
+        lastBroadcastRef.current = now;
+        onPointerWorldMove(Math.round(worldPt.x), Math.round(worldPt.y));
+      }
     }
     if (panning && panRef.current) {
       const dx = e.clientX - panRef.current.startX;
@@ -405,12 +435,14 @@ export default function PadCanvas({
           );
         })}
 
-        {/* Browser Cards on the Pad */}
-        {positionedThreads.map((t) => {
+        {/* Agentic Computer Cards on the Pad (max 20) */}
+        {positionedThreads.map((t, idx) => {
           const pinCount = pins.filter((p) => p.threadId === t.id).length;
           const chromeBg = laneAccentMap[t.laneId] || '#fbf3cc';
           const isSelected = activeThreadId === t.id;
           const isConnectSource = connectFromId === t.id;
+          const vmTag = t.computerId || `VM-${String(idx + 1).padStart(2, '0')}`;
+          const status = t.agentStatus || 'running';
 
           return (
             <article
@@ -426,20 +458,19 @@ export default function PadCanvas({
                 onOpenThread(t.id);
               }}
             >
-              {/* Tiny Browser Chrome */}
+              {/* Browser Engine Interface Chrome + Agentic Computer Badge */}
               <div className="pad-card__bar" style={{ background: chromeBg }}>
-                <span className="pad-card__dots" aria-hidden="true">
-                  <i style={{ background: '#b82914' }} />
-                  <i style={{ background: '#f5d311' }} />
-                  <i style={{ background: '#2b7a57' }} />
+                <span className="pad-vm-badge" title={t.engineLabel || 'Browser Engine · Full OS'}>
+                  <i className={`pad-vm-dot pad-vm-dot--${status}`} />
+                  {vmTag}
                 </span>
-                <span className="pad-card__url" title={t.contextUrl || 'pad://sketch'}>
+                <span className="pad-card__url" title={t.contextUrl || 'vm://open-hop-engine'}>
                   {cleanHost(t.contextUrl)}
                 </span>
                 <button
                   type="button"
                   className={`pad-card__icon-btn ${isConnectSource ? 'pad-card__icon-btn--active' : ''}`}
-                  title={connectFromId ? 'Click another card to connect' : 'Connect to another card'}
+                  title={connectFromId ? 'Click another computer to connect' : 'Connect to another computer'}
                   aria-label={`Connect ${t.title}`}
                   onClick={(ev) => {
                     ev.stopPropagation();
@@ -459,20 +490,24 @@ export default function PadCanvas({
                 </button>
               </div>
 
-              {/* Miniature Visual Browser Page */}
+              {/* Miniature Visual Browser Engine Viewport */}
               <div className="pad-card__viewport">
                 <MiniBrowserPreview thread={t} />
               </div>
 
-              {/* Quiet Card Footer */}
+              {/* Quiet Computer Card Footer */}
               <div className="pad-card__foot">
                 <div className="pad-card__title-row">
                   <span className="pad-card__title">{t.title}</span>
                   {t.state === 'RESOLVED' && (
-                    <span className="pad-card__verified" title="Resolved">
+                    <span className="pad-card__verified" title="Verified run">
                       <CheckCircle2 size={13} />
                     </span>
                   )}
+                </div>
+                <div className="pad-card__harness-line" title={t.lastAction || ''}>
+                  <Cpu size={11} />
+                  <span>{t.lastAction || 'Browser engine harness ready'}</span>
                 </div>
                 <div className="pad-card__meta">
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem' }}>
@@ -501,12 +536,42 @@ export default function PadCanvas({
             </article>
           );
         })}
+
+        {/* Live Multiplayer Group Cursors (Room Teammates + Sibling Tabs) */}
+        {showGroupCursors &&
+          [...(room?.members || []), ...Object.values(remoteCursors || {})].map((m) => (
+            <div
+              key={m.id || m.handle}
+              className="group-cursor"
+              style={{ left: m.x ?? 620, top: m.y ?? 240 }}
+              aria-hidden="true"
+            >
+              <span className="group-cursor__arrow" style={{ background: m.color || '#1254a1' }} />
+              <span className="group-cursor__tag" style={{ background: m.color || '#1254a1' }}>
+                @{m.handle}
+              </span>
+            </div>
+          ))}
+
+        {/* Live Multiplayer "Hop Here" Sync Beacon */}
+        {room?.activeBeacon && Date.now() - room.activeBeacon.createdAt < 45000 && (
+          <div
+            className="group-beacon"
+            style={{ left: room.activeBeacon.x, top: room.activeBeacon.y }}
+            aria-label={`Live group beacon by ${room.activeBeacon.by}`}
+          >
+            <span className="group-beacon__ring" style={{ borderColor: room.activeBeacon.color || '#b82914' }} />
+            <span className="group-beacon__pill" style={{ background: room.activeBeacon.color || '#b82914' }}>
+              @{room.activeBeacon.by}: {room.activeBeacon.note}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Subtle Linking Hint */}
       {connectFromId && (
         <div className="pad-toast" role="status">
-          Click any other browser card to connect a branch ·{' '}
+          Click any other agentic computer to wire a branch ·{' '}
           <button
             type="button"
             className="pad-toast__cancel"
@@ -520,7 +585,54 @@ export default function PadCanvas({
         </div>
       )}
 
-      {/* Minimal Bottom-Left Pad Controls */}
+      {/* Compact Multiplayer Group Pulse Popover (Utility & Fun) */}
+      {showPulse && room?.activePoll && (
+        <div className="group-pulse-popover" data-overlay-ui="true" role="dialog" aria-label="Multiplayer Group Pulse">
+          <div className="group-pulse__head">
+            <span className="mono-tag mono-tag--cobalt">
+              <Sparkles size={11} /> GROUP PULSE · LIVE
+            </span>
+            <button
+              type="button"
+              className="pad-icon-close"
+              aria-label="Close group pulse"
+              onClick={() => setShowPulse(false)}
+            >
+              <X size={13} />
+            </button>
+          </div>
+          <h4>{room.activePoll.question}</h4>
+          <div className="group-pulse__opts">
+            {(() => {
+              const totalVotes = room.activePoll.options.reduce((s, o) => s + o.votes.length, 0) || 1;
+              const voterKey = user?.id || 'guest-voter';
+              return room.activePoll.options.map((opt) => {
+                const voted = opt.votes.includes(voterKey);
+                const pct = Math.round((opt.votes.length / totalVotes) * 100);
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`group-pulse__opt ${voted ? 'group-pulse__opt--voted' : ''}`}
+                    onClick={() => onVotePoll?.(opt.id)}
+                  >
+                    <span className="group-pulse__bar" style={{ width: `${pct}%` }} />
+                    <span className="group-pulse__label">{opt.label}</span>
+                    <span className="group-pulse__count">{opt.votes.length}</span>
+                  </button>
+                );
+              });
+            })()}
+          </div>
+          <div className="group-pulse__foot">
+            <span>
+              <Users size={12} /> {(room.members?.length || 0) + (user ? 1 : 0)} live in {room.name}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Minimal Bottom-Left Pad Controls + Multiplayer Group Utility */}
       <div className="pad-controls" data-overlay-ui="true" aria-label="Pad view controls">
         <button
           type="button"
@@ -543,7 +655,36 @@ export default function PadCanvas({
         <button type="button" className="pad-ctrl-btn pad-ctrl-btn--text" onClick={fitMap}>
           <Maximize2 size={13} /> Fit
         </button>
-        <span className="pad-ctrl-hint">Double-click paper to drop a tab</span>
+        <span className="pad-ctrl-sep" aria-hidden="true" />
+        <span
+          className="pad-vm-meter"
+          title={`Up to ${maxComputers} live agentic computers per pad`}
+        >
+          <Cpu size={12} /> {threads.length}/{maxComputers} VMs
+        </span>
+        <span className="pad-ctrl-sep" aria-hidden="true" />
+        <button
+          type="button"
+          className="pad-ctrl-btn pad-ctrl-btn--text"
+          title="Ping everyone in this group pad to hop to your center view"
+          onClick={() => {
+            const rect = stageRef.current?.getBoundingClientRect();
+            const center = rect
+              ? toWorld(rect.left + rect.width / 2, rect.top + rect.height / 2)
+              : { x: 640, y: 320 };
+            onPingGroup?.(Math.round(center.x), Math.round(center.y));
+          }}
+        >
+          <Radio size={13} /> Ping Group
+        </button>
+        <button
+          type="button"
+          className={`pad-ctrl-btn pad-ctrl-btn--text ${showPulse ? 'pad-ctrl-btn--active' : ''}`}
+          title="Live multiplayer Group Pulse utility & fun poll"
+          onClick={() => setShowPulse((v) => !v)}
+        >
+          <Sparkles size={13} /> Group Pulse
+        </button>
       </div>
     </div>
   );

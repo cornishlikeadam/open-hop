@@ -51,27 +51,27 @@ function ClipReveal({ children, delay = 0, immediate = false, className = '' }) 
 const STICKY_CHAPTERS = [
   {
     num: '01',
-    eyebrow: 'SPATIAL BROWSER PAD',
-    title: 'Tabs laid out like paper on a studio desk.',
-    body: 'Instead of burying ideas inside 40 cramped browser tabs, Open Hop lets you spread live web cards across an airy dot-grid pad and connect how they relate with curved organic branches.',
+    eyebrow: 'OPEN COMPUTER AGENT HARNESS',
+    title: 'Up to 20 agentic computers on one calm pad.',
+    body: 'These are not ordinary browser tabs. Every card on Open Hop is a live agentic computer running on an open computer agent harness — with a browser engine as its universal interface so each machine can browse, code, design, and run full apps.',
     accent: '#fbf3cc',
-    tag: 'PAN · ZOOM · BRANCH',
-    metric: 'Infinite dot-grid',
+    tag: 'MAX 20 LIVE VMS',
+    metric: 'Browser engine OS',
   },
   {
     num: '02',
-    eyebrow: 'OPEN-LANE CONTEXT',
-    title: 'Thread notes & spatial pins right beside the page.',
-    body: 'Open any card for a calm side-by-side sheet: the live design or URL on the left, threaded team notes and exact (x%, y%) pins on the right — accessible via frictionless signed-cookie handles.',
+    eyebrow: 'MULTIPLAYER GROUP PADS',
+    title: 'Work in pads in groups & see the exact same screens live.',
+    body: 'Invite teammates or friends into a shared Group Pad to see the same live agentic computers together. Co-pilot prompts, drop exact (x%, y%) pins, fire sync beacons, and join multiplayer utility & fun like Group Pulse polls.',
     accent: '#e4f2f9',
-    tag: 'SIDE-BY-SIDE SHEET',
-    metric: '(x%, y%) exact pins',
+    tag: 'LIVE SHARED SIGHT',
+    metric: 'Multiplayer utility + fun',
   },
   {
     num: '03',
     eyebrow: 'LAMP BUNNY MINI BRIDGE',
     title: 'Accessible via Lamp Bunny Mini for extra desk effects.',
-    body: 'Run Open Hop standalone in any browser, or pair it with Lamp Bunny Mini to unlock physical desk presence: 2700K warm brow glow on saves, 4-DOF expressive ear cues on pin drops, and consent-first memory.',
+    body: 'Use Open Hop standalone in any browser, or access it via Lamp Bunny Mini to unlock physical desk presence: 2700K warm glow when an agent finishes a run, 4-DOF expressive ear cues on group pings, and consent-first memory.',
     accent: '#dcf4e8',
     tag: 'EXTRA EFFECTS MODE',
     metric: '2700K + 4-DOF ears',
@@ -79,8 +79,8 @@ const STICKY_CHAPTERS = [
   {
     num: '04',
     eyebrow: 'ROBOTIC DISCIPLINE',
-    title: 'Human warmth first. Quiet craft underneath.',
-    body: 'Robotic Discipline builds calm, tactile tools where AI behaves like a respectful studio partner — auditing every generated palette to WCAG 2.1 AA and never saving a draft without your nod.',
+    title: 'Human warmth first. Quiet discipline underneath.',
+    body: 'Robotic Discipline builds tactile agentic workspaces and physical companions that keep humans in control — auditing every generated surface to WCAG 2.1 AA and pausing at crisp consent gates before mutating shared state.',
     accent: '#eadbc0',
     tag: 'POP ART × CLAY',
     metric: 'WCAG 2.1 AA healed',
@@ -343,10 +343,10 @@ export default function AboutView({
         >
           <div className="about-float-card__bar">
             <i /><i /><i />
-            <span>openhop.studio</span>
+            <span>vm://open-hop · max 20</span>
           </div>
-          <strong>Dot-Grid Browser Pad</strong>
-          <span>Pan · Zoom · Connect branches</span>
+          <strong>Agentic Computer Harness</strong>
+          <span>Browser engine OS · Full apps</span>
         </motion.div>
 
         <motion.div
@@ -356,10 +356,10 @@ export default function AboutView({
         >
           <div className="about-float-card__bar about-float-card__bar--sage">
             <i /><i /><i />
-            <span>lampbunny.mini</span>
+            <span>group-pad · lampbunny.mini</span>
           </div>
-          <strong>Extra Desk Effects</strong>
-          <span>2700K glow · 4-DOF ear cues</span>
+          <strong>Multiplayer + Desk Effects</strong>
+          <span>Shared live sight · 2700K glow</span>
         </motion.div>
 
         <motion.div
@@ -368,29 +368,30 @@ export default function AboutView({
         >
           <ClipReveal immediate>
             <span className="mono-tag mono-tag--sage">
-              <Sparkles size={13} /> ROBOTIC DISCIPLINE · STUDIO PRODUCT
+              <Sparkles size={13} /> ROBOTIC DISCIPLINE · OPEN COMPUTER HARNESS
             </span>
           </ClipReveal>
 
           <ClipReveal immediate delay={0.07}>
             <h1 className="about-hero__title">
-              Open Hop is a <em>visual browser pad</em> built for tactile thinkers.
+              Up to 20 <em>agentic computers</em> on one live multiplayer pad.
             </h1>
           </ClipReveal>
 
           <ClipReveal immediate delay={0.14}>
             <p className="about-hero__lead">
-              Crafted by <strong>Robotic Discipline</strong>. Spread live web tabs across an organic
-              mind-map pad, annotate side-by-side with zero friction, and pair with{' '}
-              <strong>Lamp Bunny Mini</strong> to bring warm 2700K light and expressive desk effects
-              to every creative session.
+              Built by <strong>Robotic Discipline</strong>. Every card on <strong>Open Hop</strong> is a
+              full agentic computer running on an open computer agent harness — with a browser engine as
+              its interface so each machine can do everything. Work in pads in groups with live shared
+              sight and multiplayer utility, or pair with <strong>Lamp Bunny Mini</strong> for warm 2700K
+              desk effects.
             </p>
           </ClipReveal>
 
           <ClipReveal immediate delay={0.21}>
             <div className="about-hero__actions">
               <button type="button" className="btn btn-primary" onClick={onGoPad}>
-                Open the Visual Pad <ArrowRight size={16} />
+                Open the Agentic Pad <ArrowRight size={16} />
               </button>
               <button
                 type="button"
@@ -414,7 +415,7 @@ export default function AboutView({
             <ClipReveal>
               <span className="mono-tag">SCROLL-LINKED 3D STUDIO OBJECT · 60FPS GPU</span>
               <h2 className="about-section-h2">
-                One calm pad. <em>Two ways to inhabit it.</em>
+                20 agentic computers. <em>One calm multiplayer desk.</em>
               </h2>
             </ClipReveal>
           </div>
@@ -440,11 +441,11 @@ export default function AboutView({
                   />
                 ))}
 
-                {/* FRONT FACE: Tactile Open Hop Dot-Grid Browser Pad */}
+                {/* FRONT FACE: Tactile Open Hop Agentic Computer Pad */}
                 <div className="product-3d-face product-3d-face--front">
                   <div className="p3d-top-chrome">
-                    <span className="p3d-pill">OH · Open Hop</span>
-                    <span className="p3d-url">roboticdiscipline.studio/pad</span>
+                    <span className="p3d-pill">OH · 4/20 VMs</span>
+                    <span className="p3d-url">group://studio-alpha</span>
                   </div>
                   <div className="p3d-map-grid">
                     <svg viewBox="0 0 260 150" className="p3d-edges">
@@ -456,13 +457,13 @@ export default function AboutView({
                       style={{ z: floatLayerZ, willChange: 'transform' }}
                     >
                       <span className="p3d-node-dot" />
-                      <strong>Lamp Hero</strong>
+                      <strong>VM-01 OS</strong>
                     </motion.div>
                     <div className="p3d-node p3d-node--top">
-                      <strong>Tab Notes</strong>
+                      <strong>VM-02 Live</strong>
                     </div>
                     <div className="p3d-node p3d-node--bot">
-                      <strong>WCAG AA</strong>
+                      <strong>Group Pulse</strong>
                     </div>
                   </div>
                 </div>
@@ -494,9 +495,9 @@ export default function AboutView({
                   <span className="mono-tag">ROBOTIC DISCIPLINE · EDITION 01</span>
                   <div className="p3d-back-emblem">RD</div>
                   <div className="p3d-back-specs">
-                    <span>OPEN HOP · BROWSER MIND-MAP PAD</span>
-                    <span>LAMP BUNNY MINI COMPANION READY</span>
-                    <span>LOCAL-FIRST · SIGNED COOKIE · AA</span>
+                    <span>OPEN HOP · 20 AGENTIC COMPUTERS</span>
+                    <span>MULTIPLAYER GROUP PAD · BROWSER OS</span>
+                    <span>LAMP BUNNY MINI EXTRA EFFECTS READY</span>
                   </div>
                 </div>
               </motion.div>
@@ -507,15 +508,16 @@ export default function AboutView({
                 className="about-3d-callout-card"
                 style={{ opacity: frontCalloutOpacity, willChange: 'opacity' }}
               >
-                <span className="mono-tag mono-tag--cobalt">FRONT · OPEN HOP PAD</span>
-                <h3>Spatial tabs &amp; live design pins</h3>
+                <span className="mono-tag mono-tag--cobalt">FRONT · OPEN COMPUTER AGENT HARNESS</span>
+                <h3>Browser engines as full agentic computers</h3>
                 <p>
-                  Drop URLs or rough notes onto warm dot-grid paper. Curved branches stay connected
-                  while you drag cards freely, and every card expands into a side-by-side critique sheet.
+                  Spawn up to <strong>20 live computers</strong> on one pad. Each runs full web apps,
+                  code, tools, and visual workflows through a browser engine interface — while your group
+                  sees the exact same live screens together.
                 </p>
                 <div className="about-spec-row">
-                  <span><Compass size={14} /> Freeform pan &amp; zoom</span>
-                  <span><MapPin size={14} /> Exact (x%, y%) pins</span>
+                  <span><Cpu size={14} /> Max 20 live VMs/pad</span>
+                  <span><Compass size={14} /> Live group co-view</span>
                 </div>
               </motion.div>
 
@@ -524,14 +526,15 @@ export default function AboutView({
                 style={{ opacity: backCalloutOpacity, willChange: 'opacity' }}
               >
                 <span className="mono-tag mono-tag--sage">REVERSE · LAMP BUNNY MINI BRIDGE</span>
-                <h3>Robotic Discipline physical-digital sync</h3>
+                <h3>Multiplayer utility, fun &amp; physical desk sync</h3>
                 <p>
-                  Accessible directly from <strong>Lamp Bunny Mini</strong> for extra studio effects:
-                  warm 2700K desk lamp feedback, expressive 4-DOF ear reactions, and consent-gated memory.
+                  Fire group beacons, vote in live <strong>Group Pulse</strong> polls, or access Open Hop
+                  via <strong>Lamp Bunny Mini</strong> for extra physical effects: 2700K glow on agent
+                  completions and 4-DOF ear cues on group pings.
                 </p>
                 <div className="about-spec-row">
-                  <span><Cpu size={14} /> Companion desk sync</span>
-                  <span><ShieldCheck size={14} /> Consent-first local</span>
+                  <span><MapPin size={14} /> Group beacons &amp; pins</span>
+                  <span><ShieldCheck size={14} /> Consent-first harness</span>
                 </div>
               </motion.div>
             </div>
@@ -548,7 +551,7 @@ export default function AboutView({
             <div className="about-sticky-left">
               <span className="mono-tag">WHY WE BUILT OPEN HOP</span>
               <h2 className="about-section-h2">
-                Software that respects <em>how creatives actually think.</em>
+                Agentic computers built for <em>groups, utility &amp; play.</em>
               </h2>
               <div className="sticky-chapters-list">
                 {STICKY_CHAPTERS.map((ch, idx) => (
@@ -583,11 +586,11 @@ export default function AboutView({
           <div className="about-cta-card">
             <span className="mono-tag mono-tag--sage">OPEN HOP · BY ROBOTIC DISCIPLINE</span>
             <h2>
-              Give your browser tabs a <em>calm desk.</em>
+              Boot up to 20 agentic computers <em>with your group.</em>
             </h2>
             <p>
-              Start sketching directly on the Open Hop visual mind map, or jump into Hop Lab to load
-              starter maps and activate Lamp Bunny Mini extra effects.
+              Jump straight onto the live Open Hop pad to spawn computers, ping teammates, and vote in
+              Group Pulse — or explore Hop Lab for starter swarms and Lamp Bunny Mini extra effects.
             </p>
             <div className="about-hero__actions" style={{ justifyContent: 'center' }}>
               <button type="button" className="btn btn-primary" onClick={onGoPad}>

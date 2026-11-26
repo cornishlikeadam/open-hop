@@ -10,32 +10,34 @@ import {
   ArrowUpRight,
   ShieldCheck,
   Sun,
+  Cpu,
+  Users,
 } from 'lucide-react';
 
 const TEMPLATES = [
   {
     id: 'lamp-bunny-desk',
-    eyebrow: '01 · SIGNATURE MAP',
-    title: 'Lamp Bunny Mini × Open Hop',
-    description: 'The flagship 4-card Pop Art × Clay studio map with spatial pins, consent gate, and verified AA token sheet.',
+    eyebrow: '01 · SIGNATURE PAD',
+    title: 'Lamp Bunny Mini × Agentic Pad',
+    description: '4 live agentic computers running browser-engine interfaces with spatial pins, consent gate, and Lamp Bunny Mini 2700K cues.',
     accent: '#fbf3cc',
     cards: 4,
     branches: 3,
   },
   {
     id: 'research-web',
-    eyebrow: '02 · SPATIAL RESEARCH',
-    title: 'Robotic Discipline Research Web',
-    description: 'Hub-and-spoke mind map linking tactile hardware gestures, consent-first auth, and 60fps motion notes.',
+    eyebrow: '02 · GROUP CO-BUILD SWARM',
+    title: 'Robotic Discipline Swarm Pad',
+    description: 'Hub-and-spoke agentic computer cluster wired for group research, hardware cue bridging, and live 60fps + AA QA.',
     accent: '#e4f2f9',
     cards: 4,
     branches: 3,
   },
   {
     id: 'sprint-crit',
-    eyebrow: '03 · DESIGN CRIT',
-    title: 'Pop-Clay UI Critique Sprint',
-    description: 'Clean 3-node review line connecting your launch hero, swatch contrast audit, and side-by-side split ergonomics.',
+    eyebrow: '03 · MULTIPLAYER UTILITY & FUN',
+    title: 'Group Play & Co-Creation Stage',
+    description: 'Shared live stage computer, palette synth toy, and co-pilot split queue designed for synchronous group sessions.',
     accent: '#dcf4e8',
     cards: 3,
     branches: 2,
@@ -50,6 +52,11 @@ const TOKEN_PAIRS = [
 ];
 
 export default function HopLabView({
+  computerCount = 4,
+  maxComputers = 20,
+  room,
+  showGroupCursors = true,
+  onToggleGroupCursors,
   bunnyEffects,
   onToggleEffect,
   onLoadTemplate,
@@ -84,16 +91,68 @@ export default function HopLabView({
           transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
         >
           <span className="mono-tag mono-tag--cobalt">
-            <Sparkles size={13} /> HOP LAB · ADDED FEATURES
+            <Sparkles size={13} /> HOP LAB · OPEN COMPUTER HARNESS &amp; GROUP UTILITY
           </span>
           <h1>
-            Starter maps, <em>Lamp Bunny Mini</em> effects &amp; AA token tools.
+            20 agentic computers, <em>group multiplayer</em> &amp; Lamp Bunny Mini effects.
           </h1>
           <p>
-            Configure physical companion effects for <strong>Lamp Bunny Mini</strong>, hop into a
-            pre-wired mind map in one click, or copy verified <strong>Robotic Discipline</strong>{' '}
-            Pop Art × Clay tokens.
+            Monitor your pad’s <strong>Open Computer Agent Harness</strong> (up to{' '}
+            <strong>{maxComputers} live agentic computers</strong> surfaced through browser engines),
+            tune live group multiplayer presence, and toggle <strong>Lamp Bunny Mini</strong> desk effects.
           </p>
+        </motion.section>
+
+        {/* FEATURE 0: 20-SLOT OPEN COMPUTER AGENT HARNESS CAPACITY */}
+        <motion.section
+          className="lab-section"
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.08 }}
+        >
+          <div className="lab-section__head">
+            <div>
+              <span className="brand-eyebrow">OPEN COMPUTER AGENT HARNESS · BROWSER ENGINE INTERFACE</span>
+              <h2>Active Pad Compute Rack ({computerCount} / {maxComputers} Computers)</h2>
+            </div>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <span className="mono-tag mono-tag--cobalt">
+                <Cpu size={12} /> {maxComputers - computerCount} SLOTS AVAILABLE
+              </span>
+              <span className="mono-tag mono-tag--sage">
+                <Users size={12} /> {(room?.members?.length || 3)} TEAMMATES VIEWING LIVE
+              </span>
+            </div>
+          </div>
+
+          <div className="harness-rack-card">
+            <div className="harness-rack-grid" aria-label={`${computerCount} of ${maxComputers} agentic computers running`}>
+              {Array.from({ length: maxComputers }).map((_, idx) => {
+                const active = idx < computerCount;
+                return (
+                  <div
+                    key={idx}
+                    className={`harness-slot ${active ? 'harness-slot--live' : ''}`}
+                    title={active ? `VM-${String(idx + 1).padStart(2, '0')} · Live Browser Engine` : `Slot ${idx + 1} · Ready to spawn`}
+                  >
+                    <span>{String(idx + 1).padStart(2, '0')}</span>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="harness-rack-foot">
+              <span>
+                Every slot boots a full <strong>agentic computer</strong> whose interface is a fast browser engine — capable of apps, coding, research, or multiplayer co-creation.
+              </span>
+              <button
+                type="button"
+                className={`btn btn-sm ${showGroupCursors ? 'btn-ink--active' : ''}`}
+                onClick={onToggleGroupCursors}
+              >
+                <Users size={13} /> Live Group Cursors: {showGroupCursors ? 'ON' : 'OFF'}
+              </button>
+            </div>
+          </div>
         </motion.section>
 
         {/* FEATURE 1: LAMP BUNNY MINI EXTRA EFFECTS BRIDGE */}
@@ -101,7 +160,7 @@ export default function HopLabView({
           className="lab-section"
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
+          viewport={{ once: true, amount: 0.1 }}
           transition={{ duration: 0.5 }}
         >
           <div className="lab-section__head">
@@ -129,7 +188,7 @@ export default function HopLabView({
                 </span>
               </div>
               <strong>2700K Desk Lamp Glow</strong>
-              <p>Casts a warm amber desk halo behind the Open Hop pad and softens contrast for late-night studio sessions.</p>
+              <p>Casts a warm amber desk halo behind the Open Hop pad whenever your agentic computers or group sprint are active.</p>
             </button>
 
             <button
@@ -145,7 +204,7 @@ export default function HopLabView({
                 </span>
               </div>
               <strong>4-DOF Ear Cue Pulse</strong>
-              <p>Triggers a gentle kinetic bunny-ear nod in the top bar whenever you drop a card, link branches, or post a pin.</p>
+              <p>Triggers a gentle kinetic bunny-ear nod when a computer finishes a task, a teammate pings the group, or a pin drops.</p>
             </button>
 
             <button
@@ -160,24 +219,24 @@ export default function HopLabView({
                   {bunnyEffects.consentGuard ? 'ON' : 'OFF'}
                 </span>
               </div>
-              <strong>Consent-First Local Indicator</strong>
-              <p>Displays a calm sage indicator confirming drafts stay local in your browser until you intentionally share them.</p>
+              <strong>Consent-First Harness Gate</strong>
+              <p>Displays a calm sage indicator confirming sandboxed agent runs wait for group approval before mutating shared state.</p>
             </button>
           </div>
         </motion.section>
 
-        {/* FEATURE 2: ONE-CLICK STARTER MIND MAPS */}
+        {/* FEATURE 2: ONE-CLICK STARTER GROUP PAD TEMPLATES */}
         <motion.section
           className="lab-section"
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
+          viewport={{ once: true, amount: 0.1 }}
           transition={{ duration: 0.5 }}
         >
           <div className="lab-section__head">
             <div>
-              <span className="brand-eyebrow">ONE-CLICK WORKFLOWS</span>
-              <h2>Starter Mind-Map Templates</h2>
+              <span className="brand-eyebrow">ONE-CLICK GROUP WORKSPACES</span>
+              <h2>Starter Agentic Pad Templates</h2>
             </div>
             <button type="button" className="btn btn-sm" onClick={onGoPad}>
               Return to Pad <ArrowUpRight size={14} />
@@ -195,7 +254,7 @@ export default function HopLabView({
                   <p>{tpl.description}</p>
                   <div className="template-card__foot">
                     <span className="mono-tag">
-                      {tpl.cards} tabs · {tpl.branches} branches
+                      {tpl.cards} VMs · {tpl.branches} bus links
                     </span>
                     <button
                       type="button"
@@ -204,7 +263,7 @@ export default function HopLabView({
                       onClick={() => handleApplyTemplate(tpl.id)}
                     >
                       <Layers size={13} />{' '}
-                      {busyTemplate === tpl.id ? 'Loading…' : 'Load on Pad'}
+                      {busyTemplate === tpl.id ? 'Booting…' : 'Load on Pad'}
                     </button>
                   </div>
                 </div>
