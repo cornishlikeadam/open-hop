@@ -44,9 +44,18 @@ I also fixed a stale assertion in `tests/api.test.mjs` that hard-coded the old 2
 - Never install Hopper, Ghidra or IDA — say what is missing and where to get it; the user installs it.
 - Original REA request is still unstarted: ask which app and feature, and whether it is the user's own / open source / terms permit reverse engineering, before any RE work. Back findings with file + function/address, keep guesses separate, explain plainly at the end, and show a minimum-pieces plan before writing a reconstruction.
 
+## Git state
+
+Working tree is clean. Four commits on `main`:
+
+- `617d1e6` feat: split a board into up to 15 linked panes
+- `3068ea5` feat: add the split-pane board UI
+- `d81e032` feat: refine pad field, board looks and design overlay
+- `ec4a15c` docs: record split-pane handoff and verification
+
 ## Still worth doing
 
-1. Browser pass at 375 / 1280 / 1440 / 1920 px (no desktop browser was connected in this session).
-2. Commit the uncommitted work when satisfied.
+1. **Browser pass at 375 / 1280 / 1440 / 1920 px — not done.** The browser tool reports `[browser.disconnected] No desktop browser is connected to this session. Open this session in the desktop app and wait for it to connect.` Repeating the call does not help; the session has to be opened in the desktop app first.
+2. Live-site update / sandbox-vs-live comparison — not started; needs scope confirmation first.
 
 Uncommitted files include: `server/index.mjs`, `server/store.mjs`, `skills-lock.json`, `src/App.jsx`, `src/components/DesignOverlay.jsx`, `src/components/PadCanvas.jsx`, `src/components/ThreadSplitModal.jsx`, `src/lib/api.js`, `src/styles/app.css` (modified); `server/panes.mjs`, `src/lib/board-looks.js`, `src/lib/pad-field.js`, `src/lib/pane-layout.js`, `src/components/MultiPaneBoard.jsx`, `tests/pad-field.test.mjs`, `tests/panes.test.mjs`, `tests/pane-layout.test.mjs`, `.claude/skills/good-css/` (new).
