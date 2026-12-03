@@ -36,6 +36,7 @@ import {
   Utensils,
   Palette,
   Cpu,
+  Layers,
 } from 'lucide-react';
 import ContextStage from './ContextStage';
 import RichText from './RichText';
@@ -125,6 +126,7 @@ export default function ThreadSplitModal({
   strangerActive = false,
   aiEngines = [],
   onClose,
+  onOpenMultiPane,
   onToggleVoice,
   onToggleStranger,
   onOpenProGate,
@@ -491,6 +493,17 @@ export default function ThreadSplitModal({
                   <RotateCcw size={12} />
                 </button>
               </div>
+            )}
+
+            {onOpenMultiPane && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ink"
+                onClick={() => onOpenMultiPane(thread.id)}
+                title="Open this board as a bank of up to 15 live panes"
+              >
+                <Layers size={13} /> Split view
+              </button>
             )}
 
             <div style={{ position: 'relative' }}>
@@ -1539,9 +1552,8 @@ export default function ThreadSplitModal({
                           <button
                             key={tag}
                             type="button"
-                            disabled={!user}
                             className={`react-pill ${mine ? 'react-pill--mine' : ''}`}
-                            disabled={pendingAction === `react-${msg.id}-${tag}`}
+                            disabled={!user || pendingAction === `react-${msg.id}-${tag}`}
                             onClick={() => runAction(`react-${msg.id}-${tag}`, () => onToggleReaction(thread.id, msg.id, tag))}
                           >
                             {tag}

@@ -594,3 +594,49 @@ export async function fetchLocalKiwix({ query = '', slug = '' } = {}) {
   return request(`/api/local-library/kiwix?${qs.toString()}`);
 }
 
+
+// ============================================================
+// Split panes + live pages + remote live browser
+// ============================================================
+
+const frameCache = new Map();
+export async function checkFrame(url) {
+  if (frameCache.has(url)) return frameCache.get(url);
+  const p = request(`/api/frame-check?url=${encodeURIComponent(url)}`).then((d) => d.frame);
+  frameCache.set(url, p);
+  p.catch(() => frameCache.delete(url));
+  return p;
+}
+
+export async function suggestSplit({ threadId, text }) {
+  return request('/api/split/suggest', { method: 'POST', body: { threadId, text } });
+}
+
+export async function splitBoard(threadId, panes) {
+  if (!cachedCsrf) await fetchSession();
+  const data = await request(`/api/threads/${encodeURIComponent(threadId)}/split`, {
+    method: 'POST',
+    body: { panes },
+  });
+  broadcastSync('board');
+  return data;
+}
+
+export async function removePane(threadId) {
+  const data = await request(`/api/threads/${encodeURIComponent(threadId)}`, { method: 'DELETE' });
+  broadcastSync('board');
+  return data;
+}
+
+export async function fetchRemoteStatus() {
+  return request('/api/remote/status');
+}
+
+export async function openRemoteSession(url) {
+  if (!cachedCsrf) await fetchSession();
+  return request('/api/remote/sessions', { method: 'POST', body: { url } });
+}
+
+export async function closeRemoteSession(sessionId) {
+  return request(`/api/remote/sessions/${encodeURIComponent(sessionId)}`, { method: 'DELETE' }).catch(() => null);
+}

@@ -66,10 +66,12 @@ import PadCanvas from './components/PadCanvas';
 import HopLabView from './components/HopLabView';
 import AboutView from './components/AboutView';
 import ThreadSplitModal from './components/ThreadSplitModal';
+import MultiPaneBoard from './components/MultiPaneBoard';
 import ProfileModal from './components/ProfileModal';
 import StrangerModePanel from './components/StrangerModePanel';
 import StudyRoomWorkspace from './components/StudyRoomWorkspace';
 import DesignOverlay, { clearTokensFromRoot } from './components/DesignOverlay';
+import { loadBoardLooks, saveBoardLooks, withLook } from './lib/board-looks';
 import NativeDialog from './components/NativeDialog';
 import NavDrawer from './components/NavDrawer';
 
@@ -254,6 +256,7 @@ export default function App() {
   const [dropBusy, setDropBusy] = useState(false);
   const [dropError, setDropError] = useState('');
   const [activeThreadId, setActiveThreadId] = useState(null);
+  const [multiPaneRootId, setMultiPaneRootId] = useState(null);
 
   // Multiplayer group cursor visibility, Supabase Realtime & WebRTC Voice
   const [showGroupCursors, setShowGroupCursors] = useState(true);
@@ -272,6 +275,14 @@ export default function App() {
   // Set after a box is added on a narrow screen, so the new card is on screen
   // instead of opening the workstation over the board.
   const [revealFocus, setRevealFocus] = useState(null);
+  const [boardLooks, setBoardLooks] = useState(() => loadBoardLooks());
+  const changeBoardLook = useCallback((threadId, look) => {
+    setBoardLooks((prev) => {
+      const next = withLook(prev, threadId, look);
+      saveBoardLooks(next);
+      return next;
+    });
+  }, []);
 
   // Stranger Mode (max 3 boards per person = 6 visible together)
   const [strangerActive, setStrangerActive] = useState(false);
@@ -1853,6 +1864,7 @@ export default function App() {
             onPingGroup={handlePingGroup}
             pingFocus={pingFocus}
             revealFocus={revealFocus}
+            boardLooks={boardLooks}
             onVotePoll={handleVotePoll}
             onDoubleClickPaper={(x, y) => {
               if (board.threads.length >= (board.maxComputers || 20)) {
@@ -1972,6 +1984,10 @@ export default function App() {
           strangerActive={strangerActive}
           aiEngines={aiEngines}
           onClose={() => setActiveThreadId(null)}
+          onOpenMultiPane={(threadId) => {
+            setActiveThreadId(null);
+            setMultiPaneRootId(threadId);
+          }}
           onToggleVoice={handleToggleVoice}
           onToggleStranger={handleToggleStranger}
           onOpenProGate={() => setShowProGate(true)}
@@ -2072,6 +2088,16 @@ export default function App() {
             }
           }}
         />
+
+        {multiPaneRootId && board.threads.some((t) => t.id === multiPaneRootId) && (
+          <MultiPaneBoard
+            threads={board.threads}
+            rootId={multiPaneRootId}
+            onClose={() => setMultiPaneRootId(null)}
+            onBoardChange={(nextBoard) => setBoard(nextBoard)}
+            onNotice={setNotice}
+          />
+        )}
 
         {/* Tabbed Profile Studio: Curated Libraries, Privacy, Friends & Dynamic Live Activity */}
         <ProfileModal
@@ -2180,7 +2206,13 @@ export default function App() {
         </main>
 
         {/* Floating AI Design Overlay (bottom-right, Cmd/Ctrl + .) */}
-        <DesignOverlay user={user} onPostVariantThread={handlePostVariantThread} />
+        <DesignOverlay
+          user={user}
+          threads={board.threads}
+          boardLooks={boardLooks}
+          onChangeBoardLook={changeBoardLook}
+          onPostVariantThread={handlePostVariantThread}
+        />
       </div>
     </MotionConfig>
   );
