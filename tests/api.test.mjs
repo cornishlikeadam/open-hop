@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { createAppServer } from '../server/index.mjs';
-import { BoardStore } from '../server/store.mjs';
+import { BoardStore, MAX_COMPUTERS_PER_PAD } from '../server/store.mjs';
 
 function extractCookies(setCookieHeaders = []) {
   const map = {};
@@ -188,7 +188,7 @@ test('Open-Lane API: signed cookie auth, CSRF guard, threads, pins, and overlay 
     const tplJson = await tplRes.json();
     assert.ok(tplJson.board.threads.some((t) => t.id === 'thr-res-hub'));
     assert.equal(tplJson.board.links.length, 3);
-    assert.equal(tplJson.board.maxComputers, 20);
+    assert.equal(tplJson.board.maxComputers, MAX_COMPUTERS_PER_PAD);
 
     // 8. Run an agentic task on a pad computer
     const runRes = await fetch(`${base}/api/computers/thr-res-hub/run`, {
@@ -234,9 +234,9 @@ test('Open-Lane API: signed cookie auth, CSRF guard, threads, pins, and overlay 
     const opt2 = voteJson.poll.options.find((o) => o.id === 'opt-2');
     assert.ok(opt2.votes.includes(loginJson.user.id));
 
-    // 10. Enforce max 20 live agentic computers per pad
+    // 10. Enforce the configured cap on live agentic computers per pad
     const currentCount = voteJson.board.threads.length;
-    for (let i = currentCount; i < 20; i++) {
+    for (let i = currentCount; i < MAX_COMPUTERS_PER_PAD; i++) {
       const spawnRes = await fetch(`${base}/api/threads`, {
         method: 'POST',
         headers: {
@@ -262,13 +262,13 @@ test('Open-Lane API: signed cookie auth, CSRF guard, threads, pins, and overlay 
       },
       body: JSON.stringify({
         laneId: 'lane-open',
-        title: 'Compute Slot 21',
-        body: 'Should be rejected by 20-computer cap.',
+        title: `Compute Slot ${MAX_COMPUTERS_PER_PAD + 1}`,
+        body: 'Should be rejected by the computer cap.',
       }),
     });
     assert.equal(overflowRes.status, 400);
     const overflowJson = await overflowRes.json();
-    assert.match(overflowJson.error, /20 live agentic computers/i);
+    assert.match(overflowJson.error, new RegExp(`${MAX_COMPUTERS_PER_PAD} live agentic computers`, 'i'));
   } finally {
     server.close();
     if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);

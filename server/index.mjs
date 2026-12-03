@@ -17,6 +17,7 @@ import { generateDesignVariants } from './generator.mjs';
 import { loadLocalEnv, detectConfiguredProvider, listOrchestratorEngines } from './env.mjs';
 import { OPENBOT_HARNESSES } from './computer-runtime.mjs';
 import { fetchYouTubeMeta } from './tab-ai.mjs';
+import { checkFrame, suggestSplit, paneGroup, panePadPosition, normalizeRole, PANE_ROLES, MAX_PANES_PER_GROUP } from './panes.mjs';
 import { runOrchestratedTask } from './ai-orchestrator.mjs';
 import { StudyRoomManager, executeConfigurableSearch } from './study-rooms.mjs';
 import { queryLocalKiwix, LOCAL_LIBRARY_VIDEOS } from './local-library.mjs';
@@ -1204,6 +1205,83 @@ export function createRequestHandler({
         const meta = await fetchYouTubeMeta(rawUrl, fetchImpl);
         if (!meta) return send(res, 400, { error: 'Not a valid YouTube URL.' });
         return send(res, 200, { youtube: meta });
+      }
+
+      // GET /api/frame-check?url= -> can this page load inside a pane, plus its title and preview image
+      if (method === 'GET' && pathname === '/api/frame-check') {
+        try {
+          const frame = await checkFrame(url.searchParams.get('url') || '', { fetchImpl });
+          return send(res, 200, { frame });
+        } catch (err) {
+          return send(res, err.status || 400, { error: err.message });
+        }
+      }
+
+      // POST /api/split/suggest -> which panes the AI would open for this request (owner approves)
+      if (method === 'POST' && pathname === '/api/split/suggest') {
+        const body = await readJson(req);
+        const b = store.getBoard();
+        const thread = b.threads.find((t) => t.id === body.threadId) || null;
+        const group = thread ? paneGroup(b.threads, thread.id) : [];
+        return send(res, 200, suggestSplit({ text: body.text, thread, groupSize: Math.max(1, group.length) }));
+      }
+
+      // POST /api/threads/:id/split -> add approved panes to a board's split group
+      const splitMatch = pathname.match(/^\/api\/threads\/([^/]+)\/split$/);
+      if (method === 'POST' && splitMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const actor = actorFromReq(req);
+        const body = await readJson(req);
+        const b = store.getBoard();
+        const group = paneGroup(b.threads, decodeURIComponent(splitMatch[1]));
+        if (!group.length) return send(res, 404, { error: 'Board not found.' });
+        const root = group[0];
+        const wanted = (Array.isArray(body.panes) ? body.panes : []).slice(0, MAX_PANES_PER_GROUP - group.length);
+        if (!wanted.length) {
+          return send(res, 400, { error: group.length >= MAX_PANES_PER_GROUP ? 'This board already has 15 panes.' : 'Pick at least one pane.' });
+        }
+        const author = { id: actor.id, handle: actor.handle, role: actor.role, color: actor.color };
+        const created = [];
+        try {
+          wanted.forEach((p, i) => {
+            const role = normalizeRole(p.role);
+            const index = group.length - 1 + i;
+            const pos = panePadPosition(root, index);
+            const rawUrl = String(p.url || '').trim();
+            const contextUrl = rawUrl ? (/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`) : `hop://pane/${role}`;
+            created.push(
+              store.createThread({
+                laneId: root.laneId,
+                title: String(p.title || PANE_ROLES[role].label).slice(0, 120),
+                body: String(p.task || PANE_ROLES[role].task(root.title || 'this')).slice(0, 600),
+                contextUrl,
+                specimenId: role === 'video' && /youtu/.test(contextUrl) ? 'youtube-live' : `pane-${role}`,
+                author,
+                x: pos.x,
+                y: pos.y,
+                connectToId: root.id,
+                linkLabel: 'split',
+                paneOf: root.id,
+                paneRole: role,
+                paneIndex: index + 1,
+              })
+            );
+          });
+        } catch (err) {
+          if (!created.length) return send(res, err.statusCode || 400, { error: err.message });
+        }
+        return send(res, 201, { rootId: root.id, panes: created, board: store.getBoard() });
+      }
+
+      // DELETE /api/threads/:id -> merge (remove) one split pane
+      const paneDelMatch = pathname.match(/^\/api\/threads\/([^/]+)$/);
+      if (method === 'DELETE' && paneDelMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const ok = store.removePane(decodeURIComponent(paneDelMatch[1]));
+        if (!ok) return send(res, 400, { error: 'Only split panes can be removed this way.' });
+        return send(res, 200, { board: store.getBoard() });
       }
 
       // GET /api/ai/engines -> list open-source + free cloud + local Ollama engines

@@ -22,7 +22,7 @@ const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCT
 const DATA_DIR = IS_SERVERLESS ? os.tmpdir() : path.resolve(__dirname, '../data');
 const STATE_PATH = path.join(DATA_DIR, 'open-hop-board-state.json');
 
-export const MAX_COMPUTERS_PER_PAD = 20;
+export const MAX_COMPUTERS_PER_PAD = 40;
 
 export function createDefaultSkills(now = Date.now()) {
   return [
@@ -480,6 +480,9 @@ export class BoardStore {
     linkLabel,
     capabilities,
     harnessId,
+    paneOf,
+    paneRole,
+    paneIndex,
   }) {
     if (this.state.threads.length >= MAX_COMPUTERS_PER_PAD) {
       const err = new Error(`Pad limit reached: max ${MAX_COMPUTERS_PER_PAD} live agentic computers per Open Hop pad.`);
@@ -515,6 +518,13 @@ export class BoardStore {
         summary: String(body || '').trim().slice(0, 180),
         contextUrl: cleanUrl,
         specimenId: specimenId || 'custom-note',
+        ...(paneOf && this.state.threads.some((t) => t.id === paneOf)
+          ? {
+              paneOf: String(paneOf),
+              paneRole: String(paneRole || 'browser').slice(0, 24),
+              paneIndex: Number.isFinite(Number(paneIndex)) ? Number(paneIndex) : 0,
+            }
+          : {}),
         state: 'OPEN',
         pinned: false,
         starredBy: [],
@@ -618,6 +628,17 @@ export class BoardStore {
     this.state.links.push(link);
     this.save();
     return link;
+  }
+
+  // Remove one split pane (never a root board) and everything attached to it.
+  removePane(threadId) {
+    const thread = this.state.threads.find((t) => t.id === threadId);
+    if (!thread || !thread.paneOf) return false;
+    this.state.threads = this.state.threads.filter((t) => t.id !== threadId);
+    this.state.links = (this.state.links || []).filter((l) => l.from !== threadId && l.to !== threadId);
+    this.state.pins = (this.state.pins || []).filter((p) => p.threadId !== threadId);
+    this.save();
+    return true;
   }
 
   deleteLink(linkId) {
