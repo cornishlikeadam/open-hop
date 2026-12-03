@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Wand2, Crosshair, Sliders, Copy, RotateCcw, Check, X, Share2, Sparkles } from 'lucide-react';
+import { Wand2, Crosshair, Sliders, Copy, RotateCcw, Check, X, Share2, Sparkles, LayoutGrid } from 'lucide-react';
 import { fetchOverlayStatus, generateVariants } from '../lib/api';
+import { POSTERS, normalizeLook } from '../lib/board-looks';
 import RichText from './RichText';
 
 const DEFAULT_TOKENS = {
@@ -52,7 +53,7 @@ function describeElement(el) {
   };
 }
 
-export default function DesignOverlay({ user, onPostVariantThread }) {
+export default function DesignOverlay({ user, onPostVariantThread, threads = [], boardLooks = {}, onChangeBoardLook }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState('variants'); // 'inspect' | 'tokens' | 'variants'
   const [inspecting, setInspecting] = useState(false);
@@ -228,6 +229,16 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
             <button
               type="button"
               role="tab"
+              className={`chip ${tab === 'boards' ? 'chip--active' : ''}`}
+              aria-selected={tab === 'boards'}
+              onClick={() => setTab('boards')}
+              style={{ justifyContent: 'center' }}
+            >
+              <LayoutGrid size={13} /> Boards
+            </button>
+            <button
+              type="button"
+              role="tab"
               className={`chip ${tab === 'inspect' ? 'chip--active' : ''}`}
               aria-selected={tab === 'inspect'}
               onClick={() => setTab('inspect')}
@@ -380,6 +391,46 @@ export default function DesignOverlay({ user, onPostVariantThread }) {
                     <RotateCcw size={13} /> Reset
                   </button>
                 </div>
+              </>
+            )}
+
+            {tab === 'boards' && (
+              <>
+                <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--color-ink-2)' }}>
+                  Each box keeps its own poster. Page colors stay on the Tokens tab.
+                </p>
+                {threads.length === 0 && (
+                  <p style={{ margin: 0, fontSize: 'var(--fs-sm)', color: 'var(--color-muted)' }}>
+                    Add a box on the Pad, then pick a poster for it here.
+                  </p>
+                )}
+                {threads.map((thread) => {
+                  const current = normalizeLook(boardLooks[thread.id]);
+                  const title = thread.title || 'Untitled box';
+                  return (
+                    <div key={thread.id} className="board-look">
+                      <div className="board-look__name" title={title}>{title}</div>
+                      <div className="poster-picks" role="radiogroup" aria-label={`Poster for ${title}`}>
+                        {POSTERS.map((poster) => {
+                          const on = current === poster.id;
+                          return (
+                            <button
+                              key={poster.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={on}
+                              title={poster.hint}
+                              className={`poster-swatch poster-swatch--${poster.id}${on ? ' poster-swatch--on' : ''}`}
+                              onClick={() => onChangeBoardLook?.(thread.id, poster.id)}
+                            >
+                              {poster.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
               </>
             )}
 

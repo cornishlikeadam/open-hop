@@ -30,6 +30,19 @@ import {
 } from 'lucide-react';
 import RichText from './RichText';
 import { pickLiveEmbeds } from '../lib/live-embeds';
+import { normalizeLook } from '../lib/board-looks';
+import {
+  PAN_MARGIN_X,
+  PAN_MARGIN_Y,
+  MIN_ZOOM,
+  MAX_ZOOM,
+  scrollSize,
+  clampZoom,
+  clampFitZoom,
+  viewCenterWorld,
+  fieldShift,
+  cardBounds,
+} from '../lib/pad-field';
 
 const CARD_W = 318;
 const CARD_H = 266;
@@ -372,6 +385,7 @@ export default function PadCanvas({
   revealFocus = null,
   landedThreadId = null,
   onVotePoll,
+  boardLooks = {},
 }) {
   const stageRef = useRef(null);
   const [zoom, setZoom] = useState(1);
@@ -404,6 +418,9 @@ export default function PadCanvas({
   const [postError, setPostError] = useState('');
 
   const dragRef = useRef(null);
+  const panRef = useRef(null);
+  const flingRef = useRef(0);
+  const placedRef = useRef(false);
   const lastBroadcastRef = useRef(0);
   const lastTapRef = useRef({ id: null, at: 0 });
   const [pinnedLive, setPinnedLive] = useState([]);
@@ -502,8 +519,8 @@ export default function PadCanvas({
     const rect = el?.getBoundingClientRect();
     if (!rect || !el) return { x: 0, y: 0 };
     return {
-      x: (clientX - rect.left + el.scrollLeft) / zoom,
-      y: (clientY - rect.top + el.scrollTop) / zoom,
+      x: (clientX - rect.left + el.scrollLeft) / zoom - PAN_MARGIN_X,
+      y: (clientY - rect.top + el.scrollTop) / zoom - PAN_MARGIN_Y,
     };
   };
 
@@ -513,8 +530,8 @@ export default function PadCanvas({
     const ax = Number.isFinite(job.anchorX) ? job.anchorX : el.clientWidth / 2;
     const ay = Number.isFinite(job.anchorY) ? job.anchorY : el.clientHeight / 2;
     el.scrollTo({
-      left: Math.max(0, job.worldX * job.zoom - ax),
-      top: Math.max(0, job.worldY * job.zoom - ay),
+      left: Math.max(0, (job.worldX + PAN_MARGIN_X) * job.zoom - ax),
+      top: Math.max(0, (job.worldY + PAN_MARGIN_Y) * job.zoom - ay),
     });
   };
 
@@ -536,7 +553,7 @@ export default function PadCanvas({
 
   const zoomAround = (nextZoom, anchor) => {
     const el = stageRef.current;
-    const clamped = Math.max(0.55, Math.min(1.5, Number(nextZoom.toFixed(2))));
+    const clamped = clampZoom(nextZoom);
     if (!el || clamped === zoom) {
       pendingScrollRef.current = null;
       if (!el) setZoom(clamped);
@@ -545,8 +562,8 @@ export default function PadCanvas({
     const ax = anchor?.x ?? el.clientWidth / 2;
     const ay = anchor?.y ?? el.clientHeight / 2;
     pendingScrollRef.current = {
-      worldX: (el.scrollLeft + ax) / zoom,
-      worldY: (el.scrollTop + ay) / zoom,
+      worldX: (el.scrollLeft + ax) / zoom - PAN_MARGIN_X,
+      worldY: (el.scrollTop + ay) / zoom - PAN_MARGIN_Y,
       zoom: clamped,
       anchorX: ax,
       anchorY: ay,
@@ -561,26 +578,66 @@ export default function PadCanvas({
       )
     );
 
+  const stopFling = () => {
+    if (flingRef.current) cancelAnimationFrame(flingRef.current);
+    flingRef.current = 0;
+  };
+
+  const beginViewPan = (e, cardId) => {
+    const el = stageRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const localX = e.clientX - rect.left;
+    const localY = e.clientY - rect.top;
+    if (localX > el.clientWidth - 18 || localY > el.clientHeight - 18) return;
+    stopFling();
+    e.stopPropagation();
+    panRef.current = {
+      cardId,
+      startX: e.clientX,
+      startY: e.clientY,
+      left: el.scrollLeft,
+      top: el.scrollTop,
+      moved: false,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      lastT: performance.now(),
+      vx: 0,
+      vy: 0,
+    };
+    try {
+      el.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Untrusted events and a lost pointer cannot be captured.
+    }
+  };
+
+  const noteCardTap = (thread) => {
+    if (!thread || thread.isStrangerCard) return;
+    const now = Date.now();
+    const last = lastTapRef.current;
+    if (last.id === thread.id && now - last.at < 400) {
+      lastTapRef.current = { id: null, at: 0 };
+      onOpenThread?.(thread.id);
+    } else {
+      lastTapRef.current = { id: thread.id, at: now };
+      if (isYoutubeThread(thread)) {
+        setPinnedLive((prev) => (prev.includes(thread.id) ? prev.filter((id) => id !== thread.id) : [...prev, thread.id].slice(-6)));
+      }
+    }
+  };
+
   const handleStagePointerDown = (e) => {
     if (isInteractiveOverlayTarget(e.target)) return;
     if (connectFromId) {
       setConnectFromId(null);
       setCursorWorld(null);
+      return;
     }
+    beginViewPan(e, null);
   };
 
   const handleStagePointerMove = (e) => {
-    const worldPt = toWorld(e.clientX, e.clientY);
-    if (connectFromId) {
-      setCursorWorld(worldPt);
-    }
-    if (onPointerWorldMove) {
-      const now = Date.now();
-      if (now - lastBroadcastRef.current > 70) {
-        lastBroadcastRef.current = now;
-        onPointerWorldMove(Math.round(worldPt.x), Math.round(worldPt.y));
-      }
-    }
     if (dragRef.current) {
       const d = dragRef.current;
       const dx = (e.clientX - d.startX) / zoom;
@@ -593,37 +650,75 @@ export default function PadCanvas({
           y: Math.max(0, Math.round(d.origY + dy)),
         },
       }));
+    } else if (panRef.current) {
+      const p = panRef.current;
+      const el = stageRef.current;
+      const dx = e.clientX - p.startX;
+      const dy = e.clientY - p.startY;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) p.moved = true;
+      if (el && p.moved) {
+        el.scrollLeft = p.left - dx;
+        el.scrollTop = p.top - dy;
+      }
+      const now = performance.now();
+      const dt = Math.max(8, now - p.lastT);
+      p.vx = (e.clientX - p.lastX) / dt;
+      p.vy = (e.clientY - p.lastY) / dt;
+      p.lastX = e.clientX;
+      p.lastY = e.clientY;
+      p.lastT = now;
     }
+    const worldPt = toWorld(e.clientX, e.clientY);
+    if (connectFromId) setCursorWorld(worldPt);
+    if (onPointerWorldMove) {
+      const now = Date.now();
+      if (now - lastBroadcastRef.current > 70) {
+        lastBroadcastRef.current = now;
+        onPointerWorldMove(Math.round(worldPt.x), Math.round(worldPt.y));
+      }
+    }
+  };
+
+  const releaseFling = (vx, vy) => {
+    let x = vx * 16;
+    let y = vy * 16;
+    const step = () => {
+      const el = stageRef.current;
+      if (!el) return;
+      el.scrollLeft -= x;
+      el.scrollTop -= y;
+      x *= 0.9;
+      y *= 0.9;
+      if (Math.hypot(x, y) > 0.6) flingRef.current = requestAnimationFrame(step);
+      else flingRef.current = 0;
+    };
+    flingRef.current = requestAnimationFrame(step);
   };
 
   const handleStagePointerUp = (e) => {
-    if (!dragRef.current) return;
-    const d = dragRef.current;
-    dragRef.current = null;
-    setDraggingId(null);
-    if (d.moved) {
-      const finalPos = localPos[d.id];
-      if (finalPos) onMoveThreadPos(d.id, finalPos.x, finalPos.y);
-    } else {
-      const thread = threadById[d.id];
-      if (thread && !thread.isStrangerCard) {
-        const now = Date.now();
-        const last = lastTapRef.current;
-        if (last.id === d.id && now - last.at < 400) {
-          lastTapRef.current = { id: null, at: 0 };
-          onOpenThread?.(d.id);
-        } else {
-          lastTapRef.current = { id: d.id, at: now };
-          if (isYoutubeThread(thread)) {
-            setPinnedLive((prev) => (prev.includes(d.id) ? prev.filter((id) => id !== d.id) : [...prev, d.id].slice(-6)));
-          }
-        }
+    if (dragRef.current) {
+      const d = dragRef.current;
+      dragRef.current = null;
+      setDraggingId(null);
+      if (d.moved) {
+        const finalPos = localPos[d.id];
+        if (finalPos) onMoveThreadPos(d.id, finalPos.x, finalPos.y);
+      } else {
+        noteCardTap(threadById[d.id]);
       }
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+      return;
     }
+    if (!panRef.current) return;
+    const p = panRef.current;
+    panRef.current = null;
     e.currentTarget.releasePointerCapture?.(e.pointerId);
+    if (!p.moved && p.cardId) noteCardTap(threadById[p.cardId]);
+    else if (p.moved && Math.hypot(p.vx, p.vy) > 0.35) releaseFling(p.vx, p.vy);
   };
 
   const handleStageWheel = (e) => {
+    stopFling();
     const el = stageRef.current;
     const rect = el?.getBoundingClientRect();
     const anchor = rect ? { x: e.clientX - rect.left, y: e.clientY - rect.top } : undefined;
@@ -716,8 +811,8 @@ export default function PadCanvas({
   };
 
   const startCardDrag = (e, thread) => {
-    if (e.target.closest('button, a, iframe, input, textarea, select')) return;
-    if (connectFromId) {
+    if (e.target.closest('button, a, input, textarea, select')) return;
+    if (connectFromId && !thread.isStrangerCard) {
       e.stopPropagation();
       if (connectFromId !== thread.id) {
         onCreateLink(connectFromId, thread.id);
@@ -726,18 +821,26 @@ export default function PadCanvas({
       setCursorWorld(null);
       return;
     }
-    if (e.pointerType === 'touch' && !e.target.closest('.pad-card__bar')) return;
-    e.stopPropagation();
-    setDraggingId(thread.id);
-    dragRef.current = {
-      id: thread.id,
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: thread.x,
-      origY: thread.y,
-      moved: false,
-    };
-    stageRef.current?.setPointerCapture?.(e.pointerId);
+    if (!thread.isStrangerCard && e.target.closest('.pad-card__bar')) {
+      stopFling();
+      e.stopPropagation();
+      setDraggingId(thread.id);
+      dragRef.current = {
+        id: thread.id,
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: thread.x,
+        origY: thread.y,
+        moved: false,
+      };
+      try {
+        stageRef.current?.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Pointer capture is optional. The move still tracks while the finger stays down.
+      }
+      return;
+    }
+    beginViewPan(e, thread.isStrangerCard ? null : thread.id);
   };
 
   const fitMap = () => {
@@ -760,11 +863,9 @@ export default function PadCanvas({
     const padMargin = embeddedMode ? 44 : 88;
     const mapW = Math.max(400, maxX - minX);
     const mapH = Math.max(300, maxY - minY);
-    const nextZoom = Math.max(
-      0.55,
-      Math.min(1.04, Math.min((el.clientWidth - padMargin * 2) / mapW, (el.clientHeight - padMargin * 2) / mapH))
+    const zoomed = clampFitZoom(
+      Math.min((el.clientWidth - padMargin * 2) / mapW, (el.clientHeight - padMargin * 2) / mapH),
     );
-    const zoomed = Number(nextZoom.toFixed(2));
     setZoom(zoomed);
     scrollToWorld((minX + maxX) / 2, (minY + maxY) / 2, zoomed);
   };
@@ -789,6 +890,28 @@ export default function PadCanvas({
     applyScroll(el, job);
     pendingScrollRef.current = null;
   }, [zoom, worldSize.w, worldSize.h]);
+
+  useLayoutEffect(() => {
+    if (placedRef.current) return;
+    const el = stageRef.current;
+    if (!el || el.clientWidth < 40 || !positionedThreads.length) return;
+    placedRef.current = true;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const t of positionedThreads) {
+      minX = Math.min(minX, t.x);
+      minY = Math.min(minY, t.y);
+      maxX = Math.max(maxX, t.x + CARD_W);
+      maxY = Math.max(maxY, t.y + CARD_H);
+    }
+    scrollToWorld((minX + maxX) / 2, (minY + maxY) / 2, zoom, {
+      x: el.clientWidth / 2,
+      y: Math.round(el.clientHeight * 0.42),
+    });
+    setViewOrigin({ x: el.scrollLeft, y: el.scrollTop });
+  }, [positionedThreads, zoom]);
 
   // A box just added on a phone. The anchor keeps the card under the header
   // and above the add bar. worldSize.h is a dependency so the pan runs again
@@ -820,11 +943,16 @@ export default function PadCanvas({
       event.preventDefault();
       wheelHandlerRef.current(event);
     };
+    const onTouchMove = (event) => {
+      if (panRef.current || dragRef.current) event.preventDefault();
+    };
     el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
     observer?.observe(el);
     return () => {
       el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('touchmove', onTouchMove);
       observer?.disconnect();
     };
   }, []);
@@ -839,7 +967,7 @@ export default function PadCanvas({
         isStrangerCard: Boolean(t.isStrangerCard),
       })),
       pinnedIds: pinnedLive,
-      pan: { x: -viewOrigin.x, y: -viewOrigin.y },
+      pan: { x: PAN_MARGIN_X * zoom - viewOrigin.x, y: PAN_MARGIN_Y * zoom - viewOrigin.y },
       zoom,
       stageW: stageSize.w,
       stageH: stageSize.h,
@@ -851,6 +979,12 @@ export default function PadCanvas({
   }, [positionedThreads, pinnedLive, viewOrigin, zoom, stageSize]);
 
   const connectSource = connectFromId ? threadById[connectFromId] : null;
+  const extent = scrollSize(worldSize.w, worldSize.h, zoom);
+  const paperShift = useMemo(() => {
+    const bounds = cardBounds(positionedThreads, CARD_W, CARD_H);
+    const center = viewCenterWorld(viewOrigin.x, viewOrigin.y, stageSize.w, stageSize.h, zoom);
+    return fieldShift(center, bounds);
+  }, [positionedThreads, viewOrigin, stageSize, zoom]);
 
   return (
     <div
@@ -860,22 +994,26 @@ export default function PadCanvas({
         ref={stageRef}
         tabIndex={0}
         role="region"
-        className="pad-scroller"
+        className={`pad-scroller${paperShift > 0.08 ? ' pad-scroller--shifted' : ''}`}
+        style={{ '--pad-shift': paperShift.toFixed(3) }}
         onPointerDown={handleStagePointerDown}
         onPointerMove={handleStagePointerMove}
         onPointerUp={handleStagePointerUp}
         onScroll={(e) => setViewOrigin({ x: e.currentTarget.scrollLeft, y: e.currentTarget.scrollTop })}
         onDoubleClick={handleStageDoubleClick}
         onKeyDown={handleStageKeyDown}
-        aria-label="Visual Mind-Map Browser Pad. Scroll sideways and down to move across the board. Arrow keys scroll, plus or minus zoom, 0 fits. Tap a video to keep it playing here. Double-tap or Open for the full view. Up to six videos play at once."
+        aria-label="Visual Mind-Map Browser Pad. Drag or scroll in any direction, including sideways. The paper shifts once you leave the boards. Arrow keys scroll, plus or minus zoom, 0 fits. Tap a video to keep it playing here. Double-tap or Open for the full view. Drag a card by its top bar. Up to six videos play at once."
       >
-      <div className="pad-scroll-size" style={{ width: worldSize.w * zoom, height: worldSize.h * zoom }}>
+      <div
+        className="pad-scroll-size"
+        style={{ width: extent.w, height: extent.h }}
+      >
       <div
         className="pad-world"
         style={{
           width: worldSize.w,
           height: worldSize.h,
-          transform: `scale(${zoom})`,
+          transform: `translate(${PAN_MARGIN_X * zoom}px, ${PAN_MARGIN_Y * zoom}px) scale(${zoom})`,
         }}
       >
         {/* Organic Curved Mind-Map Connectors */}
@@ -975,6 +1113,7 @@ export default function PadCanvas({
           const searchMatch = Boolean(normalizedQuery) && haystack.includes(normalizedQuery);
           const watching = embeddedIds.has(t.id);
           const kept = pinnedLive.includes(t.id);
+          const poster = normalizeLook(boardLooks?.[t.id]);
           const dotClass = isStopped
             ? 'pad-vm-dot--stopped'
             : waitingCount > 0 || isHumanWheel
@@ -987,12 +1126,10 @@ export default function PadCanvas({
             <article
               key={t.id}
               data-inspect={`pad-card-${t.specimenId || 'tab'}`}
-              className={`pad-card ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''} ${searchDimmed ? 'pad-card--dimmed' : ''} ${searchMatch ? 'pad-card--match' : ''} ${t.isStrangerCard ? 'pad-card--stranger' : ''} ${landedThreadId === t.id ? 'pad-card--landed' : ''} ${watching ? 'pad-card--watching' : ''}`}
+              data-poster={poster}
+              className={`pad-card ${poster !== 'desk' ? `pad-card--poster-${poster}` : ''} ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''} ${searchDimmed ? 'pad-card--dimmed' : ''} ${searchMatch ? 'pad-card--match' : ''} ${t.isStrangerCard ? 'pad-card--stranger' : ''} ${landedThreadId === t.id ? 'pad-card--landed' : ''} ${watching ? 'pad-card--watching' : ''}`}
               style={{ left: t.x, top: t.y, width: CARD_W }}
-              onPointerDown={(e) => {
-                if (t.isStrangerCard) return;
-                startCardDrag(e, t);
-              }}
+              onPointerDown={(e) => startCardDrag(e, t)}
               onPointerEnter={() => setHoveredId(t.id)}
               onPointerLeave={() => setHoveredId((prev) => (prev === t.id ? null : prev))}
             >
@@ -1494,6 +1631,8 @@ export default function PadCanvas({
           type="button"
           className="pad-ctrl-btn"
           aria-label="Zoom out"
+          title={`Zoom out, down to ${Math.round(MIN_ZOOM * 100)}%`}
+          disabled={zoom <= MIN_ZOOM}
           onClick={() => zoomAround(zoom - 0.1)}
         >
           <Minus size={13} />
@@ -1503,6 +1642,7 @@ export default function PadCanvas({
           type="button"
           className="pad-ctrl-btn"
           aria-label="Zoom in"
+          disabled={zoom >= MAX_ZOOM}
           onClick={() => zoomAround(zoom + 0.1)}
         >
           <Plus size={13} />
