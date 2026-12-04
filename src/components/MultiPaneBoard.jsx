@@ -13,8 +13,11 @@ import {
   ScanLine,
 } from 'lucide-react';
 import NativeDialog from './NativeDialog';
+import PaneVideoChat from './PaneVideoChat';
+import { extractYouTubeId, normalizeWebAddress } from '../lib/web-address.js';
 import { layoutPanes, phoneDeckHeight, MAX_PANES } from '../lib/pane-layout';
-import { checkFrame, suggestSplit, splitBoard, removePane } from '../lib/api';
+import { checkFrame, suggestSplit, splitBoard, removePane, updateThread,
+  closeRemoteSession, fetchRemoteStatus, openRemoteSession } from '../lib/api';
 
 const ROLE_LABELS = {
   browser: 'Browser',
@@ -32,52 +35,121 @@ function roleOf(thread) {
   return ROLE_LABELS[thread?.paneRole] || thread?.paneRole || 'Board';
 }
 
-function safeHttpUrl(raw) {
-  const value = String(raw || '').trim();
-  return /^https?:\/\//i.test(value) ? value : '';
-}
+function PaneContent({ thread, active, remoteConfigured, onNavigate }) {
+  const url = normalizeWebAddress(thread.contextUrl || thread.browser?.url);
+  const youtubeId = extractYouTubeId(url);
+  const [draft, setDraft] = useState(url);
+  const [frame, setFrame] = useState(null);
+  const [remote, setRemote] = useState(null);
+  const [remoteError, setRemoteError] = useState('');
+  const [navigationError, setNavigationError] = useState('');
+  const [opening, setOpening] = useState(false);
+  const remoteRef = useRef(null);
+  const mounted = useRef(false);
+  const embeddedUrl = frame?.finalUrl || url;
+  const ownOrigin = embeddedUrl && new URL(embeddedUrl).origin === window.location.origin;
+  const blocked = frame && (!frame.embeddable || ownOrigin);
+  const autoStarted = useRef(false);
 
-function PaneContent({ thread, frame }) {
-  const url = safeHttpUrl(thread.contextUrl || thread.browser?.url);
-  if (!url) {
-    return (
-      <div className="panes-brief">
-        <span className="mono-tag mono-tag--cobalt">HELPER BRIEF</span>
-        <strong>{thread.title}</strong>
-        <p>{thread.body || 'This helper is ready for a task.'}</p>
-        <span className="panes-brief__hint">Open the box to run its tools.</span>
-      </div>
-    );
-  }
-  if (!frame) {
-    return (
-      <div className="panes-loading">
-        <ScanLine size={16} /> Checking if this page can live inside a pane…
-      </div>
-    );
-  }
-  if (!frame.embeddable) {
-    return (
-      <div className="panes-blocked">
-        <AlertTriangle size={16} />
-        <strong>{frame.title || url}</strong>
-        <p>{frame.reason || 'This site does not allow being shown inside another page.'}</p>
-        <a href={url} target="_blank" rel="noreferrer" className="btn btn-sm btn-primary">
-          <ExternalLink size={12} /> Open in a new tab
-        </a>
-      </div>
-    );
-  }
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (remoteRef.current) closeRemoteSession(remoteRef.current.sessionId);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!url || youtubeId) return undefined;
+    let live = true;
+    checkFrame(url)
+      .then((result) => { if (live) setFrame(result); })
+      .catch((error) => {
+        if (live) setFrame({ embeddable: false, reason: error.message, rejected: [400, 403].includes(error.status) });
+      });
+    return () => { live = false; };
+  }, [url, youtubeId]);
+
+  const startRemote = React.useCallback(async () => {
+    setRemoteError('');
+    setOpening(true);
+    try {
+      const session = await openRemoteSession(url);
+      if (!mounted.current) {
+        await closeRemoteSession(session.sessionId);
+        return;
+      }
+      remoteRef.current = session;
+      setRemote(session);
+    } catch (error) {
+      if (mounted.current) setRemoteError(error.message);
+    } finally {
+      if (mounted.current) setOpening(false);
+    }
+  }, [url]);
+
+  useEffect(() => {
+    if (blocked && !frame.rejected && remoteConfigured && active && !autoStarted.current) {
+      autoStarted.current = true;
+      startRemote();
+    }
+  }, [blocked, frame, remoteConfigured, active, startRemote]);
+
+  useEffect(() => {
+    if (!remote) return undefined;
+    const timeout = setTimeout(() => {
+      remoteRef.current = null;
+      closeRemoteSession(remote.sessionId);
+      setRemote(null);
+      setRemoteError('The remote browser session expired. Reopen it to continue.');
+    }, remote.expiresIn * 1000);
+    return () => clearTimeout(timeout);
+  }, [remote]);
+
+  const navigate = async (event) => {
+    event.preventDefault();
+    const address = normalizeWebAddress(draft);
+    setNavigationError('');
+    if (!address) {
+      setNavigationError('Enter a website address, such as example.com.');
+      return;
+    }
+    if (address === url) return;
+    try {
+      await onNavigate(thread.id, address);
+    } catch (error) {
+      setNavigationError(error.message);
+    }
+  };
+
   return (
-    <iframe
-      className="panes-frame"
-      src={frame.finalUrl || url}
-      title={frame.title || thread.title || 'Live pane'}
-      credentialless=""
-      referrerPolicy="strict-origin-when-cross-origin"
-      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-      allowFullScreen
-    />
+    <div className="pane-browser">
+      <form className="pane-browser__address" onSubmit={navigate}>
+        <input value={draft} onChange={(event) => setDraft(event.target.value)} aria-label={`Address for ${thread.title}`} placeholder="Enter a website address" />
+        <button className="btn btn-sm" type="submit">Go</button>
+        {url && <a href={url} target="_blank" rel="noopener noreferrer" className="btn btn-sm" aria-label="Open page in new tab"><ExternalLink size={13} /></a>}
+      </form>
+      {navigationError && <p role="alert" className="panes-blocked">{navigationError}</p>}
+      {!url ? (
+        <div className="panes-brief"><strong>{thread.title}</strong><p>{thread.body || 'Enter an address above to open a page.'}</p></div>
+      ) : youtubeId ? (
+        <iframe credentialless="" className="panes-frame" src={`https://www.youtube-nocookie.com/embed/${youtubeId}?rel=0`} title={`YouTube video in ${thread.title}`} allow="encrypted-media; picture-in-picture" allowFullScreen />
+      ) : !frame ? (
+        <div className="panes-loading" role="status"><ScanLine size={16} /> Checking page…</div>
+      ) : remote ? (
+        <iframe credentialless="" className="panes-frame" src={remote.viewUrl} title={`Remote browser for ${thread.title}`} referrerPolicy="no-referrer" />
+      ) : blocked ? (
+        <div className="panes-blocked">
+          <AlertTriangle size={16} />
+          <strong>{frame.title || url}</strong>
+          <p>{opening ? 'Starting remote browser…' : remoteError || (remoteConfigured || frame.rejected ? (frame.reason || 'Open this site in its own browser session.') : 'In-pane display is unavailable for this page. You can open it in a new tab.')}</p>
+          {remoteConfigured && !frame.rejected && !opening && <button type="button" className="btn btn-sm" onClick={startRemote}>Open remote browser</button>}
+          {!frame.rejected && <a href={url} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-primary">Open in a new tab</a>}
+        </div>
+      ) : (
+        <iframe credentialless="" className="panes-frame" src={embeddedUrl} title={frame.title || thread.title} referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-presentation" allowFullScreen />
+      )}
+    </div>
   );
 }
 
@@ -92,9 +164,12 @@ export default function MultiPaneBoard({
   onClose,
   onBoardChange,
   onNotice,
+  onOpenStudy,
+  video,
 }) {
   const byId = useMemo(() => new Map(threads.map((t) => [t.id, t])), [threads]);
-  const root = byId.get(rootId) || threads[0];
+  const clicked = byId.get(rootId);
+  const root = byId.get(clicked?.paneOf) || clicked;
   const group = useMemo(() => {
     if (!root) return [];
     return [root, ...threads.filter((t) => t.paneOf === root.id).sort((a, b) => (a.paneIndex || 0) - (b.paneIndex || 0))];
@@ -103,19 +178,26 @@ export default function MultiPaneBoard({
   const stageRef = useRef(null);
   const [size, setSize] = useState({ w: 1200, h: 700 });
   const [mode, setMode] = useState('front');
-  const [focus, setFocus] = useState(0);
+  const [focus, setFocus] = useState(() => Math.max(0, group.findIndex((thread) => thread.id === rootId)));
   const [text, setText] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [reason, setReason] = useState('');
   const [picked, setPicked] = useState([]);
   const [busy, setBusy] = useState(false);
-  const [frames, setFrames] = useState({});
+  const [remoteConfigured, setRemoteConfigured] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return undefined;
-    const measure = () => setSize({ w: el.clientWidth || 1200, h: el.clientHeight || 700 });
+    const measure = () => {
+      const bounds = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      setSize({
+        w: Math.max(1, bounds.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)),
+        h: Math.max(240, el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)),
+      });
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return undefined;
     const ro = new ResizeObserver(measure);
@@ -127,26 +209,24 @@ export default function MultiPaneBoard({
     if (focus > group.length - 1) setFocus(0);
   }, [group.length, focus]);
 
-  const urls = useMemo(
-    () => group.map((t) => safeHttpUrl(t.contextUrl || t.browser?.url)).filter(Boolean),
-    [group]
-  );
   useEffect(() => {
     let live = true;
-    urls.forEach((url) => {
-      if (frames[url]) return;
-      checkFrame(url)
-        .then((frame) => { if (live) setFrames((prev) => ({ ...prev, [url]: frame })); })
-        .catch(() => { if (live) setFrames((prev) => ({ ...prev, [url]: { embeddable: false, title: url } })); });
-    });
+    fetchRemoteStatus().then(({ configured }) => {
+      if (live) setRemoteConfigured(configured);
+    }).catch(() => {});
     return () => { live = false; };
-  }, [urls.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
+
+  const navigate = async (id, contextUrl) => {
+    const { board } = await updateThread(id, { contextUrl });
+    onBoardChange?.(board);
+  };
 
   const boxes = useMemo(
     () => layoutPanes(group.length, size.w, size.h, focus, mode),
     [group.length, size.w, size.h, focus, mode]
   );
-  const stageHeight = size.w < 700 && mode !== 'all' ? phoneDeckHeight(group.length, size.w, size.h) : size.h;
+  const stageHeight = size.w < 700 && mode !== 'all' && group.length > 1 ? phoneDeckHeight(group.length, size.w, size.h) : size.h;
   const remaining = Math.max(0, MAX_PANES - group.length);
 
   const togglePicked = (i) =>
@@ -169,14 +249,15 @@ export default function MultiPaneBoard({
     }
   };
 
-  const handleAdd = async () => {
-    if (!root || !picked.length || busy) return;
+  const handleAdd = async (newPanes) => {
+    if (!root || !newPanes.length || busy || !remaining) return;
     setBusy(true);
     setError('');
     try {
-      const panes = picked.map((i) => suggestions[i]).filter(Boolean).slice(0, remaining);
+      const panes = newPanes.slice(0, remaining);
       const res = await splitBoard(root.id, panes);
       onBoardChange?.(res.board);
+      setFocus(group.length);
       setSuggestions([]);
       setPicked([]);
       setReason('');
@@ -216,6 +297,13 @@ export default function MultiPaneBoard({
             <span className="mono-tag">{group.length}/{MAX_PANES} panes</span>
           </div>
           <div className="panes-topbar__tools" role="group" aria-label="Pane view">
+            <button type="button" className="btn btn-sm" disabled={busy || !remaining} onClick={() => handleAdd([{ role: 'browser', title: 'Browser pane' }])}>
+              <Plus size={12} /> Browser
+            </button>
+            <button type="button" className="btn btn-sm" disabled={busy || !remaining || group.some((thread) => thread.paneRole === 'facetime')} onClick={() => handleAdd([{ role: 'facetime', title: 'Stranger video chat' }])}>
+              <Plus size={12} /> Video chat
+            </button>
+            <button type="button" className="btn btn-sm" onClick={onOpenStudy}>Study Room</button>
             <button type="button" className={`btn btn-sm ${mode === 'front' ? 'btn-ink' : ''}`} aria-pressed={mode === 'front'} onClick={() => setMode('front')}>
               <Monitor size={12} /> Front
             </button>
@@ -265,7 +353,7 @@ export default function MultiPaneBoard({
                 </button>
               ))}
             </div>
-            <button type="button" className="btn btn-sm btn-primary" disabled={busy || !picked.length || !remaining} onClick={handleAdd}>
+            <button type="button" className="btn btn-sm btn-primary" disabled={busy || !picked.length || !remaining} onClick={() => handleAdd(picked.map((i) => suggestions[i]).filter(Boolean))}>
               <Plus size={12} /> Add {Math.min(picked.length, remaining)} pane{Math.min(picked.length, remaining) === 1 ? '' : 's'}
             </button>
           </div>
@@ -273,9 +361,8 @@ export default function MultiPaneBoard({
         {reason && !suggestions.length && <p className="panes-reason">{reason}</p>}
         {error && <p className="form-status form-status--error" role="alert">{error}</p>}
 
-        <div className="panes-stage-wrap">
+        <div ref={stageRef} className="panes-stage-wrap">
           <div
-            ref={stageRef}
             className={`panes-stage ${mode === 'all' ? 'panes-stage--wall' : ''}`}
             style={{ height: stageHeight }}
           >
@@ -319,7 +406,13 @@ export default function MultiPaneBoard({
                     )}
                   </div>
                   <div className="panes-pane__content">
-                    <PaneContent thread={thread} frame={frames[safeHttpUrl(thread.contextUrl || thread.browser?.url)]} />
+                    {thread.paneRole === 'facetime' && video ? (
+                      group.find((pane) => pane.paneRole === 'facetime')?.id === thread.id
+                        ? <PaneVideoChat {...video} />
+                        : <p className="panes-brief">Use the first video chat pane to join your match.</p>
+                    ) : (
+                      <PaneContent key={thread.contextUrl || thread.browser?.url || ''} thread={thread} active={i === focus} remoteConfigured={remoteConfigured} onNavigate={navigate} />
+                    )}
                   </div>
                 </div>
               );
@@ -327,7 +420,7 @@ export default function MultiPaneBoard({
           </div>
         </div>
         <p className="panes-footnote">
-          Click any pane to bring it forward. Suggestions are only added after you approve them. Nothing here runs on a site that blocks framing.
+          Click any pane to bring it forward. Suggested panes are added only after you approve them.
         </p>
       </div>
     </NativeDialog>

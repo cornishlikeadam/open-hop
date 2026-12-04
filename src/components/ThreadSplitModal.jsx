@@ -1,3 +1,4 @@
+import { extractYouTubeId } from '../lib/web-address.js';
 import NativeDialog from './NativeDialog';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
@@ -81,27 +82,6 @@ const DEMO_SWATCHES = [
   { hex: '#a855f7', name: 'Neon Violet' },
   { hex: '#38bdf8', name: 'CRT Cyan' },
 ];
-
-function extractYouTubeId(rawUrl) {
-  if (!rawUrl) return null;
-  try {
-    const u = new URL(rawUrl);
-    const host = u.hostname.replace(/^www\./, '').toLowerCase();
-    if (host === 'youtu.be') {
-      const id = u.pathname.replace(/^\/+/, '').split('/')[0];
-      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
-    }
-    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
-      const v = u.searchParams.get('v');
-      if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
-      const m = u.pathname.match(/^\/(?:embed|shorts|live)\/([a-zA-Z0-9_-]{11})/);
-      if (m) return m[1];
-    }
-  } catch {
-    // ignore malformed URL
-  }
-  return null;
-}
 
 function formatAgo(ts) {
   const diff = Math.max(0, Math.floor((Date.now() - ts) / 60000));

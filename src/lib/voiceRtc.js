@@ -8,8 +8,9 @@ const ICE_SERVERS = [
  * Open-source peer-to-peer WebRTC voice room manager (Free tier: live avatars + voice).
  * Uses native RTCPeerConnection + public STUN + Supabase Realtime signaling (zero paid SaaS).
  */
-export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onSpeakingChange, onPeersChange }) {
+export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onPeerVideo, onSpeakingChange, onPeersChange, video = false, peerId }) {
   let localStream = null;
+  let stopped = false;
   let muted = false;
   let audioCtx = null;
   let meterTimer = null;
@@ -67,6 +68,10 @@ export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onSpeakingC
     pc.ontrack = (ev) => {
       const stream = ev.streams?.[0];
       if (!stream) return;
+      if (video) {
+        onPeerVideo?.(stream);
+        return;
+      }
       if (!entry.audioEl) {
         // Detached <audio> elements are not reliably played by browsers, so the
         // element is mounted (visually hidden) and played explicitly.
@@ -106,18 +111,24 @@ export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onSpeakingC
       // ignore
     }
     peers.delete(remoteId);
+    if (video) onPeerVideo?.(null);
     notifyPeers();
   }
 
   async function start() {
     if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error('Microphone access is unavailable in this browser.');
+      throw new Error(video ? 'Camera access is unavailable in this browser.' : 'Microphone access is unavailable in this browser.');
     }
-    localStream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      video: false,
+      video,
     });
-    startSpeakingMeter(localStream);
+    if (stopped) {
+      for (const track of stream.getTracks()) track.stop();
+      return null;
+    }
+    localStream = stream;
+    if (!video) startSpeakingMeter(localStream);
     // Announce presence to any active voice peers so they initiate/respond
     sendSignal({ kind: 'voice-hello' });
     return localStream;
@@ -132,7 +143,7 @@ export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onSpeakingC
 
   async function processSignal(payload) {
     const from = payload.clientId;
-    if (!from || from === clientId) return;
+    if (!from || from === clientId || (peerId && from !== peerId)) return;
     if (payload.to && payload.to !== clientId) return;
     if (!localStream) return;
 
@@ -207,6 +218,7 @@ export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onSpeakingC
   }
 
   function stop() {
+    stopped = true;
     sendSignal({ kind: 'voice-bye' });
     if (meterTimer) {
       window.clearInterval(meterTimer);

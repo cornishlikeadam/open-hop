@@ -5,6 +5,8 @@ import {
   CSRF_COOKIE,
   SESSION_TTL_SECONDS,
   signSession,
+  hmacSign,
+  safeEqual,
   verifySession,
   createCsrfToken,
   verifyCsrfToken,
@@ -16,6 +18,7 @@ import { PAD_COOKIE, isPadId, newPadId } from './pad-registry.mjs';
 import { generateDesignVariants } from './generator.mjs';
 import { loadLocalEnv, detectConfiguredProvider, listOrchestratorEngines } from './env.mjs';
 import { OPENBOT_HARNESSES } from './computer-runtime.mjs';
+import { createRemoteBrowser, releaseRemoteBrowser, remoteBrowserConfigured } from './remote-browser.mjs';
 import { fetchYouTubeMeta } from './tab-ai.mjs';
 import { checkFrame, suggestSplit, paneGroup, panePadPosition, normalizeRole, PANE_ROLES, MAX_PANES_PER_GROUP } from './panes.mjs';
 import { runOrchestratedTask } from './ai-orchestrator.mjs';
@@ -505,7 +508,7 @@ export function createRequestHandler({
     // Personal Pads: this browser's own Pad, keyed by the hop_pad cookie. Room,
     // search, library and session routes never touch a Pad and skip the lookup.
     let store = sharedStore;
-    if (pads && pathname.startsWith('/api/') && !/^\/api\/(rooms|search|local-library|youtube|harnesses|ai\/engines|overlay)(\/|$)/.test(pathname)) {
+    if (pads && pathname.startsWith('/api/') && !/^\/api\/(rooms|remote|search|local-library|youtube|harnesses|ai\/engines|overlay)(\/|$)/.test(pathname)) {
       const padCookies = [];
       let padId = parseCookies(req.headers.cookie)[PAD_COOKIE];
       if (!isPadId(padId)) {
@@ -1205,6 +1208,34 @@ export function createRequestHandler({
         const meta = await fetchYouTubeMeta(rawUrl, fetchImpl);
         if (!meta) return send(res, 400, { error: 'Not a valid YouTube URL.' });
         return send(res, 200, { youtube: meta });
+      }
+
+      if (method === 'GET' && pathname === '/api/remote/status') {
+        return send(res, 200, { configured: remoteBrowserConfigured() });
+      }
+
+      const remoteClose = pathname.match(/^\/api\/remote\/sessions\/([\w-]+)\.([\w-]+)$/);
+      if ((method === 'POST' && pathname === '/api/remote/sessions') || (method === 'DELETE' && remoteClose)) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        if (!remoteBrowserConfigured()) return send(res, 503, { error: 'The remote browser service is not configured.' });
+        const owner = req.headers['x-csrf-token'];
+        const releaseToken = (id) => hmacSign(`remote:${id}:${owner}`, secret);
+        if (method === 'DELETE') {
+          const [, id, token] = remoteClose;
+          if (!safeEqual(token, releaseToken(id))) return send(res, 403, { error: 'This browser session belongs to another visitor.' });
+          await releaseRemoteBrowser(id);
+          return send(res, 200, { closed: true });
+        }
+        const rate = roomManager.checkAiRateLimit(`remote:${req.headers['x-forwarded-for'] || req.socket.remoteAddress}`);
+        if (!rate.allowed) return send(res, 429, { error: 'Too many remote browser requests. Try again shortly.' });
+        const { url: address } = await readJson(req);
+        try {
+          const { id, ...browser } = await createRemoteBrowser(address);
+          return send(res, 201, { ...browser, sessionId: `${id}.${releaseToken(id)}` });
+        } catch (err) {
+          return send(res, err.status || 502, { error: err.status ? err.message : 'The remote browser could not start. Try opening the page in a new tab.' });
+        }
       }
 
       // GET /api/frame-check?url= -> can this page load inside a pane, plus its title and preview image

@@ -166,18 +166,25 @@ export async function checkFrame(rawUrl, { fetchImpl = fetch } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
-    const res = await fetchImpl(safeUrl, {
-      method: 'GET',
-      redirect: 'follow',
-      signal: ctrl.signal,
-      headers: {
-        'User-Agent':
-          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 OpenHop/1.0',
-        Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
-      },
-    });
-    const finalUrl = res.url || safeUrl;
-    await validateSafePublicUrl(finalUrl);
+    let finalUrl = safeUrl;
+    let res;
+    for (let hop = 0; hop <= 5; hop++) {
+      res = await fetchImpl(finalUrl, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: ctrl.signal,
+        headers: {
+          'User-Agent':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 OpenHop/1.0',
+          Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.8',
+        },
+      });
+      const location = res.headers.get('location');
+      if (![301, 302, 303, 307, 308].includes(res.status) || !location) break;
+      await res.body?.cancel();
+      if (hop === 5) throw new Error('Too many redirects.');
+      finalUrl = await validateSafePublicUrl(new URL(location, finalUrl).href);
+    }
     const blocked = headerBlocksFraming(res.headers);
     const type = String(res.headers.get('content-type') || '');
     const html = type.includes('html') ? (await res.text()).slice(0, 200_000) : '';

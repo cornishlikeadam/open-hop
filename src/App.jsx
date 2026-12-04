@@ -61,6 +61,7 @@ import {
   updateMyActivity,
 } from './lib/api';
 import { joinRoomRealtime } from './lib/supabase';
+import { normalizeWebAddress } from './lib/web-address.js';
 import { createVoiceMesh } from './lib/voiceRtc';
 import PadCanvas from './components/PadCanvas';
 import HopLabView from './components/HopLabView';
@@ -257,6 +258,8 @@ export default function App() {
   const [dropError, setDropError] = useState('');
   const [activeThreadId, setActiveThreadId] = useState(null);
   const [multiPaneRootId, setMultiPaneRootId] = useState(null);
+  const videoSignalRef = useRef(null);
+  const sendPaneVideoSignal = useCallback((signal) => rtRef.current?.sendSignal(signal), []);
 
   // Multiplayer group cursor visibility, Supabase Realtime & WebRTC Voice
   const [showGroupCursors, setShowGroupCursors] = useState(true);
@@ -573,7 +576,8 @@ export default function App() {
         }));
       },
       onSignal: (sig) => {
-        voiceRef.current?.handleSignal(sig);
+        if (sig.scope === 'stranger-video') videoSignalRef.current?.(sig);
+        else voiceRef.current?.handleSignal(sig);
       },
       onStrangerPacket: (pkt) => {
         const st = strangerStateRef.current;
@@ -586,6 +590,7 @@ export default function App() {
             vibe: pkt.vibe || 'Live on Open Hop',
             boards: (pkt.boards || []).slice(0, 3),
           });
+          st.status = 'matched';
           setStrangerStatus('matched');
           rt.sendStranger({
             kind: 'stranger-offer',
@@ -596,7 +601,7 @@ export default function App() {
             boards: buildMySharedBoards(),
           });
           setNotice(`Matched with @${pkt.handle || 'stranger'} in Stranger Mode!`);
-        } else if (pkt.kind === 'stranger-offer' && (!pkt.to || pkt.to === clientIdRef.current)) {
+        } else if (pkt.kind === 'stranger-offer' && st.status === 'searching' && pkt.to === clientIdRef.current) {
           setStrangerPeer({
             clientId: pkt.clientId,
             handle: pkt.handle || 'stranger',
@@ -604,6 +609,7 @@ export default function App() {
             vibe: pkt.vibe || 'Live on Open Hop',
             boards: (pkt.boards || []).slice(0, 3),
           });
+          st.status = 'matched';
           setStrangerStatus('matched');
           setNotice(`Matched with @${pkt.handle || 'stranger'} in Stranger Mode!`);
         } else if (pkt.kind === 'stranger-leave') {
@@ -856,6 +862,7 @@ export default function App() {
 
   // Stranger Mode (max 3 boards per person = 6 shared)
   const startStrangerSearch = () => {
+    Object.assign(strangerStateRef.current, { active: true, status: 'searching' });
     setStrangerActive(true);
     setStrangerStatus('searching');
     setStrangerPeer(null);
@@ -967,7 +974,7 @@ export default function App() {
     return res;
   };
 
-  const spawnPresetOrUrl = async ({ title, contextUrl, body, specimenId = 'ai-orchestrator', linkLabel = 'demo box' }) => {
+  const spawnPresetOrUrl = async ({ title, contextUrl, body, specimenId = 'ai-orchestrator', linkLabel = 'demo box', openBrowser = false }) => {
     if (board.threads.length >= (board.maxComputers || 20)) {
       notifyError(`This Pad is full (${board.maxComputers || 20} boxes). Remove a box to add another.`);
       return false;
@@ -995,7 +1002,10 @@ export default function App() {
       setBoard(res.board);
       triggerEarCue();
       setNotice(`Added "${title}" to your Pad.`);
-      if (narrowPad) {
+      if (openBrowser && res.thread?.id) {
+        dismissPadIntro();
+        setMultiPaneRootId(res.thread.id);
+      } else if (narrowPad) {
         dismissPadIntro();
         if (res.thread?.id) {
           setRevealFocus({
@@ -1028,24 +1038,20 @@ export default function App() {
 
   const handleOmniSubmit = async (e) => {
     e.preventDefault();
-    if (omniMode === 'search') return;
     const raw = omniInput.trim();
+    const address = normalizeWebAddress(raw);
+    if (omniMode === 'search' && !address) return;
     if (!raw) {
       setNotice('Paste a link or type a topic first, or pick a box from "Add a demo box".');
       e.currentTarget.querySelector('input')?.focus();
       return;
     }
     if (omniBusy) return;
-    const looksLikeUrl = /^(https?:\/\/|[a-z0-9-]+\.[a-z]{2,})/i.test(raw);
-    const contextUrl = looksLikeUrl
-      ? raw.startsWith('http')
-        ? raw
-        : `https://${raw}`
-      : 'hop://ai-orchestrator';
-    const isYt = /youtube\.com|youtu\.be/i.test(contextUrl);
-    const title = looksLikeUrl
-      ? raw.replace(/^https?:\/\//, '').replace(/\/.*$/, '')
-      : raw.slice(0, 80);
+    const looksLikeUrl = Boolean(address);
+    const contextUrl = address || 'hop://ai-orchestrator';
+    const hostname = address ? new URL(address).hostname : '';
+    const isYt = /(^|\.)(youtube\.com|youtu\.be)$/.test(hostname);
+    const title = hostname || raw.slice(0, 80);
     const body = looksLikeUrl
       ? `Live demo tab on ${contextUrl} — open to watch, explore, or ask the screen-aware AI.`
       : `AI Crew box for "${raw}" — open to run our OpenMOSS + Muse + Grok specialist workers.`;
@@ -1056,6 +1062,7 @@ export default function App() {
       body,
       specimenId: isYt ? 'youtube-live' : looksLikeUrl ? 'custom-note' : 'ai-orchestrator',
       linkLabel: looksLikeUrl ? 'web box' : 'ai box',
+      openBrowser: looksLikeUrl,
     });
     setOmniBusy(false);
     if (ok) setOmniInput('');
@@ -1702,7 +1709,7 @@ export default function App() {
                   <X size={13} />
                 </button>
               )}
-              {omniMode === 'spawn' && (
+              {(omniMode === 'spawn' || normalizeWebAddress(omniInput)) && (
                 <button
                   type="submit"
                   className="pad-omnibar__btn"
@@ -1714,7 +1721,7 @@ export default function App() {
                       : 'Add a live working demo box'
                   }
                 >
-                  <Plus size={14} /> Add
+                  <Plus size={14} /> {normalizeWebAddress(omniInput) ? 'Open' : 'Add'}
                 </button>
               )}
             </form>
@@ -2096,6 +2103,19 @@ export default function App() {
             onClose={() => setMultiPaneRootId(null)}
             onBoardChange={(nextBoard) => setBoard(nextBoard)}
             onNotice={setNotice}
+            onOpenStudy={() => {
+              setMultiPaneRootId(null);
+              handleOpenTryStudyRoom();
+            }}
+            video={{
+              clientId: clientIdRef.current,
+              peer: strangerPeer?.isSample ? null : strangerPeer,
+              status: strangerStatus,
+              onFind: startStrangerSearch,
+              onNext: handleSkipStranger,
+              sendSignal: sendPaneVideoSignal,
+              signalRef: videoSignalRef,
+            }}
           />
         )}
 

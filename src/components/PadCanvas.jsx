@@ -1,3 +1,4 @@
+import { extractYouTubeId } from '../lib/web-address.js';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Link2,
@@ -55,27 +56,6 @@ function cleanHost(url) {
 function shortHarness(id) {
   if (!id || id === 'open-hop-native') return 'native';
   return id.replace(/-ts$/, '');
-}
-
-function extractYouTubeId(rawUrl) {
-  if (!rawUrl) return null;
-  try {
-    const u = new URL(rawUrl);
-    const host = u.hostname.replace(/^www\./, '').toLowerCase();
-    if (host === 'youtu.be') {
-      const id = u.pathname.replace(/^\/+/, '').split('/')[0];
-      return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
-    }
-    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
-      const v = u.searchParams.get('v');
-      if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
-      const m = u.pathname.match(/^\/(?:embed|shorts|live)\/([a-zA-Z0-9_-]{11})/);
-      if (m) return m[1];
-    }
-  } catch {
-    // ignore malformed URL
-  }
-  return null;
 }
 
 function isYoutubeThread(thread) {

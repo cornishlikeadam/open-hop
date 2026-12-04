@@ -109,3 +109,16 @@ test('split adds linked pane boxes, caps the group at 15, and merge removes one'
     server.close();
   }
 });
+
+test('frame checking validates the destination before following a redirect', async () => {
+  const seen = [];
+  await assert.rejects(
+    checkFrame('https://example.com', { fetchImpl: async (url, options) => {
+      seen.push(url);
+      assert.equal(options.redirect, 'manual');
+      return new Response(null, { status: 302, headers: { location: 'http://localhost/' } });
+    } }),
+    { status: 403 },
+  );
+  assert.deepEqual(seen, ['https://example.com/']);
+});
