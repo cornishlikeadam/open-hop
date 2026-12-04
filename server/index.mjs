@@ -20,6 +20,10 @@ import { loadLocalEnv, detectConfiguredProvider, listOrchestratorEngines } from 
 import { OPENBOT_HARNESSES } from './computer-runtime.mjs';
 import { createRemoteBrowser, releaseRemoteBrowser, remoteBrowserConfigured } from './remote-browser.mjs';
 import { fetchYouTubeMeta } from './tab-ai.mjs';
+import { searchWeb } from './web-search.mjs';
+import { runScreenAwareTabChat } from './tab-ai.mjs';
+import { fetchLiveBrowserPage } from './computer-runtime.mjs';
+import { iceServers } from './rtc-ice.mjs';
 import { checkFrame, suggestSplit, paneGroup, panePadPosition, normalizeRole, PANE_ROLES, MAX_PANES_PER_GROUP } from './panes.mjs';
 import { runOrchestratedTask } from './ai-orchestrator.mjs';
 import { StudyRoomManager, executeConfigurableSearch } from './study-rooms.mjs';
@@ -508,9 +512,18 @@ export function createRequestHandler({
     // Personal Pads: this browser's own Pad, keyed by the hop_pad cookie. Room,
     // search, library and session routes never touch a Pad and skip the lookup.
     let store = sharedStore;
-    if (pads && pathname.startsWith('/api/') && !/^\/api\/(rooms|remote|search|local-library|youtube|harnesses|ai\/engines|overlay)(\/|$)/.test(pathname)) {
+    if (pads && pathname.startsWith('/api/') && !/^\/api\/(rooms|remote|search|web-search|rtc|local-library|youtube|harnesses|ai\/engines|overlay)(\/|$)/.test(pathname)) {
       const padCookies = [];
       let padId = parseCookies(req.headers.cookie)[PAD_COOKIE];
+      // A shared board: "<padId>.<signature>" in X-Hop-Shared opens that Pad instead.
+      const sharedHeader = String(req.headers['x-hop-shared'] || '');
+      if (sharedHeader) {
+        const [sharedId, sig] = sharedHeader.split('.');
+        if (!isPadId(sharedId) || !safeEqual(sig || '', hmacSign(`shared:${sharedId}`, secret))) {
+          return send(res, 403, { error: 'This shared board link is not valid.', code: 'SHARED_INVALID' });
+        }
+        padId = sharedId;
+      }
       if (!isPadId(padId)) {
         padId = newPadId();
         padCookies.push(
@@ -1238,6 +1251,83 @@ export function createRequestHandler({
         }
       }
 
+      // GET /api/web-search?q=&kind=web|video -> results for a search pane
+      if (method === 'GET' && pathname === '/api/web-search') {
+        const rate = roomManager.checkAiRateLimit(`search:${req.headers['x-forwarded-for'] || req.socket.remoteAddress}`);
+        if (!rate.allowed) return send(res, 429, { error: 'Too many searches at once. Try again shortly.' });
+        try {
+          const out = await searchWeb(url.searchParams.get('q'), { kind: url.searchParams.get('kind'), env: process.env, fetchImpl });
+          return send(res, 200, out);
+        } catch (err) {
+          return send(res, err.status || 502, { error: err.message });
+        }
+      }
+
+      // GET /api/rtc/ice -> STUN plus TURN relay servers for video calls
+      if (method === 'GET' && pathname === '/api/rtc/ice') {
+        return send(res, 200, { iceServers: await iceServers({ env: process.env, fetchImpl }) });
+      }
+
+      // POST /api/shared-boards -> a new empty board two people share (3 boards, 6 panes)
+      if (method === 'POST' && pathname === '/api/shared-boards') {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        if (!pads) return send(res, 503, { error: 'Shared boards need personal Pads.' });
+        const actor = actorFromReq(req);
+        const body = await readJson(req);
+        const id = newPadId();
+        const shared = await pads.open(id);
+        const info = shared.store.makeShared({ title: body.title, by: actor.handle || 'guest' });
+        await shared.commit();
+        return send(res, 201, { padId: id, key: `${id}.${hmacSign(`shared:${id}`, secret)}`, ...info });
+      }
+
+      // POST /api/panes/:id/helper -> this pane's AI helper does its job and reports to the parent board
+      const helperMatch = pathname.match(/^\/api\/panes\/([^/]+)\/helper$/);
+      if (method === 'POST' && helperMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const rate = roomManager.checkAiRateLimit(`helper:${req.headers['x-forwarded-for'] || req.socket.remoteAddress}`);
+        if (!rate.allowed) return send(res, 429, { error: 'Helpers are busy. Try again shortly.' });
+        const body = await readJson(req);
+        const b = store.getBoard();
+        const pane = b.threads.find((t) => t.id === decodeURIComponent(helperMatch[1]));
+        if (!pane) return send(res, 404, { error: 'Pane not found.' });
+        const group = paneGroup(b.threads, pane.id);
+        const root = group[0];
+        const role = normalizeRole(pane.paneRole || 'browser');
+        const task = String(body.question || pane.messages?.[0]?.body || PANE_ROLES[role].task(pane.title)).slice(0, 600);
+        let browser = pane.browser;
+        let extra = '';
+        try {
+          if (role === 'search' || /^hop:\/\/search/.test(pane.contextUrl || '')) {
+            const q = decodeURIComponent(String(pane.contextUrl || '').replace(/^hop:\/\/search\/?\??(q=)?/, '')) || pane.title;
+            const found = await searchWeb(q, { env: process.env, fetchImpl });
+            extra = found.results.slice(0, 8).map((r, i) => `${i + 1}. ${r.title} (${r.url}) ${r.snippet}`).join('\n');
+          } else if (/^https?:/.test(pane.contextUrl || '')) {
+            browser = await fetchLiveBrowserPage(pane.contextUrl, pane.browser?.snapshotId || 0, { fetchImpl });
+          }
+        } catch {
+          // The helper still answers from what the pane already knows.
+        }
+        const result = await runScreenAwareTabChat({
+          thread: { ...pane, browser: extra ? { ...browser, textPreview: `Search results:\n${extra}` } : browser },
+          question: `You are the ${PANE_ROLES[role].label} helper in one pane of a split board about "${root.title}". Your job: ${task} Answer in at most 6 short bullet points and cite links you saw.`,
+          env: process.env,
+          fetchImpl,
+        });
+        let report = null;
+        if (result.mode === 'live-llm' && result.answer) {
+          const actor = actorFromReq(req);
+          const posted = store.addMessage(root.id, {
+            author: { id: `helper-${pane.id}`, handle: `${role}-helper`, role: 'AI helper', color: actor.color },
+            body: `${PANE_ROLES[role].label} helper (${pane.title}):\n${result.answer}`.slice(0, 2000),
+          });
+          report = posted?.message || null;
+        }
+        return send(res, 200, { answer: result.answer, mode: result.mode, provider: result.provider, model: result.model, report, board: store.getBoard() });
+      }
+
       // GET /api/frame-check?url= -> can this page load inside a pane, plus its title and preview image
       if (method === 'GET' && pathname === '/api/frame-check') {
         try {
@@ -1279,8 +1369,12 @@ export function createRequestHandler({
             const role = normalizeRole(p.role);
             const index = group.length - 1 + i;
             const pos = panePadPosition(root, index);
-            const rawUrl = String(p.url || '').trim();
-            const contextUrl = rawUrl ? (/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`) : `hop://pane/${role}`;
+            const rawUrl = String(p.url || '').trim() || PANE_ROLES[role].url(root.title || 'this');
+            const contextUrl = !rawUrl
+              ? `hop://pane/${role}`
+              : /^(https?|hop):\/\//i.test(rawUrl)
+                ? rawUrl
+                : `https://${rawUrl}`;
             created.push(
               store.createThread({
                 laneId: root.laneId,

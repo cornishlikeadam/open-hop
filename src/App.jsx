@@ -31,6 +31,11 @@ import {
   signInHandle,
   signOutHandle,
   fetchBoard,
+  fetchProfile as fetchProfileForLobby,
+  createSharedBoard,
+  getSharedBoards,
+  getActiveSharedBoard,
+  setActiveSharedBoard,
   fetchHealth,
   fetchHarnesses,
   fetchAiEngines,
@@ -75,6 +80,8 @@ import DesignOverlay, { clearTokensFromRoot } from './components/DesignOverlay';
 import { loadBoardLooks, saveBoardLooks, withLook } from './lib/board-looks';
 import NativeDialog from './components/NativeDialog';
 import NavDrawer from './components/NavDrawer';
+import CallDock from './components/CallDock';
+import { useLobby } from './lib/useLobby';
 
 // Phone columns match the seeded map (guide, video, hangout). A new box takes
 // the next free cell to the right, then wraps to the next row, so a sideways
@@ -394,6 +401,22 @@ export default function App() {
     });
   }, []);
 
+  // Lobby: friends online, calls, Video match, duo matching, shared boards.
+  const [friends, setFriends] = useState([]);
+  const [sharedBoard, setSharedBoardState] = useState(() => getActiveSharedBoard());
+  const [sharedBoards, setSharedBoards] = useState(() => getSharedBoards());
+  const lobby = useLobby({ clientId: clientIdRef.current, user, friends });
+
+  useEffect(() => {
+    if (!user?.handle) {
+      setFriends([]);
+      return;
+    }
+    fetchProfileForLobby(user.handle)
+      .then((res) => setFriends((res.profile || res)?.friends || []))
+      .catch(() => setFriends([]));
+  }, [user?.handle]);
+
   const loadAll = useCallback(async () => {
     // The session call issues this browser's Pad cookie; everything after it then
     // reads the same Pad instead of each parallel call minting its own.
@@ -433,6 +456,38 @@ export default function App() {
         setBootState('error');
       });
   }, [loadAll]);
+
+  const enterSharedBoard = useCallback(async (shared) => {
+    setActiveSharedBoard(shared);
+    setSharedBoardState(shared);
+    setSharedBoards(getSharedBoards());
+    setMultiPaneRootId(null);
+    setActiveThreadId(null);
+    await loadAll().catch(() => {});
+  }, [loadAll]);
+
+  const handleShareBoard = async (handle) => {
+    try {
+      const res = await createSharedBoard(`@${user?.handle || 'you'} + @${handle}`);
+      const shared = { key: res.key, title: res.title };
+      lobby.inviteFriend(handle, shared);
+      await enterSharedBoard(shared);
+      setNotice(`Made "${res.title}". Waiting for @${handle} to join.`);
+    } catch (err) {
+      notifyError(err.message || 'Could not make a shared board.');
+    }
+  };
+
+  // A shared board has two editors, so it refreshes every few seconds.
+  useEffect(() => {
+    if (!sharedBoard) return undefined;
+    const t = setInterval(() => {
+      fetchBoard().then((b) => setBoard((prev) => ({ ...prev, ...b }))).catch((err) => {
+        if (err.code === 'SHARED_INVALID') enterSharedBoard(null);
+      });
+    }, 4000);
+    return () => clearInterval(t);
+  }, [sharedBoard, enterSharedBoard]);
 
   useEffect(() => {
     bootLoad();
@@ -1040,7 +1095,6 @@ export default function App() {
     e.preventDefault();
     const raw = omniInput.trim();
     const address = normalizeWebAddress(raw);
-    if (omniMode === 'search' && !address) return;
     if (!raw) {
       setNotice('Paste a link or type a topic first, or pick a box from "Add a demo box".');
       e.currentTarget.querySelector('input')?.focus();
@@ -1048,21 +1102,22 @@ export default function App() {
     }
     if (omniBusy) return;
     const looksLikeUrl = Boolean(address);
-    const contextUrl = address || 'hop://ai-orchestrator';
+    // Plain words become a search pane: web results, or videos for "videos about…".
+    const contextUrl = address || `hop://search?q=${encodeURIComponent(raw.slice(0, 200))}`;
     const hostname = address ? new URL(address).hostname : '';
     const isYt = /(^|\.)(youtube\.com|youtu\.be)$/.test(hostname);
     const title = hostname || raw.slice(0, 80);
     const body = looksLikeUrl
       ? `Live demo tab on ${contextUrl} — open to watch, explore, or ask the screen-aware AI.`
-      : `AI Crew box for "${raw}" — open to run our OpenMOSS + Muse + Grok specialist workers.`;
+      : `Search the web for "${raw}". Tap a result to open it in a pane beside this one.`;
     setOmniBusy(true);
     const ok = await spawnPresetOrUrl({
       title,
       contextUrl,
       body,
-      specimenId: isYt ? 'youtube-live' : looksLikeUrl ? 'custom-note' : 'ai-orchestrator',
-      linkLabel: looksLikeUrl ? 'web box' : 'ai box',
-      openBrowser: looksLikeUrl,
+      specimenId: isYt ? 'youtube-live' : looksLikeUrl ? 'custom-note' : 'pane-search',
+      linkLabel: looksLikeUrl ? 'web box' : 'search',
+      openBrowser: true,
     });
     setOmniBusy(false);
     if (ok) setOmniInput('');
@@ -2107,17 +2162,27 @@ export default function App() {
               setMultiPaneRootId(null);
               handleOpenTryStudyRoom();
             }}
-            video={{
-              clientId: clientIdRef.current,
-              peer: strangerPeer?.isSample ? null : strangerPeer,
-              status: strangerStatus,
-              onFind: startStrangerSearch,
-              onNext: handleSkipStranger,
-              sendSignal: sendPaneVideoSignal,
-              signalRef: videoSignalRef,
-            }}
+            lobby={lobby}
+            signedIn={Boolean(user)}
           />
         )}
+
+        <CallDock
+          lobby={lobby}
+          user={user}
+          sharedBoard={sharedBoard}
+          sharedBoards={sharedBoards}
+          onShareBoard={handleShareBoard}
+          onAcceptInvite={(inv) => {
+            if (inv?.shared) enterSharedBoard(inv.shared);
+          }}
+          onOpenShared={(b) => enterSharedBoard(b)}
+          onGoHome={() => {
+            enterSharedBoard(null);
+            setNotice('Back on your home board.');
+          }}
+          onSignIn={() => setProfileModal({ mode: 'onboarding', handle: null })}
+        />
 
         {/* Tabbed Profile Studio: Curated Libraries, Privacy, Friends & Dynamic Live Activity */}
         <ProfileModal

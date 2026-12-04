@@ -23,6 +23,8 @@ const DATA_DIR = IS_SERVERLESS ? os.tmpdir() : path.resolve(__dirname, '../data'
 const STATE_PATH = path.join(DATA_DIR, 'open-hop-board-state.json');
 
 export const MAX_COMPUTERS_PER_PAD = 40;
+export const SHARED_MAX_BOARDS = 3;
+export const SHARED_MAX_PANES = 6;
 
 export function createDefaultSkills(now = Date.now()) {
   return [
@@ -384,7 +386,7 @@ export class BoardStore {
     if (!Array.isArray(parsed.approvals)) parsed.approvals = [];
     if (!Array.isArray(parsed.audit)) parsed.audit = [];
     if (!Array.isArray(parsed.skills)) parsed.skills = createDefaultSkills();
-    parsed.maxComputers = MAX_COMPUTERS_PER_PAD;
+    parsed.maxComputers = parsed.shared ? SHARED_MAX_PANES : MAX_COMPUTERS_PER_PAD;
     if (!parsed.room) parsed.room = createDefaultRoom();
     if (!parsed.room.livePeers || typeof parsed.room.livePeers !== 'object') {
       parsed.room.livePeers = {};
@@ -445,6 +447,24 @@ export class BoardStore {
     return this.state;
   }
 
+  // Turn a fresh Pad into an empty board two people share.
+  makeShared({ title, by }) {
+    if (this.state.shared) return this.state.shared;
+    this.state.threads = [];
+    this.state.links = [];
+    this.state.pins = [];
+    this.state.shared = {
+      title: String(title || 'Shared board').trim().slice(0, 80),
+      createdBy: by || null,
+      createdAt: Date.now(),
+      maxBoards: SHARED_MAX_BOARDS,
+      maxPanes: SHARED_MAX_PANES,
+    };
+    this.state.maxComputers = SHARED_MAX_PANES;
+    this.save();
+    return this.state.shared;
+  }
+
   recordAudit({ computerId, threadId, action, actor, outcome = 'succeeded', detail = '' }) {
     if (!Array.isArray(this.state.audit)) this.state.audit = [];
     const entry = createAuditEntry({ computerId, threadId, action, actor, outcome, detail });
@@ -484,6 +504,13 @@ export class BoardStore {
     paneRole,
     paneIndex,
   }) {
+    if (this.state.shared) {
+      const sharedErr = (msg) => Object.assign(new Error(msg), { statusCode: 400 });
+      if (this.state.threads.length >= SHARED_MAX_PANES) throw sharedErr(`A shared board holds ${SHARED_MAX_PANES} panes in total.`);
+      if (!paneOf && this.state.threads.filter((t) => !t.paneOf).length >= SHARED_MAX_BOARDS) {
+        throw sharedErr(`A shared board holds ${SHARED_MAX_BOARDS} boards. Split one of them instead.`);
+      }
+    }
     if (this.state.threads.length >= MAX_COMPUTERS_PER_PAD) {
       const err = new Error(`Pad limit reached: max ${MAX_COMPUTERS_PER_PAD} live agentic computers per Open Hop pad.`);
       err.statusCode = 400;

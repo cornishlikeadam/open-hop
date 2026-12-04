@@ -20,6 +20,54 @@ export function onSync(handler) {
   return () => channel.removeEventListener('message', listener);
 }
 
+// Which board this tab is on: home (null) or a shared board's key.
+let activeSharedKey = '';
+const SHARED_LIST = 'hop_shared_boards';
+const SHARED_ACTIVE = 'hop_shared_active';
+function readJsonStore(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key) || '') ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+function writeJsonStore(key, value) {
+  try {
+    if (value == null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // private mode: the board still works for this tab
+  }
+}
+if (typeof window !== 'undefined') activeSharedKey = readJsonStore(SHARED_ACTIVE, null)?.key || '';
+
+export function getSharedBoards() {
+  return readJsonStore(SHARED_LIST, []);
+}
+export function getActiveSharedBoard() {
+  return readJsonStore(SHARED_ACTIVE, null);
+}
+// Enter a shared board (null goes back home). Keeps the 3 most recent.
+export function setActiveSharedBoard(board) {
+  activeSharedKey = board?.key || '';
+  writeJsonStore(SHARED_ACTIVE, board ? { key: board.key, title: board.title } : null);
+  if (board) {
+    const list = [{ key: board.key, title: board.title }, ...getSharedBoards().filter((b) => b.key !== board.key)].slice(0, 3);
+    writeJsonStore(SHARED_LIST, list);
+  }
+}
+export async function createSharedBoard(title) {
+  if (!cachedCsrf) await fetchSession();
+  return request('/api/shared-boards', { method: 'POST', body: { title } });
+}
+export async function searchTheWeb(q, kind) {
+  return request(`/api/web-search?q=${encodeURIComponent(q)}${kind ? `&kind=${kind}` : ''}`);
+}
+export async function runPaneHelper(paneId, question) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/panes/${encodeURIComponent(paneId)}/helper`, { method: 'POST', body: { question } });
+}
+
 async function request(path, opts = {}, _retried = false) {
   const method = (opts.method || 'GET').toUpperCase();
   if (method !== 'GET' && !cachedCsrf && path !== '/api/session') {
@@ -31,6 +79,9 @@ async function request(path, opts = {}, _retried = false) {
   }
   if (method !== 'GET' && cachedCsrf) {
     headers['X-CSRF-Token'] = cachedCsrf;
+  }
+  if (activeSharedKey && path.startsWith('/api/') && !path.startsWith('/api/shared-boards')) {
+    headers['X-Hop-Shared'] = activeSharedKey;
   }
 
   const res = await fetch(path, {

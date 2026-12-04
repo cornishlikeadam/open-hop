@@ -6,25 +6,30 @@ export const MAX_PANES_PER_GROUP = 15;
 
 // Every role a pane can take. `url(topic)` gives the page the helper opens first.
 export const PANE_ROLES = {
+  search: {
+    label: 'Search',
+    task: (topic) => `Search the web for ${topic} and list the best results.`,
+    url: (topic) => `hop://search?q=${encodeURIComponent(topic)}`,
+  },
   browser: {
     label: 'Browser',
     task: (topic) => `Browse ${topic} and report what matters.`,
-    url: (topic) => `https://duckduckgo.com/?q=${encodeURIComponent(topic)}`,
+    url: (topic) => `hop://search?q=${encodeURIComponent(topic)}`,
   },
   prices: {
     label: 'Price checker',
     task: (topic) => `Compare prices for ${topic}. Report the three best offers with links.`,
-    url: (topic) => `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(topic)}`,
+    url: (topic) => `hop://search?q=${encodeURIComponent(`${topic} price`)}`,
   },
   reviews: {
     label: 'Review reader',
     task: (topic) => `Read reviews of ${topic}. Report the top praise and the top complaint.`,
-    url: (topic) => `https://www.reddit.com/search/?q=${encodeURIComponent(`${topic} review`)}`,
+    url: (topic) => `hop://search?q=${encodeURIComponent(`${topic} reviews`)}`,
   },
   video: {
     label: 'Video',
     task: (topic) => `Find and play the best video about ${topic}.`,
-    url: (topic) => `https://www.youtube.com/results?search_query=${encodeURIComponent(topic)}`,
+    url: (topic) => `hop://search?q=${encodeURIComponent(`${topic} videos`)}`,
   },
   reader: {
     label: 'Reader',

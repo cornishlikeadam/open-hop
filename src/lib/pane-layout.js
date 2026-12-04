@@ -27,7 +27,7 @@ export function layoutPanes(count, stageW, stageH, focusIndex = 0, mode = 'front
   const focus = clamp(focusIndex, 0, n - 1);
   const gap = stageW < 700 ? 10 : 16;
 
-  if (mode === 'all' || n === 1) return wallLayout(n, stageW, stageH, gap, focus, n === 1);
+  if (mode === 'all' || n === 1 || (n <= 3 && stageW >= 700)) return wallLayout(n, stageW, stageH, gap, focus, n === 1);
   if (stageW < 700) return phoneLayout(n, stageW, stageH, gap, focus);
   return arcLayout(n, stageW, stageH, gap, focus);
 }

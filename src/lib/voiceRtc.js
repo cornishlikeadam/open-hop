@@ -1,14 +1,29 @@
-const ICE_SERVERS = [
+let ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
   { urls: 'stun:stun.cloudflare.com:3478' },
 ];
 
+// Pull TURN relay servers from the API once, so calls work across strict networks.
+let iceLoad = null;
+export function loadIceServers() {
+  if (!iceLoad) {
+    iceLoad = fetch('/api/rtc/ice', { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d && Array.isArray(d.iceServers) && d.iceServers.length) ICE_SERVERS = d.iceServers;
+      })
+      .catch(() => {});
+  }
+  return iceLoad;
+}
+
 /**
  * Open-source peer-to-peer WebRTC voice room manager (Free tier: live avatars + voice).
  * Uses native RTCPeerConnection + public STUN + Supabase Realtime signaling (zero paid SaaS).
  */
-export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onPeerVideo, onSpeakingChange, onPeersChange, video = false, peerId }) {
+export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onPeerVideo, onSpeakingChange, onPeersChange, video = false, peerId, peerIds }) {
+  const allowed = peerIds?.length ? new Set(peerIds) : peerId ? new Set([peerId]) : null;
   let localStream = null;
   let stopped = false;
   let muted = false;
@@ -69,7 +84,7 @@ export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onPeerVideo
       const stream = ev.streams?.[0];
       if (!stream) return;
       if (video) {
-        onPeerVideo?.(stream);
+        onPeerVideo?.(stream, remoteId);
         return;
       }
       if (!entry.audioEl) {
@@ -111,11 +126,12 @@ export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onPeerVideo
       // ignore
     }
     peers.delete(remoteId);
-    if (video) onPeerVideo?.(null);
+    if (video) onPeerVideo?.(null, remoteId);
     notifyPeers();
   }
 
   async function start() {
+    await loadIceServers();
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error(video ? 'Camera access is unavailable in this browser.' : 'Microphone access is unavailable in this browser.');
     }
@@ -143,7 +159,7 @@ export function createVoiceMesh({ clientId, sendSignal, onPeerAudio, onPeerVideo
 
   async function processSignal(payload) {
     const from = payload.clientId;
-    if (!from || from === clientId || (peerId && from !== peerId)) return;
+    if (!from || from === clientId || (allowed && !allowed.has(from))) return;
     if (payload.to && payload.to !== clientId) return;
     if (!localStream) return;
 

@@ -1,94 +1,74 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { createVoiceMesh } from '../lib/voiceRtc';
+import React, { useEffect, useRef } from 'react';
 
 function VideoFeed({ stream, local, label }) {
   const ref = useRef(null);
   useEffect(() => {
     if (ref.current) ref.current.srcObject = stream;
   }, [stream]);
-  return <video ref={ref} autoPlay playsInline muted={local} aria-label={label} />;
+  return (
+    <figure className={`call-feed ${local ? 'call-feed--me' : ''}`}>
+      <video ref={ref} autoPlay playsInline muted={local} aria-label={label} />
+      <figcaption>{label}</figcaption>
+    </figure>
+  );
 }
 
-export default function PaneVideoChat({ clientId, peer, status, onFind, onNext, sendSignal, signalRef }) {
-  const [local, setLocal] = useState(null);
-  const [remote, setRemote] = useState(null);
-  const [error, setError] = useState('');
-  const [joining, setJoining] = useState(false);
-  const mesh = useRef(null);
-  const peerId = peer?.clientId;
-  const leave = () => {
-    mesh.current?.stop();
-    mesh.current = null;
-    signalRef.current = null;
-    setLocal(null);
-    setRemote(null);
-    setJoining(false);
-  };
-
-  useEffect(() => () => {
-    mesh.current?.stop();
-    if (mesh.current) signalRef.current = null;
-    mesh.current = null;
-  }, [peerId, signalRef]);
-
-  useEffect(() => {
-    setLocal(null);
-    setRemote(null);
-    setJoining(false);
-    setError('');
-  }, [peerId]);
-
-  const join = async () => {
-    if (!peerId || mesh.current) return;
-    setError('');
-    setJoining(true);
-    const connection = createVoiceMesh({
-      clientId,
-      peerId,
-      video: true,
-      sendSignal: (signal) => sendSignal({ ...signal, to: peerId, scope: 'stranger-video' }),
-      onPeerVideo: setRemote,
-    });
-    mesh.current = connection;
-    signalRef.current = connection.handleSignal;
-    try {
-      const stream = await connection.start();
-      if (mesh.current === connection) setLocal(stream);
-    } catch (err) {
-      if (mesh.current === connection) {
-        leave();
-        setError(err.message || 'Camera or microphone access failed.');
-      }
-    } finally {
-      if (mesh.current === connection) setJoining(false);
-    }
-  };
+/**
+ * Video chat. Shows the one call held by the lobby (friend call, shared-board
+ * call, or a random 1:1 / duo match), so a pane and the call dock never fight
+ * over the camera.
+ */
+export default function PaneVideoChat({ lobby, signedIn, compact = false }) {
+  if (!lobby) return <p className="panes-brief">Video chat is loading…</p>;
+  const { call, localStream, remoteStreams, joining, videoError, search, matchOn } = lobby;
+  const peers = call?.peers || [];
+  const status = call
+    ? Object.keys(remoteStreams).length
+      ? `Live with ${peers.map((p) => `@${p.handle}`).join(', ')}`
+      : localStream
+        ? 'Waiting for the others to turn on video…'
+        : `${call.via === 'match' ? 'Matched' : 'In a call'} with ${peers.map((p) => `@${p.handle}`).join(', ')}. Turn on video to see each other.`
+    : search === 'searching'
+      ? 'Looking for someone live with Video match on…'
+      : 'Call a friend from the dock, or switch Video match on to meet someone new.';
 
   return (
-    <section className="pane-video">
-      <strong>{peer ? `Matched with @${peer.handle}` : 'Stranger video chat'}</strong>
-      <p role="status">
-        {remote ? 'Connected' : local ? 'Waiting for your match to join video…' : peer ? 'Both people choose Join video to connect.' : 'Find a match, then choose whether to turn on your camera.'}
-      </p>
-      {(local || remote) && <div className="pane-video__feeds">
-        {remote && <VideoFeed stream={remote} label="Partner camera" />}
-        {local && <VideoFeed stream={local} label="Your camera" local />}
-      </div>}
+    <section className={`pane-video ${compact ? 'pane-video--compact' : ''}`}>
+      <p role="status" className="pane-video__status">{status}</p>
+      {(localStream || peers.length > 0) && (
+        <div className={`pane-video__feeds pane-video__feeds--n${Math.min(4, peers.length + 1)}`}>
+          {peers.map((p) =>
+            remoteStreams[p.clientId] ? (
+              <VideoFeed key={p.clientId} stream={remoteStreams[p.clientId]} label={`@${p.handle}`} />
+            ) : (
+              <figure key={p.clientId} className="call-feed call-feed--empty"><span>@{p.handle}</span><figcaption>camera off</figcaption></figure>
+            )
+          )}
+          {localStream && <VideoFeed stream={localStream} label="You" local />}
+        </div>
+      )}
       <div className="pane-video__actions">
-        {!peer ? (
-          <button type="button" className="btn btn-sm btn-primary" onClick={onFind} disabled={status === 'searching'}>
-            {status === 'searching' ? 'Finding a match…' : 'Find a match'}
-          </button>
-        ) : (
+        {call ? (
           <>
-            <button type="button" className="btn btn-sm btn-primary" onClick={local ? leave : join} disabled={joining}>
-              {joining ? 'Opening camera…' : local ? 'End video' : 'Join video'}
+            <button type="button" className="btn btn-sm btn-primary" onClick={localStream ? lobby.leaveVideo : lobby.joinVideo} disabled={joining}>
+              {joining ? 'Opening camera…' : localStream ? 'Turn video off' : 'Turn video on'}
             </button>
-            <button type="button" className="btn btn-sm" onClick={() => { leave(); onNext(); }}>Next match</button>
+            {call.via !== 'match' && peers.length === 1 && (
+              <button type="button" className="btn btn-sm" onClick={lobby.matchAsDuo} disabled={search === 'searching'}>
+                {search === 'searching' ? 'Finding a duo…' : 'Match us with a duo'}
+              </button>
+            )}
+            {call.via === 'match' && <button type="button" className="btn btn-sm" onClick={lobby.nextMatch}>Next</button>}
+            <button type="button" className="btn btn-sm btn-warn" onClick={lobby.hangUp}>Hang up</button>
           </>
+        ) : (
+          <button type="button" className={`btn btn-sm ${matchOn ? 'btn-ink' : 'btn-primary'}`} onClick={lobby.toggleMatch} aria-pressed={matchOn}>
+            {matchOn ? 'Video match: on' : 'Turn on Video match'}
+          </button>
         )}
       </div>
-      {error && <p role="alert">{error}</p>}
+      {!signedIn && <p className="pane-video__hint">Claim your @handle so friends can call you.</p>}
+      {videoError && <p role="alert" className="pane-video__hint">{videoError}</p>}
     </section>
   );
 }

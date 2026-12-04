@@ -122,3 +122,16 @@ test('frame checking validates the destination before following a redirect', asy
   );
   assert.deepEqual(seen, ['https://example.com/']);
 });
+
+test('a shared board starts empty and holds 3 boards and 6 panes', () => {
+  const store = new BoardStore(path.join(os.tmpdir(), `open-hop-shared-${process.pid}-${Date.now()}.json`));
+  store.makeShared({ title: '@a + @b', by: 'a' });
+  assert.equal(store.getBoard().threads.length, 0);
+  const author = { id: 'u', handle: 'a' };
+  const roots = [1, 2, 3].map((i) => store.createThread({ title: `B${i}`, body: 'x', author }));
+  assert.throws(() => store.createThread({ title: 'B4', body: 'x', author }), /3 boards/);
+  store.createThread({ title: 'p1', body: 'x', author, paneOf: roots[0].id });
+  store.createThread({ title: 'p2', body: 'x', author, paneOf: roots[0].id });
+  store.createThread({ title: 'p3', body: 'x', author, paneOf: roots[1].id });
+  assert.throws(() => store.createThread({ title: 'p4', body: 'x', author, paneOf: roots[1].id }), /6 panes/);
+});

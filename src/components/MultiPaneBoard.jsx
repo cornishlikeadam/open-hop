@@ -14,12 +14,14 @@ import {
 } from 'lucide-react';
 import NativeDialog from './NativeDialog';
 import PaneVideoChat from './PaneVideoChat';
+import { SearchPane, ReaderPane, AudioPane, DocPane, CodePane, HelperBar, searchQueryOf } from './PaneTypes';
 import { extractYouTubeId, normalizeWebAddress } from '../lib/web-address.js';
 import { layoutPanes, phoneDeckHeight, MAX_PANES } from '../lib/pane-layout';
 import { checkFrame, suggestSplit, splitBoard, removePane, updateThread,
   closeRemoteSession, fetchRemoteStatus, openRemoteSession } from '../lib/api';
 
 const ROLE_LABELS = {
+  search: 'Search',
   browser: 'Browser',
   prices: 'Price checker',
   reviews: 'Review reader',
@@ -31,9 +33,28 @@ const ROLE_LABELS = {
   facetime: 'FaceTime',
 };
 
-function roleOf(thread) {
-  return ROLE_LABELS[thread?.paneRole] || thread?.paneRole || 'Board';
+function kindOf(thread) {
+  if (searchQueryOf(thread)) return 'search';
+  return thread?.paneRole || (thread?.specimenId === 'youtube-live' ? 'video' : 'browser');
 }
+
+function roleOf(thread) {
+  const k = thread?.paneRole || kindOf(thread);
+  return ROLE_LABELS[k] || k || 'Board';
+}
+
+const ADDABLE = [
+  ['search', 'Search'],
+  ['browser', 'Browser'],
+  ['facetime', 'Video chat'],
+  ['reader', 'Reader'],
+  ['audio', 'Audio'],
+  ['doc', 'Document'],
+  ['code', 'Code'],
+  ['prices', 'Price checker'],
+  ['reviews', 'Review reader'],
+];
+const HELPER_KINDS = new Set(['search', 'browser', 'prices', 'reviews', 'reader', 'video']);
 
 function PaneContent({ thread, active, remoteConfigured, onNavigate }) {
   const url = normalizeWebAddress(thread.contextUrl || thread.browser?.url);
@@ -165,7 +186,8 @@ export default function MultiPaneBoard({
   onBoardChange,
   onNotice,
   onOpenStudy,
-  video,
+  lobby,
+  signedIn,
 }) {
   const byId = useMemo(() => new Map(threads.map((t) => [t.id, t])), [threads]);
   const clicked = byId.get(rootId);
@@ -228,6 +250,7 @@ export default function MultiPaneBoard({
   );
   const stageHeight = size.w < 700 && mode !== 'all' && group.length > 1 ? phoneDeckHeight(group.length, size.w, size.h) : size.h;
   const remaining = Math.max(0, MAX_PANES - group.length);
+  const reports = (root?.messages || []).filter((m) => m.author?.role === 'AI helper');
 
   const togglePicked = (i) =>
     setPicked((prev) => (prev.includes(i) ? prev.filter((x) => x !== i) : [...prev, i]));
@@ -297,12 +320,22 @@ export default function MultiPaneBoard({
             <span className="mono-tag">{group.length}/{MAX_PANES} panes</span>
           </div>
           <div className="panes-topbar__tools" role="group" aria-label="Pane view">
-            <button type="button" className="btn btn-sm" disabled={busy || !remaining} onClick={() => handleAdd([{ role: 'browser', title: 'Browser pane' }])}>
-              <Plus size={12} /> Browser
-            </button>
-            <button type="button" className="btn btn-sm" disabled={busy || !remaining || group.some((thread) => thread.paneRole === 'facetime')} onClick={() => handleAdd([{ role: 'facetime', title: 'Stranger video chat' }])}>
-              <Plus size={12} /> Video chat
-            </button>
+            <select
+              className="btn btn-sm panes-add"
+              value=""
+              disabled={busy || !remaining}
+              aria-label="Add a pane"
+              onChange={(e) => {
+                const role = e.target.value;
+                if (!role) return;
+                const label = ADDABLE.find(([r]) => r === role)?.[1] || 'Pane';
+                const topic = root.title || 'this';
+                handleAdd([role === 'search' ? { role: 'search', title: `Search · ${topic}` } : { role, title: role === 'facetime' ? 'Video chat' : `${label} · ${topic}` }]);
+              }}
+            >
+              <option value="">+ Add pane</option>
+              {ADDABLE.map(([r, label]) => <option key={r} value={r}>{label}</option>)}
+            </select>
             <button type="button" className="btn btn-sm" onClick={onOpenStudy}>Study Room</button>
             <button type="button" className={`btn btn-sm ${mode === 'front' ? 'btn-ink' : ''}`} aria-pressed={mode === 'front'} onClick={() => setMode('front')}>
               <Monitor size={12} /> Front
@@ -361,6 +394,12 @@ export default function MultiPaneBoard({
         {reason && !suggestions.length && <p className="panes-reason">{reason}</p>}
         {error && <p className="form-status form-status--error" role="alert">{error}</p>}
 
+        {reports.length > 0 && (
+          <details className="panes-reports">
+            <summary>Helper reports ({reports.length})</summary>
+            {reports.slice(-6).reverse().map((m) => <p key={m.id}>{m.body}</p>)}
+          </details>
+        )}
         <div ref={stageRef} className="panes-stage-wrap">
           <div
             className={`panes-stage ${mode === 'all' ? 'panes-stage--wall' : ''}`}
@@ -406,13 +445,17 @@ export default function MultiPaneBoard({
                     )}
                   </div>
                   <div className="panes-pane__content">
-                    {thread.paneRole === 'facetime' && video ? (
-                      group.find((pane) => pane.paneRole === 'facetime')?.id === thread.id
-                        ? <PaneVideoChat {...video} />
-                        : <p className="panes-brief">Use the first video chat pane to join your match.</p>
-                    ) : (
-                      <PaneContent key={thread.contextUrl || thread.browser?.url || ''} thread={thread} active={i === focus} remoteConfigured={remoteConfigured} onNavigate={navigate} />
-                    )}
+                    {(() => {
+                      const kind = kindOf(thread);
+                      if (kind === 'facetime') return <PaneVideoChat lobby={lobby} signedIn={signedIn} />;
+                      if (kind === 'search') return <SearchPane thread={thread} onOpenResult={(r) => handleAdd([{ role: r.kind === 'video' ? 'video' : 'browser', url: r.url, title: r.title }])} />;
+                      if (kind === 'reader') return <ReaderPane thread={thread} />;
+                      if (kind === 'audio') return <AudioPane thread={thread} />;
+                      if (kind === 'doc') return <DocPane thread={thread} reports={reports} />;
+                      if (kind === 'code') return <CodePane thread={thread} />;
+                      return <PaneContent key={thread.contextUrl || thread.browser?.url || ''} thread={thread} active={i === focus} remoteConfigured={remoteConfigured} onNavigate={navigate} />;
+                    })()}
+                    {!isRoot && HELPER_KINDS.has(kindOf(thread)) && <HelperBar thread={thread} onBoardChange={onBoardChange} />}
                   </div>
                 </div>
               );
