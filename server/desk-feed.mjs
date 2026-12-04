@@ -21,7 +21,17 @@ const FALLBACK_TOPICS = [
   'travel',
 ];
 
-const SKIP = /^(Main_Page|Special:|Wikipedia:|Portal:|File:|Template:|Help:|Talk:|-)$/i;
+// Wikipedia's monthly top list is full of namespace pages (Special:Search,
+// Wikipedia:Featured pictures). Match those as prefixes, not exact titles.
+const SKIP =
+  /^(Main_Page|-|Special:|Wikipedia:|Portal:|File:|Template:|Help:|Talk:|Category:|Draft:|Module:|MediaWiki:|User:|TimedText:|Media:)/i;
+
+export function isDeskTopic(title) {
+  const t = String(title || '').trim();
+  if (!t || t.length < 2 || t.length > 60) return false;
+  if (t.startsWith('.')) return false;
+  return !SKIP.test(t.replace(/ /g, '_'));
+}
 const CACHE_MS = 6 * 60 * 60 * 1000;
 let cache = null;
 
@@ -40,7 +50,7 @@ async function wikiMonthTop(fetchImpl) {
         const data = await res.json();
         const articles = (data.items?.[0]?.articles || [])
           .map((a) => String(a.article || '').replace(/_/g, ' '))
-          .filter((t) => t && !SKIP.test(t.replace(/ /g, '_')) && t.length < 60)
+          .filter(isDeskTopic)
           .slice(0, 15);
         if (articles.length) return articles;
       }

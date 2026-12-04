@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { searchWeb, interleave, groupsByKind, noteQuery, topQueries, wantsVideo, loadPopular } from '../server/web-search.mjs';
-import { popularTopics, getDeskFeed, clearDeskFeedCache } from '../server/desk-feed.mjs';
+import { popularTopics, getDeskFeed, clearDeskFeedCache, isDeskTopic } from '../server/desk-feed.mjs';
 
 function jsonRes(obj, status = 200) {
   return {
@@ -147,6 +147,40 @@ test('with no local keywords the desk uses this month’s Wikipedia top plus HN'
   assert.ok(topics.includes('Love'));
   assert.ok(topics.includes('A new chip'));
   assert.ok(!topics.includes('Main_Page'));
+});
+
+test('desk topics skip Wikipedia namespace pages and dotted junk', async () => {
+  assert.equal(isDeskTopic('Love'), true);
+  assert.equal(isDeskTopic('Jensen Huang'), true);
+  assert.equal(isDeskTopic('Special:Search'), false);
+  assert.equal(isDeskTopic('Wikipedia:Featured pictures'), false);
+  assert.equal(isDeskTopic('.xxx'), false);
+  assert.equal(isDeskTopic('Main_Page'), false);
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    if (u.includes('pageviews/top')) {
+      return jsonRes({
+        items: [{
+          articles: [
+            { article: 'Special:Search' },
+            { article: 'Wikipedia:Featured_pictures' },
+            { article: '.xxx' },
+            { article: 'Jensen_Huang' },
+            { article: 'Love' },
+          ],
+        }],
+      });
+    }
+    if (u.includes('tags=front_page')) return jsonRes({ hits: [] });
+    return jsonRes({}, 404);
+  };
+  const file = path.join(os.tmpdir(), `hop-pop-skip-${Date.now()}.json`);
+  const { topics } = await popularTopics({ env: { OPENHOP_POPULAR_FILE: file }, fetchImpl, file });
+  assert.ok(topics.includes('Love'));
+  assert.ok(topics.includes('Jensen Huang'));
+  assert.ok(!topics.includes('Special:Search'));
+  assert.ok(!topics.includes('Wikipedia:Featured pictures'));
+  assert.ok(!topics.includes('.xxx'));
 });
 
 test('desk falls back to last month when this month’s pageviews are empty', async () => {

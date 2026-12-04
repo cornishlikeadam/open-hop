@@ -120,8 +120,9 @@ export function SearchPane({ thread, onOpenResult, onSearch }) {
         </select>
         <button type="submit" className="btn btn-sm">Go</button>
       </form>
-      {desk.topics.length > 0 && (
+      {(fromDesk || !q.trim()) && desk.topics.length > 0 && (
         <div className="pane-search__desk" aria-label="This month on the desk">
+          <p className="pane-search__desk-label">This month on the desk</p>
           {desk.topics.slice(0, 8).map((topic) => (
             <button
               key={topic}
