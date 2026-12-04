@@ -63,6 +63,9 @@ export async function createSharedBoard(title) {
 export async function searchTheWeb(q, kind) {
   return request(`/api/web-search?q=${encodeURIComponent(q)}${kind ? `&kind=${kind}` : ''}`);
 }
+export async function fetchDeskFeed() {
+  return request('/api/desk-feed');
+}
 export async function runPaneHelper(paneId, question) {
   if (!cachedCsrf) await fetchSession();
   return request(`/api/panes/${encodeURIComponent(paneId)}/helper`, { method: 'POST', body: { question } });

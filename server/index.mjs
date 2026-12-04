@@ -20,7 +20,8 @@ import { loadLocalEnv, detectConfiguredProvider, listOrchestratorEngines } from 
 import { OPENBOT_HARNESSES } from './computer-runtime.mjs';
 import { createRemoteBrowser, releaseRemoteBrowser, remoteBrowserConfigured } from './remote-browser.mjs';
 import { fetchYouTubeMeta } from './tab-ai.mjs';
-import { searchWeb } from './web-search.mjs';
+import { searchWeb, noteQuery, popularFilePath } from './web-search.mjs';
+import { getDeskFeed } from './desk-feed.mjs';
 import { runScreenAwareTabChat } from './tab-ai.mjs';
 import { fetchLiveBrowserPage } from './computer-runtime.mjs';
 import { iceServers } from './rtc-ice.mjs';
@@ -512,7 +513,7 @@ export function createRequestHandler({
     // Personal Pads: this browser's own Pad, keyed by the hop_pad cookie. Room,
     // search, library and session routes never touch a Pad and skip the lookup.
     let store = sharedStore;
-    if (pads && pathname.startsWith('/api/') && !/^\/api\/(rooms|remote|search|web-search|rtc|local-library|youtube|harnesses|ai\/engines|overlay)(\/|$)/.test(pathname)) {
+    if (pads && pathname.startsWith('/api/') && !/^\/api\/(rooms|remote|search|web-search|desk-feed|rtc|local-library|youtube|harnesses|ai\/engines|overlay)(\/|$)/.test(pathname)) {
       const padCookies = [];
       let padId = parseCookies(req.headers.cookie)[PAD_COOKIE];
       // A shared board: "<padId>.<signature>" in X-Hop-Shared opens that Pad instead.
@@ -1251,15 +1252,28 @@ export function createRequestHandler({
         }
       }
 
-      // GET /api/web-search?q=&kind=web|video -> results for a search pane
+      // GET /api/web-search?q=&kind=mix|web|video|shop -> mixed media for a search pane
       if (method === 'GET' && pathname === '/api/web-search') {
         const rate = roomManager.checkAiRateLimit(`search:${req.headers['x-forwarded-for'] || req.socket.remoteAddress}`);
         if (!rate.allowed) return send(res, 429, { error: 'Too many searches at once. Try again shortly.' });
         try {
-          const out = await searchWeb(url.searchParams.get('q'), { kind: url.searchParams.get('kind'), env: process.env, fetchImpl });
+          const q = url.searchParams.get('q');
+          noteQuery(q, popularFilePath());
+          const out = await searchWeb(q, { kind: url.searchParams.get('kind'), env: process.env, fetchImpl });
+          getDeskFeed({ env: process.env, fetchImpl }).catch(() => {});
           return send(res, 200, out);
         } catch (err) {
           return send(res, err.status || 502, { error: err.message });
+        }
+      }
+
+      // GET /api/desk-feed -> last 30 days of popular Pad searches, or this month's top topics
+      if (method === 'GET' && pathname === '/api/desk-feed') {
+        try {
+          const out = await getDeskFeed({ env: process.env, fetchImpl });
+          return send(res, 200, out);
+        } catch (err) {
+          return send(res, err.status || 502, { error: err.message || 'Desk feed is still warming up.' });
         }
       }
 

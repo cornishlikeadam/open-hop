@@ -448,7 +448,7 @@ export default function MultiPaneBoard({
                     {(() => {
                       const kind = kindOf(thread);
                       if (kind === 'facetime') return <PaneVideoChat lobby={lobby} signedIn={signedIn} />;
-                      if (kind === 'search') return <SearchPane thread={thread} onOpenResult={(r) => handleAdd([{ role: r.kind === 'video' ? 'video' : 'browser', url: r.url, title: r.title }])} />;
+                      if (kind === 'search') return <SearchPane thread={thread} onOpenResult={(r) => handleAdd([{ role: r.kind === 'video' ? 'video' : r.kind === 'audio' ? 'audio' : 'browser', url: r.url, title: r.title }])} />;
                       if (kind === 'reader') return <ReaderPane thread={thread} />;
                       if (kind === 'audio') return <AudioPane thread={thread} />;
                       if (kind === 'doc') return <DocPane thread={thread} reports={reports} />;
