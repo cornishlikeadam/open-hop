@@ -2,13 +2,19 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FAMILIES,
+  FAMILY_BOARD_H,
+  FAMILY_BOARD_W,
+  applyFamilyWorld,
   clamp01,
   composePrompt,
   defaultNodes,
+  gatherFamilyWorld,
   nearestBlend,
+  paperViewOf,
   polarToXy,
   promptQueryOf,
   resizeNodes,
+  spreadFamilyWorld,
   xyToPolar,
   nodeFromPointer,
 } from '../src/lib/prompt-map.js';
@@ -93,4 +99,36 @@ test('family boards can be pulled across the whole map, not just a tiny circle',
   const placed = polarToXy({ nx: 0.25, ny: 0.75, angle: 0, radius: 0.4 }, 200, 100, 40);
   assert.equal(placed.x, 100);
   assert.equal(placed.y, 150);
+});
+
+test('family boards live on the pad paper and heat up farther from the seed', () => {
+  const seed = { x: 1185, y: 120, w: 318, h: 266 };
+  const gathered = gatherFamilyWorld(seed, defaultNodes(6));
+  assert.equal(gathered.length, 6);
+  assert.ok(gathered.every((n) => Number.isFinite(n.wx) && Number.isFinite(n.wy)));
+  const around = gathered.every((n) => {
+    const dx = n.wx + FAMILY_BOARD_W / 2 - (seed.x + seed.w / 2);
+    const dy = n.wy + FAMILY_BOARD_H / 2 - (seed.y + seed.h / 2);
+    return Math.hypot(dx, dy) < 320;
+  });
+  assert.equal(around, true);
+
+  const view = { x: 90, y: 120, w: 1048, h: 571 };
+  const spread = spreadFamilyWorld(seed, defaultNodes(6), view);
+  const tone = spread.find((n) => n.family === 'tone');
+  assert.ok(tone.wx < 900, 'stretch places a family board over VIDEO/FOOD, not inside the seed card');
+  const pulled = applyFamilyWorld(tone, 90, 730, seed);
+  assert.ok(pulled.radius > tone.radius, 'pulling away from the seed is hotter');
+  assert.equal(FAMILY_BOARD_W, 220);
+  assert.equal(FAMILY_BOARD_H, 148);
+});
+
+test('paperViewOf is the VIDEO/FOOD cluster, not the prompt seed', () => {
+  const view = paperViewOf([
+    { specimenId: 'youtube-live', x: 455, y: 120, w: 318, h: 266 },
+    { specimenId: 'doordash-utility', x: 455, y: 425, w: 318, h: 266 },
+    { specimenId: 'prompt-engineer', x: 1185, y: 120, w: 318, h: 266 },
+  ]);
+  assert.equal(view.x, 455);
+  assert.ok(view.x + view.w < 1185, 'seed stays out of the paper view');
 });

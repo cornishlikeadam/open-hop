@@ -877,6 +877,66 @@ select {
   padding-bottom: 8px;
 }
 
+.pad-card--prompt-seed {
+  z-index: 22;
+}
+
+.pad-card--prompt-family {
+  z-index: 24;
+  min-width: 220px;
+  cursor: grab;
+}
+
+.pad-card--prompt-family.is-on {
+  border-color: var(--color-ink);
+  box-shadow: var(--shadow-tactile);
+  z-index: 26;
+}
+
+.pad-card--prompt-family .pad-card__viewport {
+  padding: 12px 14px 14px;
+}
+
+.prompt-family__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.prompt-family__body b {
+  font-size: var(--fs-sm);
+  font-weight: 650;
+}
+
+.prompt-family__body p {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+  color: var(--color-ink);
+}
+
+.prompt-family__body small {
+  color: var(--color-muted);
+  font-size: 0.68rem;
+}
+
+.pad-card--prompt-family-tone .pad-card__viewport {
+  background: color-mix(in oklab, var(--color-accent) 12%, var(--color-surface));
+}
+.pad-card--prompt-family-audience .pad-card__viewport {
+  background: var(--color-cobalt-soft);
+}
+.pad-card--prompt-family-format .pad-card__viewport {
+  background: var(--color-peach);
+}
+.pad-card--prompt-family-constraints .pad-card__viewport {
+  background: var(--color-sage-soft);
+}
+.pad-card--prompt-family-wild .pad-card__viewport {
+  background: var(--color-amber-soft);
+}
+
 .pad-card__resize {
   position: absolute;
   right: 2px;
@@ -1004,6 +1064,16 @@ select {
   color: var(--color-muted);
   pointer-events: none;
   white-space: nowrap;
+}
+.prompt-map__hint--seed {
+  position: static;
+  transform: none;
+  left: auto;
+  bottom: auto;
+  white-space: normal;
+  letter-spacing: 0;
+  text-align: left;
+  font-size: var(--fs-xs);
 }
 .prompt-map__node {
   position: absolute;

@@ -86,6 +86,9 @@ function polarDistance(a, b) {
 }
 
 export function nearestBlend(node, nodes, maxDist = 0.38) {
+  if (Number.isFinite(node?.wx) && (nodes || []).some((n) => Number.isFinite(n?.wx))) {
+    return nearestBlendWorld(node, nodes, 240);
+  }
   let best = null;
   let bestD = maxDist;
   for (const other of nodes || []) {
@@ -154,4 +157,117 @@ export function nodeFromPointer(x, y, w, h) {
   const ny = Math.min(1 - padY, Math.max(padY, y / height));
   const polar = xyToPolar(nx * width, ny * height, width / 2, height / 2, Math.hypot(width / 2, height / 2));
   return { nx, ny, ...polar };
+}
+
+/** Family boards live on the Pad paper, same as VIDEO/FOOD. */
+export const FAMILY_BOARD_W = 220;
+export const FAMILY_BOARD_H = 148;
+export const FAMILY_HEAT_SPAN = 820;
+
+function seedCenter(seed) {
+  const w = Number(seed?.w);
+  const h = Number(seed?.h);
+  const sw = Number.isFinite(w) ? w : 318;
+  const sh = Number.isFinite(h) ? h : 266;
+  return {
+    x: (Number(seed?.x) || 0) + sw / 2,
+    y: (Number(seed?.y) || 0) + sh / 2,
+    w: sw,
+    h: sh,
+  };
+}
+
+export function familyCaption(node) {
+  const fam = FAMILIES.find((f) => f.id === node?.family) || FAMILIES[0];
+  return {
+    label: fam.label,
+    hint: fam.hint,
+    rung: rung(fam.id, node?.radius),
+    heat: Math.round(clamp01(node?.radius) * 100),
+  };
+}
+
+export function heatFromSeed(wx, wy, seed, span = FAMILY_HEAT_SPAN) {
+  const c = seedCenter(seed);
+  const fx = wx + FAMILY_BOARD_W / 2;
+  const fy = wy + FAMILY_BOARD_H / 2;
+  const dist = Math.hypot(fx - c.x, fy - c.y);
+  return {
+    radius: clamp01(dist / Math.max(280, span)),
+    angle: Math.atan2(fy - c.y, fx - c.x),
+    wx,
+    wy,
+  };
+}
+
+export function applyFamilyWorld(node, wx, wy, seed) {
+  return { ...node, ...heatFromSeed(wx, wy, seed) };
+}
+
+export function nearestBlendWorld(node, nodes, maxDist = 240) {
+  let best = null;
+  let bestD = maxDist;
+  for (const other of nodes || []) {
+    if (!other || other.id === node.id) continue;
+    if (!Number.isFinite(node.wx) || !Number.isFinite(other.wx)) continue;
+    const d = Math.hypot(node.wx - other.wx, node.wy - other.wy);
+    if (d < bestD) {
+      bestD = d;
+      best = other;
+    }
+  }
+  if (!best) return null;
+  return { other: best, amount: 1 - bestD / maxDist };
+}
+
+export function gatherFamilyWorld(seed, nodes) {
+  const list = nodes?.length ? nodes : defaultNodes(6);
+  const c = seedCenter(seed);
+  const n = list.length;
+  const reach = 250;
+  return list.map((node, i) => {
+    const angle = Number.isFinite(node.angle) ? node.angle : (Math.PI * 2 * i) / n - Math.PI / 2;
+    const wx = Math.round(c.x + Math.cos(angle) * reach - FAMILY_BOARD_W / 2);
+    const wy = Math.round(c.y + Math.sin(angle) * reach - FAMILY_BOARD_H / 2);
+    return applyFamilyWorld({ ...node, angle }, wx, wy, seed);
+  });
+}
+
+export function spreadFamilyWorld(seed, nodes, view) {
+  const list = nodes?.length ? nodes : defaultNodes(6);
+  const n = list.length;
+  const vx = Number(view?.x);
+  const vy = Number(view?.y);
+  const vw = Math.max(420, Number(view?.w) || 1040);
+  const vh = Math.max(320, Number(view?.h) || 620);
+  const cx = (Number.isFinite(vx) ? vx : 90) + vw / 2;
+  const cy = (Number.isFinite(vy) ? vy : 90) + vh / 2;
+  const rx = Math.max(200, vw * 0.34);
+  const ry = Math.max(150, vh * 0.34);
+  return list.map((node, i) => {
+    const angle = Number.isFinite(node.angle) ? node.angle : (Math.PI * 2 * i) / n - Math.PI / 2;
+    const wx = Math.round(cx + Math.cos(angle) * rx - FAMILY_BOARD_W / 2);
+    const wy = Math.round(cy + Math.sin(angle) * ry - FAMILY_BOARD_H / 2);
+    return applyFamilyWorld({ ...node, angle }, wx, wy, seed);
+  });
+}
+
+export function paperViewOf(threads, skipSpecimen = 'prompt-engineer') {
+  const cards = (threads || []).filter((t) => t && t.specimenId !== skipSpecimen && !t.isStrangerCard);
+  if (!cards.length) return { x: 90, y: 90, w: 1048, h: 620 };
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const t of cards) {
+    const x = Number(t.x) || 0;
+    const y = Number(t.y) || 0;
+    const w = Number(t.w);
+    const h = Number(t.h);
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + (Number.isFinite(w) ? w : 318));
+    maxY = Math.max(maxY, y + (Number.isFinite(h) ? h : 266));
+  }
+  return { x: minX, y: minY, w: Math.max(420, maxX - minX), h: Math.max(320, maxY - minY) };
 }

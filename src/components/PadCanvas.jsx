@@ -34,6 +34,17 @@ import PromptEngineer from './PromptEngineer';
 import { pickLiveEmbeds } from '../lib/live-embeds';
 import { normalizeLook } from '../lib/board-looks';
 import {
+  FAMILY_BOARD_H,
+  FAMILY_BOARD_W,
+  applyFamilyWorld,
+  defaultNodes,
+  familyCaption,
+  gatherFamilyWorld,
+  paperViewOf,
+  resizeNodes,
+  spreadFamilyWorld,
+} from '../lib/prompt-map';
+import {
   PAN_MARGIN_X,
   PAN_MARGIN_Y,
   MIN_ZOOM,
@@ -66,7 +77,7 @@ function isYoutubeThread(thread) {
   return Boolean(extractYouTubeId(thread.browser?.url || thread.contextUrl || '') || thread.specimenId === 'youtube-live');
 }
 
-function MiniBrowserPreview({ thread, onSelectHandle, embed = false, promptExpanded, onPromptStretch, onPromptShrink, onPromptDoc, onPromptSeed }) {
+function MiniBrowserPreview({ thread, onSelectHandle, embed = false, promptExpanded, promptNodes, promptActiveId, promptFamilyCount, onPromptStretch, onPromptShrink, onPromptDoc, onPromptSeed, onPromptFamilyCount }) {
   const browser = thread.browser;
   const activeUrl = browser?.url || thread.contextUrl || '';
   const ytId = extractYouTubeId(activeUrl);
@@ -76,10 +87,14 @@ function MiniBrowserPreview({ thread, onSelectHandle, embed = false, promptExpan
       <PromptEngineer
         thread={thread}
         expanded={promptExpanded}
+        nodes={promptNodes}
+        activeId={promptActiveId}
+        familyCount={promptFamilyCount}
         onStretch={onPromptStretch}
         onShrink={onPromptShrink}
         onOpenDoc={onPromptDoc}
         onSeedChange={onPromptSeed}
+        onFamilyCount={onPromptFamilyCount}
       />
     );
   }
@@ -397,6 +412,9 @@ export default function PadCanvas({
   const [hoveredId, setHoveredId] = useState(null);
   const [showOutline, setShowOutline] = useState(false);
   const [promptRoom, setPromptRoom] = useState(null);
+  const [peNodes, setPeNodes] = useState(() => defaultNodes(6));
+  const [peActiveId, setPeActiveId] = useState('tone');
+  const [peSpread, setPeSpread] = useState(false);
   const sizeDragRef = useRef(null);
   const autoPeRef = useRef(false);
   const postPopoverRef = useRef(null);
@@ -518,6 +536,17 @@ export default function PadCanvas({
     for (const t of positionedThreads) map[t.id] = t;
     return map;
   }, [positionedThreads]);
+
+  const peSeed = useMemo(
+    () => positionedThreads.find((t) => t.specimenId === 'prompt-engineer' && !t.isStrangerCard) || null,
+    [positionedThreads],
+  );
+
+  const layoutFamilyBoards = (spread, seed = peSeed, nodes = peNodes) => {
+    if (!seed) return nodes;
+    const view = paperViewOf(positionedThreads);
+    return spread ? spreadFamilyWorld(seed, nodes, view) : gatherFamilyWorld(seed, nodes);
+  };
 
   const toWorld = (clientX, clientY) => {
     const el = stageRef.current;
@@ -651,13 +680,18 @@ export default function PadCanvas({
       const next = clampCardPos(d.origX + dx, d.origY + dy);
       d.x = next.x;
       d.y = next.y;
-      setLocalPos((prev) => ({
-        ...prev,
-        [d.id]: {
-          ...prev[d.id],
-          ...next,
-        },
-      }));
+      if (d.kind === 'family') {
+        const seed = peSeed;
+        setPeNodes((prev) => prev.map((n) => (n.id === d.id && seed ? applyFamilyWorld(n, next.x, next.y, seed) : n)));
+      } else {
+        setLocalPos((prev) => ({
+          ...prev,
+          [d.id]: {
+            ...prev[d.id],
+            ...next,
+          },
+        }));
+      }
     } else if (panRef.current) {
       const p = panRef.current;
       const el = stageRef.current;
@@ -708,7 +742,9 @@ export default function PadCanvas({
       const d = dragRef.current;
       dragRef.current = null;
       setDraggingId(null);
-      if (d.moved) {
+      if (d.kind === 'family') {
+        if (!d.moved) setPeActiveId(d.id);
+      } else if (d.moved) {
         if (d.moved && Number.isFinite(d.x) && Number.isFinite(d.y)) {
           onMoveThreadPos(d.id, d.x, d.y);
         }
@@ -853,6 +889,28 @@ export default function PadCanvas({
     beginViewPan(e, thread.isStrangerCard ? null : thread.id);
   };
 
+  const startFamilyDrag = (e, node) => {
+    if (e.target.closest('button, a, input, textarea, select')) return;
+    stopFling();
+    e.stopPropagation();
+    setPeActiveId(node.id);
+    setDraggingId(`pe-family-${node.id}`);
+    dragRef.current = {
+      id: node.id,
+      kind: 'family',
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: node.wx,
+      origY: node.wy,
+      moved: false,
+    };
+    try {
+      stageRef.current?.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Pointer capture is optional. The move still tracks while the finger stays down.
+    }
+  };
+
   const fitMap = () => {
     const el = stageRef.current;
     if (!positionedThreads.length || !el) {
@@ -870,6 +928,13 @@ export default function PadCanvas({
       minY = Math.min(minY, t.y);
       maxX = Math.max(maxX, t.x + size.w);
       maxY = Math.max(maxY, t.y + size.h);
+    }
+    for (const n of peNodes) {
+      if (!Number.isFinite(n.wx) || !Number.isFinite(n.wy)) continue;
+      minX = Math.min(minX, n.wx);
+      minY = Math.min(minY, n.wy);
+      maxX = Math.max(maxX, n.wx + FAMILY_BOARD_W);
+      maxY = Math.max(maxY, n.wy + FAMILY_BOARD_H);
     }
     const padMargin = embeddedMode ? 44 : 88;
     const mapW = Math.max(400, maxX - minX);
@@ -892,8 +957,13 @@ export default function PadCanvas({
       maxX = Math.max(maxX, (t.x || 0) + size.w + 180);
       maxY = Math.max(maxY, (t.y || 0) + size.h + slack);
     }
+    for (const n of peNodes) {
+      if (!Number.isFinite(n.wx) || !Number.isFinite(n.wy)) continue;
+      maxX = Math.max(maxX, n.wx + FAMILY_BOARD_W + 180);
+      maxY = Math.max(maxY, n.wy + FAMILY_BOARD_H + slack);
+    }
     return { w: maxX, h: maxY };
-  }, [positionedThreads, stageSize.w]);
+  }, [positionedThreads, stageSize.w, peNodes]);
 
   useLayoutEffect(() => {
     const el = stageRef.current;
@@ -970,24 +1040,34 @@ export default function PadCanvas({
     };
   }, []);
 
-  const peStretchSize = () => {
-    const el = stageRef.current;
-    const z = zoom || 1;
-    const vw = (el?.clientWidth || stageSize.w || 1100) / z;
-    const vh = (el?.clientHeight || stageSize.h || 760) / z;
-    return clampCardSize(Math.max(960, vw * 0.9), Math.max(640, vh * 0.86));
+  const spreadPromptFamilies = (seed = peSeed) => {
+    if (!seed) return;
+    setPeSpread(true);
+    setPromptRoom({ id: seed.id, w: CARD_W, h: CARD_H });
+    setPeNodes((prev) => layoutFamilyBoards(true, seed, prev));
+  };
+
+  const gatherPromptFamilies = (seed = peSeed) => {
+    if (!seed) return;
+    setPeSpread(false);
+    setPromptRoom(null);
+    setPeNodes((prev) => layoutFamilyBoards(false, seed, prev));
   };
 
   useEffect(() => {
     if (autoPeRef.current || stageSize.w < 240) return;
-    const pe = threads.find((t) => t.specimenId === 'prompt-engineer' && !t.isStrangerCard);
+    const pe = positionedThreads.find((t) => t.specimenId === 'prompt-engineer' && !t.isStrangerCard);
     if (!pe) return;
     autoPeRef.current = true;
-    const size = peStretchSize();
-    setPromptRoom({ id: pe.id, ...size });
-    setLocalPos((prev) => ({ ...prev, [pe.id]: { ...prev[pe.id], x: pe.x, y: pe.y, ...size } }));
-    onUpdateThread?.(pe.id, size);
-    // Open the map over the paper on first visit so the family boards are actually pullable.
+    const nextSize = { w: CARD_W, h: CARD_H };
+    if ((pe.w || 0) > CARD_W + 40 || (pe.h || 0) > CARD_H + 40) {
+      setLocalPos((prev) => ({ ...prev, [pe.id]: { ...prev[pe.id], x: pe.x, y: pe.y, ...nextSize } }));
+      onUpdateThread?.(pe.id, nextSize);
+    }
+    setPromptRoom(null);
+    setPeSpread(false);
+    setPeNodes(gatherFamilyWorld(pe, defaultNodes(6)));
+    // Family boards start around the seed. Stretch grows them over VIDEO/FOOD.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [threadSignature, stageSize.w]);
 
@@ -1106,6 +1186,24 @@ export default function PadCanvas({
             );
           })}
 
+          {peSeed &&
+            peNodes.map((n) => {
+              if (!Number.isFinite(n.wx) || !Number.isFinite(n.wy)) return null;
+              const size = cardSizeOf(peSeed);
+              const sx = peSeed.x + size.w / 2;
+              const sy = peSeed.y + size.h / 2;
+              const tx = n.wx + FAMILY_BOARD_W / 2;
+              const ty = n.wy + FAMILY_BOARD_H / 2;
+              const active = n.id === peActiveId;
+              return (
+                <path
+                  key={`pe-line-${n.id}`}
+                  d={`M ${sx} ${sy} L ${tx} ${ty}`}
+                  className={`pad-edge-path ${active ? 'pad-edge-path--active' : ''}`}
+                />
+              );
+            })}
+
           {connectSource && cursorWorld && (
             <path
               d={`M ${connectSource.x + cardSizeOf(connectSource).w / 2} ${connectSource.y + cardSizeOf(connectSource).h / 2} Q ${(connectSource.x + cardSizeOf(connectSource).w / 2 + cursorWorld.x) / 2} ${connectSource.y + cardSizeOf(connectSource).h / 2}, ${cursorWorld.x} ${cursorWorld.y}`}
@@ -1180,9 +1278,9 @@ export default function PadCanvas({
           const watching = embeddedIds.has(t.id);
           const kept = pinnedLive.includes(t.id);
           const poster = normalizeLook(boardLooks?.[t.id]);
-          const size = promptRoom?.id === t.id ? { w: promptRoom.w, h: promptRoom.h } : cardSizeOf(t);
+          const size = cardSizeOf(t);
           const isPrompt = t.specimenId === 'prompt-engineer';
-          const isPromptRoom = promptRoom?.id === t.id;
+          const isPromptRoom = isPrompt && peSpread;
           const dotClass = isStopped
             ? 'pad-vm-dot--stopped'
             : waitingCount > 0 || isHumanWheel
@@ -1196,7 +1294,7 @@ export default function PadCanvas({
               key={t.id}
               data-inspect={`pad-card-${t.specimenId || 'tab'}`}
               data-poster={poster}
-              className={`pad-card ${poster !== 'desk' ? `pad-card--poster-${poster}` : ''} ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''} ${searchDimmed ? 'pad-card--dimmed' : ''} ${searchMatch ? 'pad-card--match' : ''} ${t.isStrangerCard ? 'pad-card--stranger' : ''} ${landedThreadId === t.id ? 'pad-card--landed' : ''} ${watching ? 'pad-card--watching' : ''} ${isPromptRoom || (isPrompt && size.w > CARD_W + 40) ? 'pad-card--prompt-room' : ''}`}
+              className={`pad-card ${poster !== 'desk' ? `pad-card--poster-${poster}` : ''} ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''} ${searchDimmed ? 'pad-card--dimmed' : ''} ${searchMatch ? 'pad-card--match' : ''} ${t.isStrangerCard ? 'pad-card--stranger' : ''} ${landedThreadId === t.id ? 'pad-card--landed' : ''} ${watching ? 'pad-card--watching' : ''} ${isPrompt ? 'pad-card--prompt-seed' : ''}`}
               style={{
                 left: t.x,
                 top: t.y,
@@ -1260,21 +1358,21 @@ export default function PadCanvas({
                   thread={t}
                   onSelectHandle={onSelectHandle}
                   embed={watching}
-                  promptExpanded={isPromptRoom || size.w > CARD_W + 40}
-                  onPromptStretch={() => {
-                    const next = peStretchSize();
-                    setPromptRoom({ id: t.id, ...next });
-                    setLocalPos((prev) => ({ ...prev, [t.id]: { ...prev[t.id], x: t.x, y: t.y, ...next } }));
-                    onUpdateThread?.(t.id, next);
-                  }}
-                  onPromptShrink={() => {
-                    setPromptRoom(null);
-                    const next = { w: CARD_W, h: CARD_H };
-                    setLocalPos((prev) => ({ ...prev, [t.id]: { ...prev[t.id], x: t.x, y: t.y, ...next } }));
-                    onUpdateThread?.(t.id, next);
-                  }}
+                  promptExpanded={peSpread}
+                  promptNodes={peNodes}
+                  promptActiveId={peActiveId}
+                  promptFamilyCount={peNodes.length}
+                  onPromptStretch={() => spreadPromptFamilies(t)}
+                  onPromptShrink={() => gatherPromptFamilies(t)}
                   onPromptDoc={onSpawnPromptDoc}
                   onPromptSeed={(id, seed) => onUpdateThread?.(id, { title: `Prompt Engineer · ${seed}`, contextUrl: `hop://prompts?q=${encodeURIComponent(seed)}` })}
+                  onPromptFamilyCount={(n) => {
+                    setPeNodes((prev) => {
+                      const next = resizeNodes(prev, n);
+                      return layoutFamilyBoards(peSpread, t, next);
+                    });
+                    setPeActiveId((id) => (n === 6 && (id === 'stakes' || id === 'voice') ? 'tone' : id));
+                  }}
                 />
               </div>
               {!t.isStrangerCard && (
@@ -1337,27 +1435,18 @@ export default function PadCanvas({
                     <button
                       type="button"
                       className="pad-card__open-btn"
-                      title={isPrompt ? 'Stretch over the Pad' : 'Open the full view'}
+                      title={isPrompt ? 'Spread family boards over the Pad' : 'Open the full view'}
                       onClick={(ev) => {
                         ev.stopPropagation();
                         if (isPrompt) {
-                          if (isPromptRoom) {
-                            setPromptRoom(null);
-                            const next = { w: CARD_W, h: CARD_H };
-                            setLocalPos((prev) => ({ ...prev, [t.id]: { ...prev[t.id], x: t.x, y: t.y, ...next } }));
-                            onUpdateThread?.(t.id, next);
-                          } else {
-                            const next = peStretchSize();
-                            setPromptRoom({ id: t.id, ...next });
-                            setLocalPos((prev) => ({ ...prev, [t.id]: { ...prev[t.id], x: t.x, y: t.y, ...next } }));
-                            onUpdateThread?.(t.id, next);
-                          }
+                          if (peSpread) gatherPromptFamilies(t);
+                          else spreadPromptFamilies(t);
                           return;
                         }
                         onOpenThread(t.id);
                       }}
                     >
-                      {isPrompt ? (isPromptRoom ? 'Shrink' : 'Stretch') : 'Open'} <ArrowUpRight size={12} />
+                      {isPrompt ? (peSpread ? 'Shrink' : 'Stretch') : 'Open'} <ArrowUpRight size={12} />
                     </button>
                   )}
                 </div>
@@ -1365,6 +1454,37 @@ export default function PadCanvas({
             </article>
           );
         })}
+
+        {peSeed &&
+          peNodes.map((n) => {
+            if (!Number.isFinite(n.wx) || !Number.isFinite(n.wy)) return null;
+            const cap = familyCaption(n);
+            const dragging = draggingId === `pe-family-${n.id}`;
+            return (
+              <article
+                key={`pe-family-${n.id}`}
+                data-inspect={`pad-card-prompt-family-${n.family}`}
+                className={`pad-card pad-card--prompt-family pad-card--prompt-family-${n.family} ${n.id === peActiveId ? 'is-on' : ''} ${dragging ? 'pad-card--dragging' : ''}`}
+                style={{ left: n.wx, top: n.wy, width: FAMILY_BOARD_W, height: FAMILY_BOARD_H }}
+                onPointerDown={(e) => startFamilyDrag(e, n)}
+              >
+                <div className="pad-card__bar">
+                  <span className="pad-vm-badge" title={`${cap.label} family board`}>
+                    <i className="pad-vm-dot pad-vm-dot--running" />
+                    {cap.label}
+                  </span>
+                  <span className="pad-card__url">hop://prompts/{n.family}</span>
+                </div>
+                <div className="pad-card__viewport">
+                  <div className="prompt-family__body">
+                    <b>{cap.label}</b>
+                    <p>{cap.rung}</p>
+                    <small>heat {cap.heat} · pull across the paper</small>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
 
         {/* Live Multiplayer Group Cursors (clickable @handle pills) */}
         {showGroupCursors &&
