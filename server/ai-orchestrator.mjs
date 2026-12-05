@@ -55,6 +55,14 @@ export const SPECIALIST_WORKERS = [
     triggers: ['voice', 'stranger', 'facetime', 'friend', 'group', 'party', 'game', 'hangout'],
     systemHint: 'Suggest fun 5-minute group challenges, shared-pad games, or icebreakers for friends or Stranger 3+3 mode.',
   },
+  {
+    id: 'prompt-engineer',
+    name: 'Prompt Engineer',
+    sourcePattern: 'Open Hop · Geometry Composer',
+    triggers: ['prompt', 'seed', 'temperature', 'blend', 'family', 'tone', 'audience'],
+    systemHint:
+      'Help the human read the live prompt on the map. Talk about seed, family, heat (radius), and blend. Do not invent a different topic. Keep language readable by a 15-year-old and still useful to a scientist or an artist.',
+  },
 ];
 
 export function selectSpecialistWorker({ question = '', thread = null }) {
@@ -84,6 +92,9 @@ export function selectSpecialistWorker({ question = '', thread = null }) {
   }
   if (thread?.specimenId === 'hangout-demo') {
     return SPECIALIST_WORKERS.find((w) => w.id === 'hangout-host');
+  }
+  if (thread?.specimenId === 'prompt-engineer') {
+    return SPECIALIST_WORKERS.find((w) => w.id === 'prompt-engineer');
   }
 
   for (const w of SPECIALIST_WORKERS) {

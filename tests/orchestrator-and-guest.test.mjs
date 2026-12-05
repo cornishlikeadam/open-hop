@@ -31,6 +31,7 @@ test('Phase 1 Polish: v3 demo starter pad, guest box spawn without sign-in wall,
     assert.ok(threads.some((t) => t.specimenId === 'youtube-live'));
     assert.ok(threads.some((t) => t.specimenId === 'hangout-demo'));
     assert.ok(threads.some((t) => t.specimenId === 'doordash-utility'));
+    assert.ok(threads.some((t) => t.specimenId === 'prompt-engineer'));
 
     // 2. Guest can spawn a demo box immediately (with CSRF token from /api/session, zero sign-in required)
     const sessRes = await fetch(`${baseUrl}/api/session`);

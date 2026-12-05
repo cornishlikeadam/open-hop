@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createAppServer } from '../server/index.mjs';
 import { PadRegistry } from '../server/pad-registry.mjs';
+import { BoardStore, createSeedState } from '../server/store.mjs';
 
 function sharedDocStore() {
   const objects = new Map();
@@ -58,7 +59,7 @@ function browser(base) {
   };
 }
 
-test('Each browser gets its own Pad that starts with the 6 demo boxes', async () => {
+test('Each browser gets its own Pad that starts with the demo boxes including Prompt Engineer', async () => {
   const { server, base } = await startServer(new PadRegistry({ dir: tmpDir(), docStore: null }));
   try {
     const a = browser(base);
@@ -68,17 +69,31 @@ test('Each browser gets its own Pad that starts with the 6 demo boxes', async ()
     assert.ok(a.jar.get('hop_pad'), 'first visit sets the hop_pad cookie');
     assert.notEqual(a.jar.get('hop_pad'), b.jar.get('hop_pad'));
 
-    assert.equal((await a.get('/api/board')).threads.length, 6);
+    const aStart = await a.get('/api/board');
+    assert.equal(aStart.threads.length, 7);
+    assert.ok(aStart.threads.some((t) => t.specimenId === 'prompt-engineer'));
     const added = await a.post('/api/threads', { laneId: 'lane-open', title: 'Only on A', body: 'x', contextUrl: 'hop://note', specimenId: 'custom-note' });
     assert.equal(added.status, 201);
 
-    assert.equal((await a.get('/api/board')).threads.length, 7, 'A keeps its box');
+    assert.equal((await a.get('/api/board')).threads.length, 8, 'A keeps its box');
     const bBoard = await b.get('/api/board');
-    assert.equal(bBoard.threads.length, 6, 'B never sees A’s box');
+    assert.equal(bBoard.threads.length, 7, 'B never sees A’s box');
     assert.ok(!bBoard.threads.some((t) => t.title === 'Only on A'));
   } finally {
     server.close();
   }
+});
+
+test('Older pads without Prompt Engineer gain the board on hydrate', async () => {
+  const dir = tmpDir();
+  const file = path.join(dir, 'old-pad.json');
+  const seed = createSeedState();
+  seed.threads = seed.threads.filter((t) => t.specimenId !== 'prompt-engineer');
+  seed.links = (seed.links || []).filter((l) => l.to !== 'thr-prompt-engineer');
+  fs.writeFileSync(file, JSON.stringify(seed, null, 2));
+  const store = new BoardStore(file);
+  assert.ok(store.getBoard().threads.some((t) => t.specimenId === 'prompt-engineer'));
+  assert.ok(store.getBoard().links.some((l) => l.to === 'thr-prompt-engineer'));
 });
 
 test('A Pad written on one server instance is read by another', async () => {

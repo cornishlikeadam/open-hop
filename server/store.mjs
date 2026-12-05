@@ -117,6 +117,41 @@ export function createDefaultRoom(now = Date.now()) {
   };
 }
 
+export function createPromptEngineerComputer(now = Date.now()) {
+  const mins = (m) => now - m * 60 * 1000;
+  return {
+    id: 'thr-prompt-engineer',
+    computerId: 'PROMPT',
+    engineLabel: 'Prompt Engineer Map',
+    agentStatus: 'ready',
+    capabilities: ['Seed Map', 'Heat + Blend', 'Open as Doc'],
+    lastAction: 'Type a seed · drag families · Stretch covers VIDEO/FOOD',
+    laneId: 'lane-open',
+    x: 1185,
+    y: 120,
+    title: 'Prompt Engineer · Seed Map',
+    summary: 'A particular board on the Pad. Stretch it over the paper. Drag nodes farther for heat, toward each other to blend.',
+    contextUrl: 'hop://prompts?q=love',
+    specimenId: 'prompt-engineer',
+    state: 'OPEN',
+    pinned: false,
+    starredBy: [],
+    resolutionId: null,
+    author: { id: 'u-open-hop', handle: 'open-hop', role: 'Guide', color: '#c82e23' },
+    createdAt: mins(20),
+    lastReplyAt: mins(2),
+    messages: [
+      {
+        id: 'msg-pe1',
+        author: { id: 'u-open-hop', handle: 'open-hop', role: 'Guide', color: '#c82e23' },
+        body: 'This is the Prompt Engineer. Type a seed, drag Tone / Audience / Format / Constraints / Wild / Length (add Stakes and Voice with **8**), then **Copy** or **Open as doc**.',
+        createdAt: mins(2),
+        reactions: {},
+      },
+    ],
+  };
+}
+
 export function createSeedState() {
   const now = Date.now();
   const mins = (m) => now - m * 60 * 1000;
@@ -181,7 +216,7 @@ export function createSeedState() {
           {
             id: 'msg-1',
             author: { id: 'u-open-hop', handle: 'open-hop', role: 'Guide', color: '#c82e23' },
-            body: 'Welcome to **Open Hop**! Every box on this desk is a live mini-computer you can share with friends. Click **YouTube**, **Hangout**, **Terminal**, or **DoorDash** to try them right now!',
+            body: 'Welcome to **Open Hop**! Every box on this desk is a live mini-computer you can share with friends. Click **YouTube**, **Hangout**, **Prompts**, **Terminal**, or **DoorDash** to try them right now!',
             createdAt: mins(95),
             reactions: {},
           },
@@ -349,6 +384,7 @@ export function createSeedState() {
           },
         ],
       },
+      createPromptEngineerComputer(now),
     ],
     links: [
       { id: 'lnk-1', from: 'thr-lamp-hero', to: 'thr-youtube-demo', label: 'watch' },
@@ -356,6 +392,7 @@ export function createSeedState() {
       { id: 'lnk-3', from: 'thr-lamp-hero', to: 'thr-terminal-demo', label: 'build' },
       { id: 'lnk-4', from: 'thr-youtube-demo', to: 'thr-memory-gate', label: 'lunch' },
       { id: 'lnk-5', from: 'thr-browser-rail', to: 'thr-tokens-v1', label: 'inspo' },
+      { id: 'lnk-6', from: 'thr-lamp-hero', to: 'thr-prompt-engineer', label: 'prompts' },
     ],
     pins: [
       {
@@ -392,6 +429,18 @@ export class BoardStore {
       parsed.room.livePeers = {};
     }
     parsed.threads = (parsed.threads || []).map((t, idx) => normalizeComputer(t, idx));
+    if (
+      !parsed.shared &&
+      parsed.threads.length < MAX_COMPUTERS_PER_PAD &&
+      !parsed.threads.some((t) => t.specimenId === 'prompt-engineer')
+    ) {
+      parsed.threads.push(normalizeComputer(createPromptEngineerComputer(), parsed.threads.length));
+      const hasGuide = parsed.threads.some((t) => t.id === 'thr-lamp-hero');
+      const hasLink = parsed.links.some((l) => l.to === 'thr-prompt-engineer');
+      if (hasGuide && !hasLink) {
+        parsed.links.push({ id: 'lnk-6', from: 'thr-lamp-hero', to: 'thr-prompt-engineer', label: 'prompts' });
+      }
+    }
     return parsed;
   }
 

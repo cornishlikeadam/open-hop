@@ -30,6 +30,7 @@ import {
   ArrowDown,
 } from 'lucide-react';
 import RichText from './RichText';
+import PromptEngineer from './PromptEngineer';
 import { pickLiveEmbeds } from '../lib/live-embeds';
 import { normalizeLook } from '../lib/board-looks';
 import {
@@ -63,10 +64,23 @@ function isYoutubeThread(thread) {
   return Boolean(extractYouTubeId(thread.browser?.url || thread.contextUrl || '') || thread.specimenId === 'youtube-live');
 }
 
-function MiniBrowserPreview({ thread, onSelectHandle, embed = false }) {
+function MiniBrowserPreview({ thread, onSelectHandle, embed = false, promptExpanded, onPromptStretch, onPromptShrink, onPromptDoc, onPromptSeed }) {
   const browser = thread.browser;
   const activeUrl = browser?.url || thread.contextUrl || '';
   const ytId = extractYouTubeId(activeUrl);
+
+  if (thread.specimenId === 'prompt-engineer') {
+    return (
+      <PromptEngineer
+        thread={thread}
+        expanded={promptExpanded}
+        onStretch={onPromptStretch}
+        onShrink={onPromptShrink}
+        onOpenDoc={onPromptDoc}
+        onSeedChange={onPromptSeed}
+      />
+    );
+  }
 
   if (thread.specimenId === 'tutorial-guide') {
     return (
@@ -366,6 +380,8 @@ export default function PadCanvas({
   landedThreadId = null,
   onVotePoll,
   boardLooks = {},
+  onSpawnPromptDoc,
+  onUpdateThread,
 }) {
   const stageRef = useRef(null);
   const [zoom, setZoom] = useState(1);
@@ -376,6 +392,8 @@ export default function PadCanvas({
   const [cursorWorld, setCursorWorld] = useState(null);
   const [hoveredId, setHoveredId] = useState(null);
   const [showOutline, setShowOutline] = useState(false);
+  const [promptRoom, setPromptRoom] = useState(null);
+  const promptResizeRef = useRef(null);
   const postPopoverRef = useRef(null);
   const postBtnRef = useRef(null);
   const voicePopoverRef = useRef(null);
@@ -1107,8 +1125,13 @@ export default function PadCanvas({
               key={t.id}
               data-inspect={`pad-card-${t.specimenId || 'tab'}`}
               data-poster={poster}
-              className={`pad-card ${poster !== 'desk' ? `pad-card--poster-${poster}` : ''} ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''} ${searchDimmed ? 'pad-card--dimmed' : ''} ${searchMatch ? 'pad-card--match' : ''} ${t.isStrangerCard ? 'pad-card--stranger' : ''} ${landedThreadId === t.id ? 'pad-card--landed' : ''} ${watching ? 'pad-card--watching' : ''}`}
-              style={{ left: t.x, top: t.y, width: CARD_W }}
+              className={`pad-card ${poster !== 'desk' ? `pad-card--poster-${poster}` : ''} ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''} ${searchDimmed ? 'pad-card--dimmed' : ''} ${searchMatch ? 'pad-card--match' : ''} ${t.isStrangerCard ? 'pad-card--stranger' : ''} ${landedThreadId === t.id ? 'pad-card--landed' : ''} ${watching ? 'pad-card--watching' : ''} ${promptRoom?.id === t.id ? 'pad-card--prompt-room' : ''}`}
+              style={{
+                left: t.x,
+                top: t.y,
+                width: promptRoom?.id === t.id ? promptRoom.w : CARD_W,
+                height: promptRoom?.id === t.id ? promptRoom.h : undefined,
+              }}
               onPointerDown={(e) => startCardDrag(e, t)}
               onPointerEnter={() => setHoveredId(t.id)}
               onPointerLeave={() => setHoveredId((prev) => (prev === t.id ? null : prev))}
@@ -1162,8 +1185,45 @@ export default function PadCanvas({
 
               {/* Miniature Visual Browser Engine Viewport */}
               <div className="pad-card__viewport">
-                <MiniBrowserPreview thread={t} onSelectHandle={onSelectHandle} embed={watching} />
+                <MiniBrowserPreview
+                  thread={t}
+                  onSelectHandle={onSelectHandle}
+                  embed={watching}
+                  promptExpanded={promptRoom?.id === t.id}
+                  onPromptStretch={() => setPromptRoom({ id: t.id, w: 760, h: 560 })}
+                  onPromptShrink={() => setPromptRoom(null)}
+                  onPromptDoc={onSpawnPromptDoc}
+                  onPromptSeed={(id, seed) => onUpdateThread?.(id, { title: `Prompt Engineer · ${seed}`, contextUrl: `hop://prompts?q=${encodeURIComponent(seed)}` })}
+                />
               </div>
+              {promptRoom?.id === t.id && (
+                <button
+                  type="button"
+                  className="prompt-map__resize"
+                  aria-label="Stretch this prompt board"
+                  onPointerDown={(ev) => {
+                    ev.stopPropagation();
+                    promptResizeRef.current = {
+                      startX: ev.clientX,
+                      startY: ev.clientY,
+                      w: promptRoom.w,
+                      h: promptRoom.h,
+                    };
+                    ev.currentTarget.setPointerCapture?.(ev.pointerId);
+                  }}
+                  onPointerMove={(ev) => {
+                    const start = promptResizeRef.current;
+                    if (!start) return;
+                    const zoomNow = zoom || 1;
+                    const w = Math.min(1100, Math.max(420, start.w + (ev.clientX - start.startX) / zoomNow));
+                    const h = Math.min(820, Math.max(360, start.h + (ev.clientY - start.startY) / zoomNow));
+                    setPromptRoom({ id: t.id, w, h });
+                  }}
+                  onPointerUp={() => {
+                    promptResizeRef.current = null;
+                  }}
+                />
+              )}
 
               {/* Calm Instrument Footer */}
               <div className="pad-card__foot">
@@ -1213,13 +1273,18 @@ export default function PadCanvas({
                     <button
                       type="button"
                       className="pad-card__open-btn"
-                      title="Open the full view"
+                      title={t.specimenId === 'prompt-engineer' ? 'Stretch over the Pad' : 'Open the full view'}
                       onClick={(ev) => {
                         ev.stopPropagation();
+                        if (t.specimenId === 'prompt-engineer') {
+                          if (promptRoom?.id === t.id) setPromptRoom(null);
+                          else setPromptRoom({ id: t.id, w: 760, h: 560 });
+                          return;
+                        }
                         onOpenThread(t.id);
                       }}
                     >
-                      Open <ArrowUpRight size={12} />
+                      {t.specimenId === 'prompt-engineer' ? (promptRoom?.id === t.id ? 'Shrink' : 'Stretch') : 'Open'} <ArrowUpRight size={12} />
                     </button>
                   )}
                 </div>

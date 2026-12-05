@@ -1,7 +1,7 @@
 // One Pad per visitor.
 //
 // Every browser gets a random `hop_pad` cookie, and that id names its own Pad,
-// which starts as the 6-box demo seed. With SUPABASE_SERVICE_ROLE_KEY set, each
+// which starts as the demo seed (Guide, YouTube, Hangout, Terminal, DoorDash, Inspo, Prompt Engineer). With SUPABASE_SERVICE_ROLE_KEY set, each
 // Pad is a private JSON object in the `pads` Storage bucket, so it follows the
 // visitor across server instances; without it, Pads are files under data/pads/.
 import os from 'node:os';
@@ -39,7 +39,7 @@ export class PadRegistry {
     if (store) {
       this.cache.delete(padId);
     } else {
-      // A missing file seeds the 6-box demo Pad.
+      // A missing file seeds the demo Pad, including Prompt Engineer.
       store = new BoardStore(path.join(this.dir, `${padId}.json`));
     }
     this.cache.set(padId, store);

@@ -25,6 +25,7 @@ import {
   BookOpen,
   Cpu,
   FolderOpen,
+  PenLine,
 } from 'lucide-react';
 import {
   fetchSession,
@@ -143,6 +144,15 @@ const PREPARED_DEMOS = [
     body: 'Try Free Voice with live avatars, match 3+3 boards in Stranger Mode, or preview Pro FaceTime bubbles.',
   },
   {
+    id: 'prompts',
+    label: 'Prompts',
+    icon: PenLine,
+    title: 'Prompt Engineer · Seed Map',
+    url: 'hop://prompts?q=love',
+    specimenId: 'prompt-engineer',
+    body: 'Type a seed word. Drag family nodes farther for heat, toward each other to blend. Stretch covers the Pad. Copy or open as a doc.',
+  },
+  {
     id: 'terminal',
     label: 'Terminal',
     icon: Terminal,
@@ -198,7 +208,7 @@ const PREPARED_DEMOS = [
   },
 ];
 
-const QUICK_SPAWN_PRESETS = PREPARED_DEMOS.slice(0, 7);
+const QUICK_SPAWN_PRESETS = PREPARED_DEMOS.slice(0, 8);
 
 function readSavedTheme() {
   try {
@@ -1133,6 +1143,30 @@ export default function App() {
     });
   };
 
+  const handleSpawnPromptDoc = async (_thread, seed, prompt) => {
+    const topic = String(seed || 'prompt').trim().slice(0, 48) || 'prompt';
+    await spawnPresetOrUrl({
+      title: `Prompt · ${topic}`,
+      contextUrl: `hop://prompt-doc?q=${encodeURIComponent(topic)}`,
+      body: prompt,
+      specimenId: 'custom-note',
+      linkLabel: 'prompt doc',
+    });
+  };
+
+  const handleUpdateThread = async (threadId, patch) => {
+    setBoard((prev) => ({
+      ...prev,
+      threads: prev.threads.map((t) => (t.id === threadId ? { ...t, ...patch } : t)),
+    }));
+    try {
+      const res = await updateThread(threadId, patch);
+      setBoard(res.board);
+    } catch {
+      // keep the local seed title so the map still feels live
+    }
+  };
+
   const handleCreateDroppedTab = async (e) => {
     e.preventDefault();
     if (dropBusy) return;
@@ -1928,6 +1962,8 @@ export default function App() {
             revealFocus={revealFocus}
             boardLooks={boardLooks}
             onVotePoll={handleVotePoll}
+            onSpawnPromptDoc={handleSpawnPromptDoc}
+            onUpdateThread={handleUpdateThread}
             onDoubleClickPaper={(x, y) => {
               if (board.threads.length >= (board.maxComputers || 20)) {
                 setNotice(`This pad is full (${board.maxComputers || 20} live boxes max).`);
