@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   FAMILIES,
   FAMILY_BOARD_H,
@@ -121,6 +122,22 @@ test('family boards live on the pad paper and heat up farther from the seed', ()
   assert.ok(pulled.radius > tone.radius, 'pulling away from the seed is hotter');
   assert.equal(FAMILY_BOARD_W, 220);
   assert.equal(FAMILY_BOARD_H, 148);
+});
+
+test('Prompt Engineer families are Pad boards on the paper, never a diagram inside the seed', () => {
+  const pe = readFileSync(new URL('../src/components/PromptEngineer.jsx', import.meta.url), 'utf8');
+  const pad = readFileSync(new URL('../src/components/PadCanvas.jsx', import.meta.url), 'utf8');
+  const store = readFileSync(new URL('../server/store.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(pe, /<svg\b|PromptStage|prompt-stage|prompt-node/);
+  assert.match(pad, /className=\{`pad-card pad-card--prompt-family/);
+  assert.match(pad, /startFamilyDrag/);
+  assert.match(pad, /gatherFamilyWorld/);
+  assert.match(pad, /spreadFamilyWorld/);
+  assert.match(store, /w: 318/);
+  assert.match(store, /h: 266/);
+  const seedBlock = store.slice(store.indexOf('createPromptEngineerComputer'), store.indexOf('createPromptEngineerComputer') + 900);
+  assert.match(seedBlock, /w: 318/);
+  assert.match(seedBlock, /h: 266/);
 });
 
 test('paperViewOf is the VIDEO/FOOD cluster, not the prompt seed', () => {

@@ -92,8 +92,51 @@ Durations `--dur-fast` 140ms and `--dur-base` 220ms, easing `--ease-out`. Dialog
 
 ## 8. Layout and mobile
 
-Desktop header: wordmark, tabs, actions. At 780px and below the tabs move into a menu drawer opened from a Menu button, and the header is one row. Nothing scrolls sideways at 320px, at 200% text size, or with menus and dialogs open. Fixed elements size against the viewport with `100%` of a fixed container or `dvw`, never against their trigger.
+Desktop header: wordmark, tabs, actions. At 780px and below the tabs move into a menu drawer opened from a Menu button, and the header is one row. App chrome, menus and dialogs never spill sideways at 320px, at 200% text size, or while open. The phone Pad (stage width ≤ 820px) always keeps horizontal side-scroll; layout cleanup leaves that axis. Fixed elements size against the viewport with `100%` of a fixed container or `dvw`, never against their trigger.
 
 ## 9. Content
 
 Each screen says what it is in one line and offers one main action. The home line: **"Open Hop is a shared study desk: bring a source, pin it to a map, and work through it with a friend."** Sample people, prices and content are labelled as examples; nothing pretends to be live when it is not.
+
+The named judge is **Jev by TypeSafe**. Never Grok, Groq, or Jeff.
+<!-- 2026-12-04: "No, I didn't say Grok, Jeff. I said Jev By typesafe." -->
+
+## Surfaces
+
+- **Carousel, poster, and marketing surfaces ship with designed images in the same pass as the layout.**
+  Why: the images are the piece.
+  <!-- 2026-12-05: "Bro, you gotta make the images You know what I'm saying you supposed to design everything" -->
+
+- **Visual upgrades keep Open Hop’s Pad, Hangout, and boards and intensify them.**
+  Why: the first carousel landed because it was still this product, louder, then applied to FaceTime and collab.
+  <!-- 2026-12-05: "still keep it like how it is, but just imagine it got upgraded by a super genius designer editor… director's cut" -->
+
+## Spacing & layout
+
+- **The phone Pad always keeps horizontal side-scroll.**
+  Why: sideway scroll is cooler on the phone Pad. Fix redundancies without replacing that axis.
+  <!-- 2026-11-26: "i still wsanted sideway scroll its cooler just fix redundincies" / "i need the layut tto still allow side scroll just on. mobile" -->
+
+## Interaction
+
+- **Every `.pad-card` drags across the visible empty paper, including the pan margin (`PAN_MARGIN_X` 1920, `PAN_MARGIN_Y` 1440). `clampCardPos` never stops a board at the content cluster.**
+  Why: the empty field you can see is usable paper.
+  <!-- 2026-12-04: "if I'm seeing all of that space, I want to be able to pull those out through that space" -->
+
+- **Every Pad board has a `.pad-card__resize` handle. Width and height persist through `updateThread`, clamped by `clampCardSize` (min 240×188, max 2400×1600).**
+  Why: stretching a board bigger or smaller is part of using the paper.
+  <!-- 2026-12-04: "make them bigger or make them smaller" / "stretch them bigger or stretch them smaller" -->
+
+- **Prompt Engineer families are sibling `.pad-card--prompt-family` boards on `.pad-world`. Stretch spreads them over the VIDEO/FOOD cluster (`spreadFamilyWorld` + `paperViewOf`). Shrink gathers them around the seed (`gatherFamilyWorld`). The seed stays `CARD_W`×`CARD_H` (318×266) with class `pad-card--prompt-seed`. Never draw family chips, SVG nodes, or a `.prompt-stage` inside the seed card.**
+  Why: boards on the paper pull. A diagram inside a card is a picture.
+  <!-- 2026-12-04: "there's no boards inside of it, nothing you could pull" / "the map grows over" / "It's literally just a picture" -->
+
+- **The Pad search engine bar stays as it is unless the user names it.** Mixed, keyless search is already the product. Do not restyle, replace, or retarget that bar while working on the Pad or Prompt Engineer.
+  Why: search is a different surface from Pad boards.
+  <!-- standing: do not change the search engine bar -->
+
+## Copy
+
+- **The judge is Jev by TypeSafe.**
+  Why: that is the name.
+  <!-- 2026-12-04: "I said Jev By typesafe" -->
