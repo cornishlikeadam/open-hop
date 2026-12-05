@@ -5,10 +5,10 @@ import {
   composePrompt,
   defaultNodes,
   nearestBlend,
+  nodeFromPointer,
   polarToXy,
   promptQueryOf,
   resizeNodes,
-  xyToPolar,
 } from '../lib/prompt-map.js';
 
 export default function PromptEngineer({
@@ -36,37 +36,32 @@ export default function PromptEngineer({
   const prompt = useMemo(() => composePrompt({ seed, node: active, nodes }), [seed, active, nodes]);
   const blend = nearestBlend(active, nodes);
 
-  const layout = () => {
-    const el = stageRef.current;
-    const w = el?.clientWidth || 280;
-    const h = el?.clientHeight || 180;
-    const cx = w / 2;
-    const cy = h / 2;
-    const reach = Math.min(cx, cy) - (expanded ? 54 : 36);
-    return { w, h, cx, cy, reach };
-  };
-
   const onPointerDownNode = (e, id) => {
     e.stopPropagation();
     e.preventDefault();
     setActiveId(id);
+    dragRef.current = { id, pointerId: e.pointerId };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    moveNode(e, id);
+  };
+
+  const moveNode = (e, id) => {
+    const dragId = id || dragRef.current?.id;
+    if (!dragId) return;
+    if (dragRef.current?.pointerId != null && e.pointerId !== dragRef.current.pointerId) return;
     const bounds = stageRef.current?.getBoundingClientRect();
     if (!bounds) return;
-    dragRef.current = { id, bounds };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    const next = nodeFromPointer(e.clientX - bounds.left, e.clientY - bounds.top, bounds.width, bounds.height);
+    setNodes((prev) => prev.map((n) => (n.id === dragId ? { ...n, ...next } : n)));
   };
 
-  const onPointerMove = (e) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const { cx, cy } = layout();
-    const x = e.clientX - drag.bounds.left;
-    const y = e.clientY - drag.bounds.top;
-    const polar = xyToPolar(x, y, cx, cy);
-    setNodes((prev) => prev.map((n) => (n.id === drag.id ? { ...n, ...polar } : n)));
+  const onPointerMoveNode = (e) => {
+    if (!dragRef.current) return;
+    moveNode(e);
   };
 
-  const onPointerUp = () => {
+  const onPointerUpNode = (e) => {
+    if (dragRef.current?.pointerId != null && e.pointerId !== dragRef.current.pointerId) return;
     dragRef.current = null;
   };
 
@@ -133,14 +128,16 @@ export default function PromptEngineer({
         )}
       </div>
 
-      <div
-        className="prompt-map__stage"
-        ref={stageRef}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={onPointerUp}
-      >
-        <PromptStage nodes={nodes} activeId={activeId} expanded={expanded} onPointerDownNode={onPointerDownNode} />
+      <div className="prompt-map__stage">
+        <PromptStage
+          stageRef={stageRef}
+          nodes={nodes}
+          activeId={activeId}
+          expanded={expanded}
+          onPointerDownNode={onPointerDownNode}
+          onPointerMoveNode={onPointerMoveNode}
+          onPointerUpNode={onPointerUpNode}
+        />
       </div>
 
       <div className="prompt-map__read">
@@ -162,7 +159,7 @@ export default function PromptEngineer({
   );
 }
 
-function PromptStage({ nodes, activeId, expanded, onPointerDownNode }) {
+function PromptStage({ stageRef, nodes, activeId, expanded, onPointerDownNode, onPointerMoveNode, onPointerUpNode }) {
   const host = useRef(null);
   const [box, setBox] = useState({ cx: 140, cy: 90, reach: 70, w: 280, h: 180 });
 
@@ -183,7 +180,13 @@ function PromptStage({ nodes, activeId, expanded, onPointerDownNode }) {
   }, [expanded]);
 
   return (
-    <div className="prompt-map__canvas" ref={host}>
+    <div
+      className="prompt-map__canvas"
+      ref={(el) => {
+        host.current = el;
+        if (stageRef) stageRef.current = el;
+      }}
+    >
       <svg width="100%" height="100%" viewBox={`0 0 ${box.w} ${box.h}`} aria-hidden="true">
         {nodes.map((n) => {
           const p = polarToXy(n, box.cx, box.cy, box.reach);
@@ -203,6 +206,7 @@ function PromptStage({ nodes, activeId, expanded, onPointerDownNode }) {
       <span className="prompt-map__core-label" style={{ left: box.cx, top: box.cy }}>
         seed
       </span>
+      <span className="prompt-map__hint">Pull a family board across this map</span>
       {nodes.map((n) => {
         const p = polarToXy(n, box.cx, box.cy, box.reach);
         const fam = FAMILIES.find((f) => f.id === n.family);
@@ -213,10 +217,17 @@ function PromptStage({ nodes, activeId, expanded, onPointerDownNode }) {
             className={`prompt-map__node prompt-map__node--${n.family} ${n.id === activeId ? 'is-on' : ''}`}
             style={{ left: p.x, top: p.y }}
             onPointerDown={(e) => onPointerDownNode(e, n.id)}
-            aria-label={`${fam?.label || n.family}, heat ${Math.round(n.radius * 100)}`}
+            onPointerMove={onPointerMoveNode}
+            onPointerUp={onPointerUpNode}
+            onPointerCancel={onPointerUpNode}
+            aria-label={`${fam?.label || n.family} board, heat ${Math.round(n.radius * 100)}. Pull this board across the map.`}
           >
+            <span className="prompt-map__node-bar">
+              <i />
+              board
+            </span>
             <b>{fam?.label || n.id}</b>
-            <small>{Math.round(n.radius * 100)}</small>
+            <small>heat {Math.round(n.radius * 100)}</small>
           </button>
         );
       })}

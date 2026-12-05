@@ -34,7 +34,15 @@ export function defaultNodes(count = 6) {
   const n = Math.min(8, Math.max(6, count | 0));
   return FAMILIES.slice(0, n).map((f, i) => {
     const angle = (Math.PI * 2 * i) / n - Math.PI / 2;
-    return { id: f.id, family: f.id, angle, radius: 0.42 };
+    const radius = 0.42;
+    return {
+      id: f.id,
+      family: f.id,
+      angle,
+      radius,
+      nx: 0.5 + Math.cos(angle) * 0.28,
+      ny: 0.5 + Math.sin(angle) * 0.28,
+    };
   });
 }
 
@@ -42,7 +50,14 @@ export function resizeNodes(nodes, count) {
   const next = defaultNodes(count);
   return next.map((node) => {
     const old = (nodes || []).find((p) => p.id === node.id);
-    return old ? { ...node, radius: clamp01(old.radius), angle: old.angle } : node;
+    if (!old) return node;
+    return {
+      ...node,
+      radius: clamp01(old.radius),
+      angle: old.angle,
+      nx: Number.isFinite(old.nx) ? clamp01(old.nx) : node.nx,
+      ny: Number.isFinite(old.ny) ? clamp01(old.ny) : node.ny,
+    };
   });
 }
 
@@ -113,15 +128,30 @@ export function composePrompt({ seed, node, nodes }) {
   ].join('\n');
 }
 
-export function xyToPolar(x, y, cx, cy) {
+export function xyToPolar(x, y, cx, cy, maxR) {
   const dx = x - cx;
   const dy = y - cy;
-  const radius = clamp01(Math.hypot(dx, dy) / Math.max(40, Math.min(cx, cy) * 0.92));
+  const span = Math.max(40, maxR || Math.min(cx, cy) * 0.92);
+  const radius = clamp01(Math.hypot(dx, dy) / span);
   const angle = Math.atan2(dy, dx);
   return { radius, angle };
 }
 
 export function polarToXy(node, cx, cy, reach) {
+  if (Number.isFinite(node?.nx) && Number.isFinite(node?.ny)) {
+    return { x: cx * 2 * clamp01(node.nx), y: cy * 2 * clamp01(node.ny) };
+  }
   const r = clamp01(node.radius) * reach;
   return { x: cx + Math.cos(node.angle) * r, y: cy + Math.sin(node.angle) * r };
+}
+
+export function nodeFromPointer(x, y, w, h) {
+  const width = Math.max(1, w);
+  const height = Math.max(1, h);
+  const padX = Math.min(0.16, 74 / width);
+  const padY = Math.min(0.16, 48 / height);
+  const nx = Math.min(1 - padX, Math.max(padX, x / width));
+  const ny = Math.min(1 - padY, Math.max(padY, y / height));
+  const polar = xyToPolar(nx * width, ny * height, width / 2, height / 2, Math.hypot(width / 2, height / 2));
+  return { nx, ny, ...polar };
 }

@@ -8,6 +8,38 @@ export const MAX_ZOOM = 1.5;
 export const FIT_MIN_ZOOM = 0.55;
 export const FIT_MAX_ZOOM = 1.04;
 
+export const CARD_W = 318;
+export const CARD_H = 266;
+export const MIN_CARD_W = 240;
+export const MAX_CARD_W = 2400;
+export const MIN_CARD_H = 188;
+export const MAX_CARD_H = 1600;
+
+export function clampCardPos(x, y) {
+  return {
+    x: Math.max(-PAN_MARGIN_X + 48, Math.round(Number(x) || 0)),
+    y: Math.max(-PAN_MARGIN_Y + 48, Math.round(Number(y) || 0)),
+  };
+}
+
+export function clampCardSize(w, h) {
+  const width = Number(w);
+  const height = Number(h);
+  return {
+    w: Math.max(MIN_CARD_W, Math.min(MAX_CARD_W, Math.round(Number.isFinite(width) ? width : CARD_W))),
+    h: Math.max(MIN_CARD_H, Math.min(MAX_CARD_H, Math.round(Number.isFinite(height) ? height : CARD_H))),
+  };
+}
+
+export function cardSizeOf(thread) {
+  const w = Number(thread?.w);
+  const h = Number(thread?.h);
+  return {
+    w: Number.isFinite(w) ? Math.max(MIN_CARD_W, Math.min(MAX_CARD_W, w)) : CARD_W,
+    h: Number.isFinite(h) ? Math.max(MIN_CARD_H, Math.min(MAX_CARD_H, h)) : CARD_H,
+  };
+}
+
 const SHIFT_START = 420;
 const SHIFT_FULL = 1100;
 
@@ -61,10 +93,13 @@ export function cardBounds(threads, cardW, cardH) {
   for (const t of threads) {
     const x = Number(t.x) || 0;
     const y = Number(t.y) || 0;
+    const size = cardSizeOf(t);
+    const w = size.w || cardW;
+    const h = size.h || cardH;
     minX = Math.min(minX, x);
     minY = Math.min(minY, y);
-    maxX = Math.max(maxX, x + cardW);
-    maxY = Math.max(maxY, y + cardH);
+    maxX = Math.max(maxX, x + w);
+    maxY = Math.max(maxY, y + h);
   }
   if (!Number.isFinite(minX)) return null;
   return { minX, minY, maxX, maxY };

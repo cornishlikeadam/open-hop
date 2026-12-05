@@ -5,12 +5,16 @@ import {
   PAN_MARGIN_Y,
   MIN_ZOOM,
   FIT_MIN_ZOOM,
+  CARD_W,
+  CARD_H,
   scrollSize,
   clampZoom,
   clampFitZoom,
   viewCenterWorld,
   fieldShift,
   cardBounds,
+  clampCardPos,
+  clampCardSize,
 } from '../src/lib/pad-field.js';
 import { sanitizeLooks, withLook, normalizeLook } from '../src/lib/board-looks.js';
 
@@ -59,6 +63,26 @@ test('view center accounts for the margin around the world', () => {
   const center = viewCenterWorld(PAN_MARGIN_X, PAN_MARGIN_Y, 400, 300, 1);
   assert.equal(center.x, 200);
   assert.equal(center.y, 150);
+});
+
+test('a card can be pulled into the empty paper and stretched', () => {
+  const left = clampCardPos(-400, -200);
+  assert.equal(left.x, -400);
+  assert.equal(left.y, -200);
+  const tooFar = clampCardPos(-PAN_MARGIN_X, -PAN_MARGIN_Y);
+  assert.equal(tooFar.x, -PAN_MARGIN_X + 48);
+  assert.equal(tooFar.y, -PAN_MARGIN_Y + 48);
+  const grown = clampCardSize(900, 520);
+  assert.equal(grown.w, 900);
+  assert.equal(grown.h, 520);
+  const huge = clampCardSize(4000, 3000);
+  assert.equal(huge.w, 2400);
+  assert.equal(huge.h, 1600);
+  const tiny = clampCardSize(40, 40);
+  assert.equal(tiny.w, 240);
+  assert.equal(tiny.h, 188);
+  assert.equal(CARD_W, 318);
+  assert.equal(CARD_H, 266);
 });
 
 test('a poster is stored per board and unknown looks fall back to desk', () => {

@@ -38,16 +38,18 @@ import {
   PAN_MARGIN_Y,
   MIN_ZOOM,
   MAX_ZOOM,
+  CARD_W,
+  CARD_H,
   scrollSize,
   clampZoom,
   clampFitZoom,
   viewCenterWorld,
   fieldShift,
   cardBounds,
+  clampCardPos,
+  clampCardSize,
+  cardSizeOf,
 } from '../lib/pad-field';
-
-const CARD_W = 318;
-const CARD_H = 266;
 
 function cleanHost(url) {
   if (!url) return 'vm://open-hop';
@@ -310,10 +312,12 @@ function MiniBrowserPreview({ thread, onSelectHandle, embed = false, promptExpan
  * anchoring cleanly on the side facing the partner card.
  */
 function buildCurve(a, b) {
-  const ax = (a.x ?? 0) + CARD_W / 2;
-  const ay = (a.y ?? 0) + CARD_H / 2;
-  const bx = (b.x ?? 0) + CARD_W / 2;
-  const by = (b.y ?? 0) + CARD_H / 2;
+  const aSize = cardSizeOf(a);
+  const bSize = cardSizeOf(b);
+  const ax = (a.x ?? 0) + aSize.w / 2;
+  const ay = (a.y ?? 0) + aSize.h / 2;
+  const bx = (b.x ?? 0) + bSize.w / 2;
+  const by = (b.y ?? 0) + bSize.h / 2;
   const dx = bx - ax;
   const dy = by - ay;
 
@@ -323,11 +327,11 @@ function buildCurve(a, b) {
   let ty = by;
 
   if (Math.abs(dx) >= Math.abs(dy) * 0.75) {
-    sx = dx >= 0 ? a.x + CARD_W : a.x;
-    tx = dx >= 0 ? b.x : b.x + CARD_W;
+    sx = dx >= 0 ? a.x + aSize.w : a.x;
+    tx = dx >= 0 ? b.x : b.x + bSize.w;
   } else {
-    sy = dy >= 0 ? a.y + CARD_H : a.y;
-    ty = dy >= 0 ? b.y : b.y + CARD_H;
+    sy = dy >= 0 ? a.y + aSize.h : a.y;
+    ty = dy >= 0 ? b.y : b.y + bSize.h;
   }
 
   const c1x = sx + (tx - sx) * 0.45;
@@ -393,7 +397,8 @@ export default function PadCanvas({
   const [hoveredId, setHoveredId] = useState(null);
   const [showOutline, setShowOutline] = useState(false);
   const [promptRoom, setPromptRoom] = useState(null);
-  const promptResizeRef = useRef(null);
+  const sizeDragRef = useRef(null);
+  const autoPeRef = useRef(false);
   const postPopoverRef = useRef(null);
   const postBtnRef = useRef(null);
   const voicePopoverRef = useRef(null);
@@ -500,8 +505,10 @@ export default function PadCanvas({
       return {
         ...t,
         isStrangerCard: false,
-        x: override ? override.x : Number.isFinite(t.x) ? t.x : 140 + (idx % 3) * 380,
-        y: override ? override.y : Number.isFinite(t.y) ? t.y : 140 + Math.floor(idx / 3) * 290,
+        x: override && Number.isFinite(override.x) ? override.x : Number.isFinite(t.x) ? t.x : 140 + (idx % 3) * 380,
+        y: override && Number.isFinite(override.y) ? override.y : Number.isFinite(t.y) ? t.y : 140 + Math.floor(idx / 3) * 290,
+        w: override && Number.isFinite(override.w) ? override.w : t.w,
+        h: override && Number.isFinite(override.h) ? override.h : t.h,
       };
     });
   }, [threads, localPos, strangerActive, strangerMyIds, strangerPeer]);
@@ -641,11 +648,14 @@ export default function PadCanvas({
       const dx = (e.clientX - d.startX) / zoom;
       const dy = (e.clientY - d.startY) / zoom;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) d.moved = true;
+      const next = clampCardPos(d.origX + dx, d.origY + dy);
+      d.x = next.x;
+      d.y = next.y;
       setLocalPos((prev) => ({
         ...prev,
         [d.id]: {
-          x: Math.max(0, Math.round(d.origX + dx)),
-          y: Math.max(0, Math.round(d.origY + dy)),
+          ...prev[d.id],
+          ...next,
         },
       }));
     } else if (panRef.current) {
@@ -699,8 +709,9 @@ export default function PadCanvas({
       dragRef.current = null;
       setDraggingId(null);
       if (d.moved) {
-        const finalPos = localPos[d.id];
-        if (finalPos) onMoveThreadPos(d.id, finalPos.x, finalPos.y);
+        if (d.moved && Number.isFinite(d.x) && Number.isFinite(d.y)) {
+          onMoveThreadPos(d.id, d.x, d.y);
+        }
       } else {
         noteCardTap(threadById[d.id]);
       }
@@ -762,7 +773,8 @@ export default function PadCanvas({
 
   const focusNodeInView = (thread) => {
     if (!thread) return;
-    scrollToWorld(thread.x + CARD_W / 2, thread.y + CARD_H / 2);
+    const size = cardSizeOf(thread);
+    scrollToWorld(thread.x + size.w / 2, thread.y + size.h / 2);
   };
 
   const outlineDrawerRef = useRef(null);
@@ -809,7 +821,7 @@ export default function PadCanvas({
   };
 
   const startCardDrag = (e, thread) => {
-    if (e.target.closest('button, a, input, textarea, select')) return;
+    if (e.target.closest('button, a, input, textarea, select, .pad-card__resize, .prompt-map')) return;
     if (connectFromId && !thread.isStrangerCard) {
       e.stopPropagation();
       if (connectFromId !== thread.id) {
@@ -819,7 +831,7 @@ export default function PadCanvas({
       setCursorWorld(null);
       return;
     }
-    if (!thread.isStrangerCard && e.target.closest('.pad-card__bar')) {
+    if (!thread.isStrangerCard) {
       stopFling();
       e.stopPropagation();
       setDraggingId(thread.id);
@@ -853,10 +865,11 @@ export default function PadCanvas({
     let maxX = -Infinity;
     let maxY = -Infinity;
     for (const t of positionedThreads) {
+      const size = cardSizeOf(t);
       minX = Math.min(minX, t.x);
       minY = Math.min(minY, t.y);
-      maxX = Math.max(maxX, t.x + CARD_W);
-      maxY = Math.max(maxY, t.y + CARD_H);
+      maxX = Math.max(maxX, t.x + size.w);
+      maxY = Math.max(maxY, t.y + size.h);
     }
     const padMargin = embeddedMode ? 44 : 88;
     const mapW = Math.max(400, maxX - minX);
@@ -875,8 +888,9 @@ export default function PadCanvas({
     // below the last card lets that card scroll up above the bar.
     const slack = stageSize.w > 0 && stageSize.w <= 820 ? 520 : 180;
     for (const t of positionedThreads) {
-      maxX = Math.max(maxX, (t.x || 0) + CARD_W + 180);
-      maxY = Math.max(maxY, (t.y || 0) + CARD_H + slack);
+      const size = cardSizeOf(t);
+      maxX = Math.max(maxX, (t.x || 0) + size.w + 180);
+      maxY = Math.max(maxY, (t.y || 0) + size.h + slack);
     }
     return { w: maxX, h: maxY };
   }, [positionedThreads, stageSize.w]);
@@ -899,10 +913,11 @@ export default function PadCanvas({
     let maxX = -Infinity;
     let maxY = -Infinity;
     for (const t of positionedThreads) {
+      const size = cardSizeOf(t);
       minX = Math.min(minX, t.x);
       minY = Math.min(minY, t.y);
-      maxX = Math.max(maxX, t.x + CARD_W);
-      maxY = Math.max(maxY, t.y + CARD_H);
+      maxX = Math.max(maxX, t.x + size.w);
+      maxY = Math.max(maxY, t.y + size.h);
     }
     scrollToWorld((minX + maxX) / 2, (minY + maxY) / 2, zoom, {
       x: el.clientWidth / 2,
@@ -955,6 +970,59 @@ export default function PadCanvas({
     };
   }, []);
 
+  const peStretchSize = () => {
+    const el = stageRef.current;
+    const z = zoom || 1;
+    const vw = (el?.clientWidth || stageSize.w || 1100) / z;
+    const vh = (el?.clientHeight || stageSize.h || 760) / z;
+    return clampCardSize(Math.max(960, vw * 0.9), Math.max(640, vh * 0.86));
+  };
+
+  useEffect(() => {
+    if (autoPeRef.current || stageSize.w < 240) return;
+    const pe = threads.find((t) => t.specimenId === 'prompt-engineer' && !t.isStrangerCard);
+    if (!pe) return;
+    autoPeRef.current = true;
+    const size = peStretchSize();
+    setPromptRoom({ id: pe.id, ...size });
+    setLocalPos((prev) => ({ ...prev, [pe.id]: { ...prev[pe.id], x: pe.x, y: pe.y, ...size } }));
+    onUpdateThread?.(pe.id, size);
+    // Open the map over the paper on first visit so the family boards are actually pullable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [threadSignature, stageSize.w]);
+
+  const beginCardResize = (e, thread) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const current = promptRoom?.id === thread.id ? { w: promptRoom.w, h: promptRoom.h } : cardSizeOf(thread);
+    sizeDragRef.current = {
+      id: thread.id,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      w: current.w,
+      h: current.h,
+      pe: thread.specimenId === 'prompt-engineer',
+    };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+
+  const onCardResizeMove = (e) => {
+    const start = sizeDragRef.current;
+    if (!start || e.pointerId !== start.pointerId) return;
+    const next = clampCardSize(start.w + (e.clientX - start.startX) / (zoom || 1), start.h + (e.clientY - start.startY) / (zoom || 1));
+    start.next = next;
+    if (start.pe) setPromptRoom({ id: start.id, ...next });
+    setLocalPos((prev) => ({ ...prev, [start.id]: { ...prev[start.id], ...next } }));
+  };
+
+  const onCardResizeUp = (e) => {
+    const start = sizeDragRef.current;
+    if (!start || (e.pointerId != null && e.pointerId !== start.pointerId)) return;
+    sizeDragRef.current = null;
+    if (start.next) onUpdateThread?.(start.id, start.next);
+  };
+
   const embeddedIds = useMemo(() => {
     const ids = pickLiveEmbeds({
       threads: positionedThreads.map((t) => ({
@@ -1000,7 +1068,7 @@ export default function PadCanvas({
         onScroll={(e) => setViewOrigin({ x: e.currentTarget.scrollLeft, y: e.currentTarget.scrollTop })}
         onDoubleClick={handleStageDoubleClick}
         onKeyDown={handleStageKeyDown}
-        aria-label="Visual Mind-Map Browser Pad. Drag or scroll in any direction, including sideways. The paper shifts once you leave the boards. Arrow keys scroll, plus or minus zoom, 0 fits. Tap a video to keep it playing here. Double-tap or Open for the full view. Drag a card by its top bar. Up to six videos play at once."
+        aria-label="Visual Mind-Map Browser Pad. Grab a board anywhere and pull it across the empty paper. Stretch it from the bottom-right corner. Arrow keys scroll, plus or minus zoom, 0 fits. Tap a video to keep it playing here. Double-tap or Open for the full view."
       >
       <div
         className="pad-scroll-size"
@@ -1040,7 +1108,7 @@ export default function PadCanvas({
 
           {connectSource && cursorWorld && (
             <path
-              d={`M ${connectSource.x + CARD_W / 2} ${connectSource.y + CARD_H / 2} Q ${(connectSource.x + CARD_W / 2 + cursorWorld.x) / 2} ${connectSource.y + CARD_H / 2}, ${cursorWorld.x} ${cursorWorld.y}`}
+              d={`M ${connectSource.x + cardSizeOf(connectSource).w / 2} ${connectSource.y + cardSizeOf(connectSource).h / 2} Q ${(connectSource.x + cardSizeOf(connectSource).w / 2 + cursorWorld.x) / 2} ${connectSource.y + cardSizeOf(connectSource).h / 2}, ${cursorWorld.x} ${cursorWorld.y}`}
               className="pad-edge-draft"
             />
           )}
@@ -1112,6 +1180,9 @@ export default function PadCanvas({
           const watching = embeddedIds.has(t.id);
           const kept = pinnedLive.includes(t.id);
           const poster = normalizeLook(boardLooks?.[t.id]);
+          const size = promptRoom?.id === t.id ? { w: promptRoom.w, h: promptRoom.h } : cardSizeOf(t);
+          const isPrompt = t.specimenId === 'prompt-engineer';
+          const isPromptRoom = promptRoom?.id === t.id;
           const dotClass = isStopped
             ? 'pad-vm-dot--stopped'
             : waitingCount > 0 || isHumanWheel
@@ -1125,12 +1196,12 @@ export default function PadCanvas({
               key={t.id}
               data-inspect={`pad-card-${t.specimenId || 'tab'}`}
               data-poster={poster}
-              className={`pad-card ${poster !== 'desk' ? `pad-card--poster-${poster}` : ''} ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''} ${searchDimmed ? 'pad-card--dimmed' : ''} ${searchMatch ? 'pad-card--match' : ''} ${t.isStrangerCard ? 'pad-card--stranger' : ''} ${landedThreadId === t.id ? 'pad-card--landed' : ''} ${watching ? 'pad-card--watching' : ''} ${promptRoom?.id === t.id ? 'pad-card--prompt-room' : ''}`}
+              className={`pad-card ${poster !== 'desk' ? `pad-card--poster-${poster}` : ''} ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''} ${searchDimmed ? 'pad-card--dimmed' : ''} ${searchMatch ? 'pad-card--match' : ''} ${t.isStrangerCard ? 'pad-card--stranger' : ''} ${landedThreadId === t.id ? 'pad-card--landed' : ''} ${watching ? 'pad-card--watching' : ''} ${isPromptRoom || (isPrompt && size.w > CARD_W + 40) ? 'pad-card--prompt-room' : ''}`}
               style={{
                 left: t.x,
                 top: t.y,
-                width: promptRoom?.id === t.id ? promptRoom.w : CARD_W,
-                height: promptRoom?.id === t.id ? promptRoom.h : undefined,
+                width: size.w,
+                height: size.h,
               }}
               onPointerDown={(e) => startCardDrag(e, t)}
               onPointerEnter={() => setHoveredId(t.id)}
@@ -1189,39 +1260,32 @@ export default function PadCanvas({
                   thread={t}
                   onSelectHandle={onSelectHandle}
                   embed={watching}
-                  promptExpanded={promptRoom?.id === t.id}
-                  onPromptStretch={() => setPromptRoom({ id: t.id, w: 760, h: 560 })}
-                  onPromptShrink={() => setPromptRoom(null)}
+                  promptExpanded={isPromptRoom || size.w > CARD_W + 40}
+                  onPromptStretch={() => {
+                    const next = peStretchSize();
+                    setPromptRoom({ id: t.id, ...next });
+                    setLocalPos((prev) => ({ ...prev, [t.id]: { ...prev[t.id], x: t.x, y: t.y, ...next } }));
+                    onUpdateThread?.(t.id, next);
+                  }}
+                  onPromptShrink={() => {
+                    setPromptRoom(null);
+                    const next = { w: CARD_W, h: CARD_H };
+                    setLocalPos((prev) => ({ ...prev, [t.id]: { ...prev[t.id], x: t.x, y: t.y, ...next } }));
+                    onUpdateThread?.(t.id, next);
+                  }}
                   onPromptDoc={onSpawnPromptDoc}
                   onPromptSeed={(id, seed) => onUpdateThread?.(id, { title: `Prompt Engineer · ${seed}`, contextUrl: `hop://prompts?q=${encodeURIComponent(seed)}` })}
                 />
               </div>
-              {promptRoom?.id === t.id && (
+              {!t.isStrangerCard && (
                 <button
                   type="button"
-                  className="prompt-map__resize"
-                  aria-label="Stretch this prompt board"
-                  onPointerDown={(ev) => {
-                    ev.stopPropagation();
-                    promptResizeRef.current = {
-                      startX: ev.clientX,
-                      startY: ev.clientY,
-                      w: promptRoom.w,
-                      h: promptRoom.h,
-                    };
-                    ev.currentTarget.setPointerCapture?.(ev.pointerId);
-                  }}
-                  onPointerMove={(ev) => {
-                    const start = promptResizeRef.current;
-                    if (!start) return;
-                    const zoomNow = zoom || 1;
-                    const w = Math.min(1100, Math.max(420, start.w + (ev.clientX - start.startX) / zoomNow));
-                    const h = Math.min(820, Math.max(360, start.h + (ev.clientY - start.startY) / zoomNow));
-                    setPromptRoom({ id: t.id, w, h });
-                  }}
-                  onPointerUp={() => {
-                    promptResizeRef.current = null;
-                  }}
+                  className="pad-card__resize"
+                  aria-label={`Stretch ${t.title} bigger or smaller`}
+                  onPointerDown={(ev) => beginCardResize(ev, t)}
+                  onPointerMove={onCardResizeMove}
+                  onPointerUp={onCardResizeUp}
+                  onPointerCancel={onCardResizeUp}
                 />
               )}
 
@@ -1273,18 +1337,27 @@ export default function PadCanvas({
                     <button
                       type="button"
                       className="pad-card__open-btn"
-                      title={t.specimenId === 'prompt-engineer' ? 'Stretch over the Pad' : 'Open the full view'}
+                      title={isPrompt ? 'Stretch over the Pad' : 'Open the full view'}
                       onClick={(ev) => {
                         ev.stopPropagation();
-                        if (t.specimenId === 'prompt-engineer') {
-                          if (promptRoom?.id === t.id) setPromptRoom(null);
-                          else setPromptRoom({ id: t.id, w: 760, h: 560 });
+                        if (isPrompt) {
+                          if (isPromptRoom) {
+                            setPromptRoom(null);
+                            const next = { w: CARD_W, h: CARD_H };
+                            setLocalPos((prev) => ({ ...prev, [t.id]: { ...prev[t.id], x: t.x, y: t.y, ...next } }));
+                            onUpdateThread?.(t.id, next);
+                          } else {
+                            const next = peStretchSize();
+                            setPromptRoom({ id: t.id, ...next });
+                            setLocalPos((prev) => ({ ...prev, [t.id]: { ...prev[t.id], x: t.x, y: t.y, ...next } }));
+                            onUpdateThread?.(t.id, next);
+                          }
                           return;
                         }
                         onOpenThread(t.id);
                       }}
                     >
-                      {t.specimenId === 'prompt-engineer' ? (promptRoom?.id === t.id ? 'Shrink' : 'Stretch') : 'Open'} <ArrowUpRight size={12} />
+                      {isPrompt ? (isPromptRoom ? 'Shrink' : 'Stretch') : 'Open'} <ArrowUpRight size={12} />
                     </button>
                   )}
                 </div>

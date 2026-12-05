@@ -10,6 +10,7 @@ import {
   promptQueryOf,
   resizeNodes,
   xyToPolar,
+  nodeFromPointer,
 } from '../src/lib/prompt-map.js';
 
 test('six or eight family nodes sit around the seed', () => {
@@ -80,4 +81,16 @@ test('polar math clamps radius and round-trips a point on the stage', () => {
   const xy = polarToXy({ angle: 0, radius: 1 }, 100, 100, 40);
   assert.equal(xy.x, 140);
   assert.equal(xy.y, 100);
+});
+
+test('family boards can be pulled across the whole map, not just a tiny circle', () => {
+  const six = defaultNodes(6);
+  assert.ok(six.every((n) => Number.isFinite(n.nx) && Number.isFinite(n.ny)));
+  const corner = nodeFromPointer(900, 20, 920, 640);
+  assert.ok(corner.nx > 0.8);
+  assert.ok(corner.ny < 0.2);
+  assert.ok(corner.radius > 0.7);
+  const placed = polarToXy({ nx: 0.25, ny: 0.75, angle: 0, radius: 0.4 }, 200, 100, 40);
+  assert.equal(placed.x, 100);
+  assert.equal(placed.y, 150);
 });

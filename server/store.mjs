@@ -129,6 +129,8 @@ export function createPromptEngineerComputer(now = Date.now()) {
     laneId: 'lane-open',
     x: 1185,
     y: 120,
+    w: 980,
+    h: 640,
     title: 'Prompt Engineer · Seed Map',
     summary: 'A particular board on the Pad. Stretch it over the paper. Drag nodes farther for heat, toward each other to blend.',
     contextUrl: 'hop://prompts?q=love',
@@ -659,6 +661,12 @@ export class BoardStore {
     }
     if (Number.isFinite(Number(patch.y))) {
       thread.y = Math.round(Number(patch.y));
+    }
+    if (Number.isFinite(Number(patch.w))) {
+      thread.w = Math.round(Number(patch.w));
+    }
+    if (Number.isFinite(Number(patch.h))) {
+      thread.h = Math.round(Number(patch.h));
     }
     if (patch.state === 'OPEN' || patch.state === 'RESOLVED') {
       thread.state = patch.state;
