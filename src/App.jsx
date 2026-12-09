@@ -80,6 +80,7 @@ import TaskRunsPanel from './components/TaskRunsPanel';
 import StrangerModePanel from './components/StrangerModePanel';
 import StudyRoomWorkspace from './components/StudyRoomWorkspace';
 import DesignOverlay, { clearTokensFromRoot } from './components/DesignOverlay';
+import ExploreView from './components/ExploreView';
 import { loadBoardLooks, saveBoardLooks, withLook } from './lib/board-looks';
 import NativeDialog from './components/NativeDialog';
 import NavDrawer from './components/NavDrawer';
@@ -233,6 +234,9 @@ function readSavedByok() {
 export default function App() {
   const initialStudyUrl = useMemo(() => readUrlStudyParams(), []);
   const [activeTab, setActiveTab] = useState(() => (initialStudyUrl.active ? 'study' : 'pad')); // 'pad' | 'study' | 'profiles' | 'lab' | 'about'
+  const [exploreOpen, setExploreOpen] = useState(false); // full-screen Explore data browser over the pad
+  const openExplore = useCallback(() => setExploreOpen(true), []);
+  const closeExplore = useCallback(() => setExploreOpen(false), []);
   const [studyRoomParams, setStudyRoomParams] = useState(() => ({
     roomId: initialStudyUrl.roomId,
     inviteToken: initialStudyUrl.inviteToken,
@@ -1473,7 +1477,7 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <div
         data-theme={theme}
-        className={`hop-shell ${isPadMode ? 'hop-shell--pad' : 'hop-shell--scroll'} ${bunnyEffects.glow2700k ? 'hop-shell--bunny-glow' : ''}`}
+        className={`hop-shell ${isPadMode ? 'hop-shell--pad' : 'hop-shell--scroll'} ${bunnyEffects.glow2700k ? 'hop-shell--bunny-glow' : ''} ${exploreOpen ? 'hop-shell--explore' : ''}`}
       >
         <a className="skip-link" href="#main">
           Skip to content
@@ -1592,6 +1596,16 @@ export default function App() {
             >
               <ListTree size={13} />
               <span>Runs</span>
+            </button>
+
+            <button
+              type="button"
+              className="top-mode-pill"
+              onClick={openExplore}
+              title="Explore the data: measurements, math and furniture calculators over the pad"
+            >
+              <Compass size={13} />
+              <span>Explore</span>
             </button>
 
             <div className="together-menu">
@@ -1894,7 +1908,7 @@ export default function App() {
                 className="btn"
                 onClick={() => {
                   dismissPadIntro();
-                  document.querySelector('.pad-scroller')?.focus();
+                  openExplore();
                 }}
               >
                 <Compass size={15} /> Explore the Pad
@@ -2354,6 +2368,9 @@ export default function App() {
           onChangeBoardLook={changeBoardLook}
           onPostVariantThread={handlePostVariantThread}
         />
+
+        {/* Explore: data browser over the pad, full screen, global tab bar hidden */}
+        {exploreOpen && <ExploreView onClose={closeExplore} />}
       </div>
     </MotionConfig>
   );

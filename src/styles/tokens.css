@@ -10,6 +10,10 @@
   --pop-yellow: #eab308;
   --pop-cobalt: #2563eb;
   --pop-mint: #22c55e;
+  --pop-orange: #f7931a;
+  --pop-amber: #e9b44c;
+  --ink-soft: #a89e8b;
+  --line-soft: rgba(245, 239, 226, 0.16);
   --arcade-grad: linear-gradient(var(--color-accent), var(--color-accent));
 
   /* Surface & Ink Hierarchy */
