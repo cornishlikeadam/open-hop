@@ -682,6 +682,10 @@ export async function removePane(threadId) {
   return data;
 }
 
+export async function fetchCallIceServers() {
+  return request('/api/rtc/ice', { method: 'POST' });
+}
+
 export async function fetchRemoteStatus() {
   return request('/api/remote/status');
 }

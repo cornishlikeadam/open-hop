@@ -1277,8 +1277,14 @@ export function createRequestHandler({
         }
       }
 
-      // GET /api/rtc/ice -> STUN plus TURN relay servers for video calls
-      if (method === 'GET' && pathname === '/api/rtc/ice') {
+      // POST /api/rtc/ice -> temporary ICE credentials for an Open Hop visitor.
+      if (method === 'POST' && pathname === '/api/rtc/ice') {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const rate = roomManager.checkAiRateLimit(`rtc-ice:${req.headers['x-forwarded-for'] || req.socket.remoteAddress}`);
+        if (!rate.allowed) {
+          return send(res, 429, { error: 'Too many relay requests. Try again shortly.' }, [], { 'Retry-After': String(rate.retryAfterSec) });
+        }
         return send(res, 200, { iceServers: await iceServers({ env: process.env, fetchImpl }) });
       }
 
