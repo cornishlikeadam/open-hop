@@ -7578,3 +7578,26 @@ select {
 @media (prefers-reduced-motion: reduce) {
   .explore-shell > * { transition: none !important; }
 }
+
+/* Explore command layer: terminal-style, plain-language commands */
+.explore-command { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line-soft); }
+.explore-command__prompt { font-family: var(--font-mono, 'DM Mono', monospace); color: var(--pop-orange); flex: none; }
+.explore-command__input { flex: 1 1 auto; min-width: 0; background: rgba(245, 239, 226, 0.06); border: 1px solid var(--line-soft); color: var(--clay-cream); border-radius: var(--radius-sm); padding: 8px 10px; font-family: var(--font-mono, 'DM Mono', monospace); font-size: var(--fs-sm); }
+.explore-command__input:focus-visible { outline: 2px solid var(--pop-orange); outline-offset: 2px; }
+
+.explore-command__out { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line-soft); font-size: var(--fs-sm); }
+.explore-command__title { margin: 0 0 4px; font-size: var(--fs-xs); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft); }
+.explore-command__lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.explore-command__lines li { color: var(--clay-cream); }
+.explore-command__error { margin: 0; color: var(--color-accent-strong); }
+.explore-command__hint { margin: 4px 0 0; color: var(--ink-soft); font-size: var(--fs-xs); }
+
+.explore-command__help { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.explore-command__help li { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: var(--fs-xs); }
+.explore-command__help code { color: var(--pop-orange); font-family: var(--font-mono, 'DM Mono', monospace); }
+.explore-command__help span { color: var(--ink-soft); }
+
+@media (max-width: 560px) {
+  .explore-command { padding: var(--space-3); }
+  .explore-command__prompt { display: none; }
+}

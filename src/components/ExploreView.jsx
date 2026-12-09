@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Compass, Ruler, Sofa, FlaskConical } from 'lucide-react';
 import { boxMath, bmrTdee, furnitureFit } from '../lib/explore-math';
+import { runExploreCommand } from '../lib/explore-commands';
 
 const EASE_OUT = [0.22, 1, 0.36, 1];
 
@@ -34,11 +35,19 @@ function Derivation({ children }) {
 }
 
 /* ---------- Measure: room and box math ---------- */
-function MeasureCard() {
+function MeasureCard({ prefill = null }) {
   const [lengthCm, setLengthCm] = useState('400');
   const [widthCm, setWidthCm] = useState('300');
   const [depthCm, setDepthCm] = useState('40');
   const r = boxMath({ lengthCm, widthCm, depthCm });
+
+  useEffect(() => {
+    if (!prefill?.value) return;
+    const v = prefill.value;
+    if (v.lengthCm != null) setLengthCm(String(v.lengthCm));
+    if (v.widthCm != null) setWidthCm(String(v.widthCm));
+    if (v.depthCm != null) setDepthCm(String(v.depthCm));
+  }, [prefill?.seq]);
 
   return (
     <article className="explore-card">
@@ -104,13 +113,23 @@ function MeasureCard() {
 }
 
 /* ---------- Compute: real equation (Mifflin–St Jeor) ---------- */
-function ComputeCard() {
+function ComputeCard({ prefill = null }) {
   const [weightKg, setWeightKg] = useState('70');
   const [heightCm, setHeightCm] = useState('175');
   const [age, setAge] = useState('30');
   const [sex, setSex] = useState('male');
   const [activity, setActivity] = useState('moderate');
   const r = bmrTdee({ weightKg, heightCm, age, sex, activity });
+
+  useEffect(() => {
+    if (!prefill?.value) return;
+    const v = prefill.value;
+    if (v.weightKg != null) setWeightKg(String(v.weightKg));
+    if (v.heightCm != null) setHeightCm(String(v.heightCm));
+    if (v.age != null) setAge(String(v.age));
+    if (v.sex === 'male' || v.sex === 'female') setSex(v.sex);
+    if (v.activity) setActivity(v.activity);
+  }, [prefill?.seq]);
 
   return (
     <article className="explore-card">
@@ -189,7 +208,7 @@ function ComputeCard() {
 }
 
 /* ---------- Fit: furniture fit ---------- */
-function FitCard() {
+function FitCard({ prefill = null }) {
   const [fW, setFW] = useState('120');
   const [fD, setFD] = useState('60');
   const [fH, setFH] = useState('45');
@@ -199,6 +218,19 @@ function FitCard() {
   const [rH, setRH] = useState('200');
   const [marginCm, setMarginCm] = useState('0');
   const fit = furnitureFit({ furniture: { widthCm: fW, depthCm: fD, heightCm: fH }, room: { lengthCm: rL, widthCm: rW, depthCm: rD, heightCm: rH }, marginCm });
+
+  useEffect(() => {
+    if (!prefill?.value) return;
+    const v = prefill.value;
+    if (v.furniture?.widthCm != null) setFW(String(v.furniture.widthCm));
+    if (v.furniture?.depthCm != null) setFD(String(v.furniture.depthCm));
+    if (v.furniture?.heightCm != null) setFH(String(v.furniture.heightCm));
+    if (v.room?.lengthCm != null) setRL(String(v.room.lengthCm));
+    if (v.room?.widthCm != null) setRW(String(v.room.widthCm));
+    if (v.room?.depthCm != null) setRD(String(v.room.depthCm));
+    if (v.room?.heightCm != null) setRH(String(v.room.heightCm));
+    if (v.marginCm != null) setMarginCm(String(v.marginCm));
+  }, [prefill?.seq]);
 
   return (
     <article className="explore-card">
@@ -260,7 +292,103 @@ function FitCard() {
 }
 
 /* ---------- Explore view ---------- */
+function scrollToSection(elementId) {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  let reduced = false;
+  try {
+    reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    reduced = false;
+  }
+  el.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+}
+
+function outputFor(result) {
+  if (!result.ok) {
+    return { kind: 'error', error: result.error, hint: result.hint };
+  }
+  if (result.kind === 'help') {
+    return { kind: 'help', title: 'Commands', commands: result.data.commands };
+  }
+  if (result.kind === 'measure') {
+    const d = result.data;
+    return {
+      kind: 'measure',
+      title: 'Room math',
+      lines: [
+        `Floor area ${d.areaM2Rounded} m²`,
+        `Wall perimeter ${d.perimeterCmRounded} cm`,
+        `Space ${d.volumeM3Rounded} m³`,
+      ],
+    };
+  }
+  if (result.kind === 'fit') {
+    const d = result.data;
+    return {
+      kind: 'fit',
+      title: 'Furniture fit',
+      lines: d.fits
+        ? ['Fits. Clearance checks pass.']
+        : [`Doesn't fit. ${d.shortfallCm} cm short on one bound.`],
+      ok: d.fits,
+    };
+  }
+  if (result.kind === 'energy') {
+    const d = result.data;
+    return {
+      kind: 'energy',
+      title: 'Energy needs',
+      lines: [
+        `Basal ${d.bmrKcal} kcal/day`,
+        `Total ${d.tdeeKcal} kcal/day`,
+        ...(result.params?.sex === 'unknown' ? ['Assuming female; add `male` or `female`.'] : []),
+      ],
+    };
+  }
+  if (result.kind === 'scroll') return { kind: 'scroll', title: `Scrolled to ${result.params.target}` };
+  return null;
+}
+
 export default function ExploreView({ onClose }) {
+  const [commandInput, setCommandInput] = useState('');
+  const [commandOut, setCommandOut] = useState(null);
+  const [prefillMeasure, setPrefillMeasure] = useState(null);
+  const [prefillCompute, setPrefillCompute] = useState(null);
+  const [prefillFit, setPrefillFit] = useState(null);
+  const [prefillSeq, setPrefillSeq] = useState(0);
+
+  function handleCommand(raw) {
+    const result = runExploreCommand(raw);
+    if (!result.ok) {
+      setCommandOut({ kind: 'error', error: result.error, hint: result.hint });
+      return;
+    }
+    if (result.kind === 'clear') {
+      setCommandOut(null);
+      return;
+    }
+    if (result.kind === 'close') {
+      onClose?.();
+      return;
+    }
+    const seq = prefillSeq + 1;
+    setPrefillSeq(seq);
+    if (result.kind === 'measure') {
+      setPrefillMeasure({ seq, value: result.params });
+      scrollToSection('explore-group-measure');
+    } else if (result.kind === 'fit') {
+      setPrefillFit({ seq, value: result.params });
+      scrollToSection('explore-group-fit');
+    } else if (result.kind === 'energy') {
+      setPrefillCompute({ seq, value: result.params });
+      scrollToSection('explore-group-compute');
+    } else if (result.kind === 'scroll') {
+      scrollToSection(result.data.elementId);
+    }
+    setCommandOut(outputFor(result));
+  }
+
   return (
     <div className="explore-shell" role="region" aria-label="Explore data functions">
       <header className="explore-topbar">
@@ -271,6 +399,64 @@ export default function ExploreView({ onClose }) {
           <Compass size={14} /> Explore
         </span>
       </header>
+
+      <form
+        className="explore-command"
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleCommand(commandInput);
+        }}
+      >
+        <span className="explore-command__prompt" aria-hidden="true">
+          &gt;
+        </span>
+        <input
+          type="text"
+          className="explore-command__input"
+          aria-label="Command"
+          placeholder="Try `measure 400 300 40` · `fit 120 60 45 in 200 100 80 200` · `energy 70 175 30` · `help`"
+          value={commandInput}
+          onChange={(e) => setCommandInput(e.target.value)}
+        />
+        <button type="submit" className="btn btn-sm">
+          Run
+        </button>
+      </form>
+
+      {commandOut && (
+        <div className="explore-command__out" role="status" aria-live="polite">
+          {commandOut.kind === 'error' ? (
+            <>
+              <p className="explore-command__error">{commandOut.error}</p>
+              {commandOut.hint && <p className="explore-command__hint">{commandOut.hint}</p>}
+            </>
+          ) : commandOut.kind === 'help' ? (
+            <>
+              <p className="explore-command__title">{commandOut.title}</p>
+              <ul className="explore-command__help">
+                {commandOut.commands.map((c) => (
+                  <li key={c.form}>
+                    <code>{c.form}</code>
+                    <span>{c.what}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : commandOut.kind === 'scroll' ? (
+            <p className="explore-command__title">{commandOut.title}</p>
+          ) : (
+            <>
+              <p className="explore-command__title">{commandOut.title}</p>
+              <ul className="explore-command__lines">
+                {(commandOut.lines || []).map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+
       <div className="explore-body">
         <motion.div
           className="explore-group"
@@ -279,7 +465,7 @@ export default function ExploreView({ onClose }) {
           variants={{ hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE_OUT } } }}
         >
           <Section id="measure" icon={Ruler} title="Measure" blurb="Real numbers, real arithmetic.">
-            <MeasureCard />
+            <MeasureCard prefill={prefillMeasure} />
           </Section>
         </motion.div>
 
@@ -290,7 +476,7 @@ export default function ExploreView({ onClose }) {
           variants={{ hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE_OUT, delay: 0.06 } } }}
         >
           <Section id="compute" icon={FlaskConical} title="Compute" blurb="Published equations, live.">
-            <ComputeCard />
+            <ComputeCard prefill={prefillCompute} />
           </Section>
         </motion.div>
 
@@ -301,7 +487,7 @@ export default function ExploreView({ onClose }) {
           variants={{ hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE_OUT, delay: 0.12 } } }}
         >
           <Section id="fit" icon={Sofa} title="Fit" blurb="Clearance-checked, honestly.">
-            <FitCard />
+            <FitCard prefill={prefillFit} />
           </Section>
         </motion.div>
       </div>
