@@ -23,6 +23,12 @@ Everything below is in the working tree of `open-hop` on top of `6654d9e`. Nothi
 - `src/styles/study-room.css` — `.first-win`, one primary button (single accent), stacks at ≤560px.
 - **Honesty fix in the same slice:** the video the room ships with is now `isStarter` and no longer counts as "Pinned a source". Before this, a brand-new room showed `Pinned a source: Done` in the recap without the viewer doing anything. Legacy rooms are matched by shape (`isStarterNode` fallback), so saved rooms are not double-counted either.
 
+### Explore — data browser over the pad (new this pass)
+- `src/components/ExploreView.jsx` + `src/lib/explore-math.js` + `src/lib/explore-math.test.mjs` + `src/App.jsx` wiring.
+- Full-screen `.explore-shell` (background `--color-media-black`, ink/amber text) with global tab bar hidden via `hop-shell--explore`.
+- Three function groups: **Measure** (room box math), **Compute** (Mifflin–St Jeor BMR/TDEE), **Fit** (furniture clearance) — each a live calculator, custom SVG diagram, plain results, derivation drawer.
+- Palette: Bitcoin orange `--pop-orange` + Zcash-like amber `--pop-amber` (tokens added), ink-soft/line-soft tokens.
+
 ### Ranking rule, enforced twice
 - Recaps count **sources pinned, notes saved, checklist steps done, messages sent**. Room population is reported but never ranked or counted as work.
 - `rankRuns` orders `done` before `running`, `waiting`, `stopped`, `blocked`, `failed`, then newest-first inside a status.
