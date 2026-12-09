@@ -218,7 +218,8 @@ function FitCard({ prefill = null }) {
   const [rD, setRD] = useState('80');
   const [rH, setRH] = useState('200');
   const [marginCm, setMarginCm] = useState('0');
-  const fit = furnitureFit({ furniture: { widthCm: fW, depthCm: fD, heightCm: fH }, room: { lengthCm: rL, widthCm: rW, depthCm: rD, heightCm: rH }, marginCm });
+  const [rotationDeg, setRotationDeg] = useState('0');
+  const fit = furnitureFit({ furniture: { widthCm: fW, depthCm: fD, heightCm: fH }, room: { lengthCm: rL, widthCm: rW, depthCm: rD, heightCm: rH }, marginCm, rotationDeg });
 
   useEffect(() => {
     if (!prefill?.value) return;
@@ -231,6 +232,7 @@ function FitCard({ prefill = null }) {
     if (v.room?.depthCm != null) setRD(String(v.room.depthCm));
     if (v.room?.heightCm != null) setRH(String(v.room.heightCm));
     if (v.marginCm != null) setMarginCm(String(v.marginCm));
+    if (v.rotationDeg != null) setRotationDeg(String(v.rotationDeg));
   }, [prefill?.seq]);
 
   return (
@@ -260,11 +262,25 @@ function FitCard({ prefill = null }) {
         <span>Clearance · cm</span>
         <input className="field-input" type="number" min="0" value={marginCm} onChange={(e) => setMarginCm(e.target.value)} />
       </label>
+      <label className="explore-field explore-field--inline">
+        <span>Reorient · degrees</span>
+        <input className="field-input" type="number" value={rotationDeg} onChange={(e) => setRotationDeg(e.target.value)} aria-label="Furniture reorientation in degrees" />
+      </label>
 
       {fit.valid && (
         <svg className="explore-diagram" viewBox="0 0 220 120" role="img" aria-label="Furniture fit diagram">
           <rect x="10" y="10" width="180" height="90" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <rect x="40" y="30" width={Number(fit.f.w) + fit.marginCm} height={Number(fit.f.d)} fill="none" stroke="currentColor" strokeWidth="1" strokeDasharray="4 3" />
+          <rect
+            x="40"
+            y="30"
+            width={Number(fit.f.w) || 40}
+            height={Number(fit.f.d) || 30}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1"
+            strokeDasharray="4 3"
+            transform={`rotate(${Number(rotationDeg) || 0} ${40 + (Number(fit.f.w) || 40) / 2} ${30 + (Number(fit.f.d) || 30) / 2})`}
+          />
           <text x="10" y="105" className="explore-diagram__label">
             {fit.fits ? 'clear' : `short ${fit.shortfallCm} cm`}
           </text>

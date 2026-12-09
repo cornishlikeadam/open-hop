@@ -44,17 +44,42 @@ export function bmrTdee({ weightKg, heightCm, age, sex = 'unknown', activity = '
 }
 
 /**
- * Furniture fit: axis-aligned bounding box overlap check with a clearance
- * margin (cm). Real arithmetic, real inputs.
+ * Furniture fit: bounding box overlap check with a clearance margin (cm).
+ * Real arithmetic, real inputs. `rotationDeg` rotates the furniture on the
+ * floor (yaw); the check uses the axis-aligned bounding box of the rotated
+ * rectangle, plus clearance. Rotation accuracy is stated, not overclaimed.
  */
-export function furnitureFit({ furniture = {}, room = {}, marginCm = 0 } = {}) {
+export function furnitureFit({ furniture = {}, room = {}, marginCm = 0, rotationDeg = 0 } = {}) {
   const f = { w: Number(furniture.widthCm), d: Number(furniture.depthCm), h: Number(furniture.heightCm) };
   const r = { l: Number(room.lengthCm), w: Number(room.widthCm), d: Number(room.depthCm) };
   const roomH = Number(room.heightCm);
-  const valid = [f.w, f.d, f.h, r.l, r.w, r.d, roomH].every((n) => Number.isFinite(n) && n > 0);
-  const fits = valid && f.w + marginCm <= r.l && f.d + marginCm <= r.w && f.h <= roomH;
-  const shortfallCm = valid && !fits
-    ? Math.max(f.w + marginCm - r.l, f.d + marginCm - r.w, f.h - roomH)
-    : 0;
-  return { valid, fits, f, r, marginCm, shortfallCm };
+  const margin = Number.isFinite(Number(marginCm)) ? Math.max(0, Number(marginCm)) : 0;
+  const rotation = Number.isFinite(Number(rotationDeg)) ? Number(rotationDeg) : 0;
+  const valid =
+    [f.w, f.d, f.h, r.l, r.w, r.d, roomH].every((n) => Number.isFinite(n) && n > 0);
+
+  const theta = (rotation * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(theta));
+  const sin = Math.abs(Math.sin(theta));
+  const effectiveWidthCm = f.w * cos + f.d * sin; // axis-aligned bounding width after yaw
+  const effectiveDepthCm = f.w * sin + f.d * cos; // axis-aligned bounding depth after yaw
+
+  const fits = valid && effectiveWidthCm + margin <= r.l && effectiveDepthCm + margin <= r.w && f.h <= roomH;
+  const shortfallCm =
+    valid && !fits
+      ? Math.max(effectiveWidthCm + margin - r.l, effectiveDepthCm + margin - r.w, f.h - roomH, 0)
+      : 0;
+  return {
+    valid,
+    fits,
+    f,
+    r,
+    marginCm: margin,
+    rotationDeg: rotation,
+    effectiveWidthCm,
+    effectiveDepthCm,
+    shortfallCm,
+    // Honest scope: this checks an axis-aligned bounding box, not full
+    // rotated-rectangle collision against walls or other items.
+  };
 }

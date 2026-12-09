@@ -91,3 +91,20 @@ test('rooms lists created rooms; release parses room + activity, keeps wording c
   assert.equal(runExploreCommand('release cellular to').ok, false);
   assert.equal(runExploreCommand('release to What is ATP?').ok, false);
 });
+
+test('fit accepts optional rotation (reorientation) in degrees; rotated check reports shortfall', () => {
+  const square = runExploreCommand('fit 120 60 45 in 200 100 80 200 rot 90');
+  assert.equal(square.ok, true);
+  assert.equal(square.params.rotationDeg, 90);
+  // 120 wide + 60 deep at 90° → swapped extents; still fits in 200x100? 60+0<=200 120+0... needs width 120<=100? 
+  // effectiveWidth=60 effectiveDepth=120; check against room 200x100 → shortfall on depth.
+  assert.equal(square.data.rotationDeg, 90);
+  assert.equal(square.data.fits, false);
+  assert.ok(square.data.shortfallCm > 0);
+
+  const flat = runExploreCommand('fit 60 120 45 in 200 100 80 200 rot 90');
+  // rotate a 60x120 footprint 90° to make it 120x60
+  assert.equal(flat.ok, true);
+  assert.ok(Math.abs(flat.data.effectiveWidthCm - 120) < 1e-9);
+  assert.ok(Math.abs(flat.data.effectiveDepthCm - 60) < 1e-9);
+});

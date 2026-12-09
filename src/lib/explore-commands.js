@@ -24,7 +24,7 @@ export const SCROLL_TARGETS = {
 
 export const COMMAND_HELP = [
   { form: 'measure <length> <width> <depth>', what: 'Room/box math in cm → area, perimeter, volume.' },
-  { form: 'fit <w> <d> <h> in <l> <w> <d> <h> [margin <cm>]', what: 'Furniture fit with clearance, in cm.' },
+  { form: 'fit <w> <d> <h> in <l> <w> <d> <h> [margin <cm>] [rot <deg>]', what: 'Furniture fit with clearance + reorientation, in cm.' },
   { form: 'energy <kg> <cm> <age> [male|female] [activity]', what: 'Basal + total kcal/day.' },
   { form: 'scroll measure|compute|fit', what: 'Jump to a section.' },
   { form: 'rooms', what: 'List rooms this browser can reach.' },
@@ -98,17 +98,24 @@ export function runExploreCommand(text) {
       marginCm = num(tokens[marginIndex + 1]);
       if (!Number.isFinite(marginCm) || marginCm < 0) return fail('Margin needs a number in cm.', 'Try `margin 5`.');
     }
+    let rotationDeg = 0;
+    const rotIndex = lower.indexOf('rot');
+    if (rotIndex !== -1) {
+      rotationDeg = num(tokens[rotIndex + 1]);
+      if (!Number.isFinite(rotationDeg)) return fail('Rotation needs a number in degrees.', 'Try `rot 45`.');
+    }
     const [fW, fD, fH] = furniture;
     const [rL, rW, rD, rH] = room;
     const data = furnitureFit({
       furniture: { widthCm: fW, depthCm: fD, heightCm: fH },
       room: { lengthCm: rL, widthCm: rW, depthCm: rD, heightCm: rH },
       marginCm,
+      rotationDeg,
     });
     return {
       ok: true,
       kind: 'fit',
-      params: { furniture: { widthCm: fW, depthCm: fD, heightCm: fH }, room: { lengthCm: rL, widthCm: rW, depthCm: rD, heightCm: rH }, marginCm },
+      params: { furniture: { widthCm: fW, depthCm: fD, heightCm: fH }, room: { lengthCm: rL, widthCm: rW, depthCm: rD, heightCm: rH }, marginCm, rotationDeg },
       data,
     };
   }
