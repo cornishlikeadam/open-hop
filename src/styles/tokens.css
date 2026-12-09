@@ -1,167 +1,158 @@
+/* Open Hop design tokens.
+ *
+ * The whole interface is built from three scales and five colours:
+ *   Spacing  4 · 8 · 12 · 16 · 24 · 32 · 48 · 64 px
+ *   Type     12 · 14 · 16 · 20 · 28 · 40 px
+ *   Colour   paper, card, ink, muted, accent  (redefined for dark mode)
+ * Lines, tints and shadows are mixed from those five; nothing else is a colour.
+ * No gradients anywhere.
+ *
+ * The older token names below are kept as aliases so every stylesheet and
+ * component resolves to the same small system. New code should use the
+ * --c-*, --s-* and --t-* names directly.
+ */
 :root {
-  /* Open Hop design tokens. DESIGN.md documents every value here; nothing else in
-   * the stylesheets or components may use a raw colour, font size, spacing or radius. */
-  /* Open Hop · Direction A: Warm Sculpted Clay × 90s Toy Hardware */
-  --clay-cream: #f5efe2;
-  --clay-sand: #ebe3d2;
-  --clay-sky: #e7f1f8;
-  --pop-ink: #141210;
-  --pop-red: #e03c31;
-  --pop-yellow: #eab308;
-  --pop-cobalt: #2563eb;
-  --pop-mint: #22c55e;
-  --arcade-grad: linear-gradient(var(--color-accent), var(--color-accent));
+  /* ── The five colours ─────────────────────────────── */
+  --c-paper: #f4efe6;
+  --c-card: #fffdf9;
+  --c-ink: #17140f;
+  --c-muted: #686056;
+  --c-accent: #d4372b;
+  --c-shade: var(--c-ink); /* shadow source: ink in light mode */
 
-  /* Surface & Ink Hierarchy */
-  --color-bg: var(--clay-cream);
-  --color-surface: #fffdf9;
-  --color-surface-2: var(--clay-sand);
-  --color-peach: #f9f1d8;
-  --color-peach-soft: #fcf7e6;
-  --color-ink: var(--pop-ink);
-  --color-ink-2: #3f3932;
-  --color-muted: #696055;
-  --color-grid-dot: rgba(20, 18, 16, 0.14);
+  /* ── Spacing scale ────────────────────────────────── */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
 
-  /* Hairline vs Instrument Borders */
-  --color-line: rgba(20, 18, 16, 0.14);
-  --color-line-med: rgba(20, 18, 16, 0.28);
-  --color-line-strong: var(--pop-ink);
+  /* ── Type scale ───────────────────────────────────── */
+  --t-1: 0.75rem;  /* 12 · labels, metadata */
+  --t-2: 0.875rem; /* 14 · body, controls */
+  --t-3: 1rem;     /* 16 · lead body, card titles */
+  --t-4: 1.25rem;  /* 20 · section titles */
+  --t-5: 1.75rem;  /* 28 · page titles */
+  --t-6: 2.5rem;   /* 40 · display */
 
-  /* Signal Accents (WCAG 2.1 AA verified) */
-  --color-accent: var(--pop-red);
-  --color-accent-strong: #c82e23;
-  --color-accent-hover: #a72219;
-  --color-accent-on-dark: #f7cf47;
-  --color-on-accent: #fffdf9;
-  --color-sage: #1c7c54;
-  --color-sage-soft: #e2f5eb;
-  --color-sage-ink: #114c33;
-  --color-cobalt-soft: #e6effd;
-  --color-amber: #a84d06;
-  --color-amber-soft: #fef3c7;
-  --color-amber-ink: #5c2800;
-  --color-focus: var(--pop-cobalt);
-  --color-on-focus: #fffdf9;
-  --color-error: #b3261e;
-  --color-media-black: #141210;
-  --color-overlay: rgba(20, 18, 16, 0.42);
-  /* Theme-stable colours: shadows stay black and bevel highlights white in both
-   * themes; the warm glow is Lamp Bunny Mini's 2700K desk light. */
-  --color-shadow: #000000;
-  --color-highlight: #ffffff;
-  --color-lamp-glow: #ffce66;
-  /* Terminal text on the media-black screen, same in both themes. */
-  --color-terminal: #6ee7b7;
+  /* ── Aliases: colour ──────────────────────────────── */
+  --clay-cream: var(--c-paper);
+  --clay-sand: color-mix(in srgb, var(--c-ink) 5%, var(--c-paper));
+  --clay-sky: var(--c-paper);
+  --pop-ink: var(--c-ink);
+  --pop-red: var(--c-accent);
+  --pop-yellow: var(--c-accent);
+  --pop-cobalt: var(--c-ink);
+  --pop-mint: var(--c-ink);
+  --arcade-grad: var(--c-accent);
 
-  /* Typography */
+  --color-bg: var(--c-paper);
+  --color-surface: var(--c-card);
+  --color-surface-2: color-mix(in srgb, var(--c-ink) 5%, var(--c-card));
+  --color-peach: color-mix(in srgb, var(--c-accent) 8%, var(--c-card));
+  --color-peach-soft: color-mix(in srgb, var(--c-accent) 4%, var(--c-card));
+  --color-ink: var(--c-ink);
+  --color-ink-2: color-mix(in srgb, var(--c-ink) 82%, var(--c-card));
+  --color-muted: var(--c-muted);
+  --color-grid-dot: color-mix(in srgb, var(--c-ink) 12%, transparent);
+
+  --color-line: color-mix(in srgb, var(--c-ink) 12%, transparent);
+  --color-line-med: color-mix(in srgb, var(--c-ink) 24%, transparent);
+  --color-line-strong: var(--c-ink);
+
+  --color-accent: var(--c-accent);
+  --color-accent-strong: color-mix(in srgb, var(--c-accent) 88%, var(--c-ink));
+  --color-accent-hover: color-mix(in srgb, var(--c-accent) 75%, var(--c-ink));
+  --color-accent-on-dark: var(--c-accent);
+  --color-on-accent: var(--c-card);
+  /* Status colours collapse into the system: success/live reads as ink, warnings as accent. */
+  --color-sage: var(--c-ink);
+  --color-sage-soft: color-mix(in srgb, var(--c-ink) 6%, var(--c-card));
+  --color-sage-ink: var(--c-ink);
+  --color-cobalt-soft: color-mix(in srgb, var(--c-ink) 6%, var(--c-card));
+  --color-amber: var(--c-accent);
+  --color-amber-soft: color-mix(in srgb, var(--c-accent) 10%, var(--c-card));
+  --color-amber-ink: var(--c-ink);
+  --color-focus: var(--c-accent);
+  --color-on-focus: var(--c-card);
+  --color-error: var(--c-accent);
+  --color-media-black: var(--c-ink);
+  --color-overlay: color-mix(in srgb, var(--c-shade) 45%, transparent);
+  --color-shadow: var(--c-shade);
+  --color-highlight: var(--c-card);
+  --color-lamp-glow: var(--c-accent);
+  --color-terminal: var(--c-paper);
+
+  /* ── Aliases: type ────────────────────────────────── */
   --font-sans: 'DM Sans', system-ui, -apple-system, sans-serif;
   --font-serif: 'Brygada 1918', Georgia, serif;
   --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
-  --fs-xs: 0.75rem;
-  --fs-sm: 0.8125rem;
-  --fs-base: 0.875rem;
-  --fs-md: 1rem;
-  --fs-lg: 1.2rem;
-  --fs-xl: 1.4375rem;
-  --fs-2xl: 1.725rem;
-  --fs-3xl: 2.4875rem;
-  --fs-display: clamp(2.15rem, 5vw, 3.9rem);
+  --fs-xs: var(--t-1);
+  --fs-sm: var(--t-1);
+  --fs-base: var(--t-2);
+  --fs-md: var(--t-3);
+  --fs-lg: var(--t-4);
+  --fs-xl: var(--t-4);
+  --fs-2xl: var(--t-5);
+  --fs-3xl: var(--t-6);
+  --fs-display: var(--t-6);
   --lh-tight: 1.15;
   --lh-snug: 1.35;
-  --lh-body: 1.55;
+  --lh-body: 1.5;
 
-  /* Spacing */
-  --space-1: 2px;
-  --space-2: 4px;
-  --space-3: 6px;
-  --space-4: 8px;
-  --space-5: 12px;
-  --space-6: 16px;
-  --space-7: 24px;
-  --space-8: 32px;
-  --space-9: 48px;
-  --space-10: 64px;
-  /* Top offset that clears the fixed header (one row at every width). */
+  /* ── Aliases: spacing (old 10-step scale folded onto the 8-step one) ── */
+  --space-1: var(--s-1);
+  --space-2: var(--s-1);
+  --space-3: var(--s-2);
+  --space-4: var(--s-2);
+  --space-5: var(--s-3);
+  --space-6: var(--s-4);
+  --space-7: var(--s-5);
+  --space-8: var(--s-6);
+  --space-9: var(--s-7);
+  --space-10: var(--s-8);
   --space-header: 5.5rem;
 
   /* Control sizes */
   --control-sm: 32px;
   --control-md: 40px;
   --control-lg: 44px;
+  --tap: 44px;
 
-  /* Geometry & Tactile Sculpted Clay Elevation */
+  /* Geometry: three radii */
   --radius-xs: 6px;
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-card: 18px;
-  --radius-lg: 24px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-card: 12px;
+  --radius-lg: 12px;
   --radius-pill: 999px;
   --radius-round: 50%;
-  --stroke-pop: 1.5px;
+  --stroke-pop: 1px;
   --shadow-offset: 2px;
-  --clay-bevel: inset 0 2px 0 rgba(255, 255, 255, 0.78), inset 0 -2px 0 rgba(20, 18, 16, 0.08);
-  --shadow-1: 0 1px 2px rgba(20, 18, 16, 0.06), 0 2px 6px rgba(20, 18, 16, 0.04);
-  --shadow-2: 0 2px 6px rgba(20, 18, 16, 0.07), 0 14px 30px -10px rgba(20, 18, 16, 0.14);
-  --shadow-3: 0 10px 24px rgba(20, 18, 16, 0.12), 0 28px 56px -14px rgba(20, 18, 16, 0.22);
-  --shadow-tactile: var(--shadow-offset) var(--shadow-offset) 0 var(--color-ink);
+  --clay-bevel: none;
+  --shadow-1: 0 1px 2px color-mix(in srgb, var(--c-shade) 8%, transparent);
+  --shadow-2: 0 4px 16px -6px color-mix(in srgb, var(--c-shade) 18%, transparent);
+  --shadow-3: 0 16px 40px -12px color-mix(in srgb, var(--c-shade) 28%, transparent);
+  --shadow-tactile: 0 1px 0 var(--color-line-med);
 
   /* Motion */
   --dur-fast: 140ms;
   --dur-base: 220ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  --tap: 44px;
 }
 
-/* Open Hop · Direction B: Obsidian 90s Arcade CRT (Zero brown/amber · Multicolor arcade gradients) */
 [data-theme='dark'] {
-  --clay-cream: #111116;
-  --clay-sand: #1c1e29;
-  --clay-sky: #172336;
-  --pop-ink: #f3f4f8;
-  --pop-red: #f43f5e;
-  --pop-yellow: #38bdf8;
-  --pop-cobalt: #38bdf8;
-  --pop-mint: #34d399;
-  --arcade-grad: linear-gradient(var(--color-accent), var(--color-accent));
-
-  --color-bg: #111116;
-  --color-surface: #1b1d26;
-  --color-surface-2: #242736;
-  --color-peach: #202336;
-  --color-peach-soft: #181b28;
-  --color-ink: #f3f4f8;
-  --color-ink-2: #cdd2e2;
-  --color-muted: #9097b2;
-  --color-grid-dot: rgba(148, 163, 204, 0.2);
-
-  --color-line: rgba(148, 163, 204, 0.18);
-  --color-line-med: rgba(148, 163, 204, 0.32);
-  --color-line-strong: rgba(205, 210, 226, 0.6);
-
-  --color-accent: #f43f5e;
-  --color-accent-strong: #e11d48;
-  --color-accent-hover: #be123c;
-  --color-accent-on-dark: #34d399;
-  --color-on-accent: #fbfaf7;
-  --color-sage: #34d399;
-  --color-sage-soft: rgba(52, 211, 153, 0.16);
-  --color-sage-ink: #6ee7b7;
-  --color-cobalt-soft: rgba(56, 189, 248, 0.16);
-  /* Cool arcade violet/cyan in place of amber so zero brown/amber appears in Dark Mode */
-  --color-amber: #a855f7;
-  --color-amber-soft: rgba(168, 85, 247, 0.18);
-  --color-amber-ink: #e9d5ff;
-  --color-focus: #38bdf8;
-  --color-on-focus: #0b0d14;
-  --color-error: #ff8a80;
-  --color-overlay: rgba(0, 0, 0, 0.6);
-
-  --clay-bevel: inset 0 1px 0 rgba(255, 255, 255, 0.11), inset 0 -2px 0 rgba(0, 0, 0, 0.42);
-  --shadow-1: 0 2px 6px rgba(0, 0, 0, 0.4);
-  --shadow-2: 0 6px 20px rgba(0, 0, 0, 0.52);
-  --shadow-3: 0 14px 36px rgba(0, 0, 0, 0.65);
-  --shadow-tactile: 0 0 0 1.5px var(--color-line-strong), 0 4px 14px rgba(0, 0, 0, 0.4);
+  --c-paper: #121214;
+  --c-card: #1c1c20;
+  --c-ink: #f2f0eb;
+  --c-muted: #9b978f;
+  --c-accent: #f0574b;
+  --c-shade: #000;
+  --color-media-black: var(--c-paper);
+  --color-terminal: var(--c-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {

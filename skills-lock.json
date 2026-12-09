@@ -1,19 +1,33 @@
 {
-  "version": 2,
   "skills": {
     "good-css": {
-      "source": "vojtaholik/good-css",
       "commit": "35e0e8c673854ca34d8e1879038e44834c855dfb",
-      "sourceType": "github",
+      "computedHash": "4326cc3d040bfaa919b1c74c1f28bac4f6850c49af9b016478fcb6dcc9713c02",
       "skillPath": "skills/good-css/SKILL.md",
-      "computedHash": "4326cc3d040bfaa919b1c74c1f28bac4f6850c49af9b016478fcb6dcc9713c02"
+      "source": "vojtaholik/good-css",
+      "sourceType": "github"
+    },
+    "huashu-art-motion": {
+      "commit": "a6fccc853406f7e5ba844010098817ec31164ffd",
+      "computedHash": "1e7703f264ad40e99362c065bb4a7a5aa8983104d90a0d98f835a1cebd45a0b8",
+      "skillPath": "SKILL.md",
+      "source": "alchaincyf/huashu-art-motion",
+      "sourceType": "github"
     },
     "modern-web-guidance": {
-      "source": "GoogleChrome/modern-web-guidance",
       "commit": "2b4aa13a72dd47cd135b06ce5abfccd92e19b24f",
-      "sourceType": "github",
+      "computedHash": "1a97aea5d1c5abbf1b7b022ae7a2833a014627f741ba3cbd8cb6249a3ab359db",
       "skillPath": "skills/modern-web-guidance/SKILL.md",
-      "computedHash": "1a97aea5d1c5abbf1b7b022ae7a2833a014627f741ba3cbd8cb6249a3ab359db"
+      "source": "GoogleChrome/modern-web-guidance",
+      "sourceType": "github"
+    },
+    "steel-browser": {
+      "commit": "22f13bc5428c7e826da10530798cc1bfba3589cb",
+      "computedHash": "c4b5a0f6f62f2e647811e634ce894bb6296935b54e39c6f8389a826d6f39611e",
+      "skillPath": "steel-browser/SKILL.md",
+      "source": "steel-dev/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
