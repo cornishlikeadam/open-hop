@@ -404,6 +404,19 @@ export default function MultiPaneBoard({
           <div
             className={`panes-stage ${mode === 'all' ? 'panes-stage--wall' : ''}`}
             style={{ height: stageHeight }}
+            onClick={(e) => {
+              // Chrome can drop clicks on tilted panes that hold iframes; the click then lands
+              // on the stage. Find the pane under the pointer and bring it forward.
+              if (e.target !== e.currentTarget) return;
+              const r = e.currentTarget.getBoundingClientRect();
+              const x = e.clientX - r.left;
+              const y = e.clientY - r.top;
+              let hit = -1;
+              boxes.forEach((b, i) => {
+                if (group[i] && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h && (hit < 0 || b.z > boxes[hit].z)) hit = i;
+              });
+              if (hit >= 0) setFocus(hit);
+            }}
           >
             {boxes.map((box, i) => {
               const thread = group[i];
@@ -420,7 +433,8 @@ export default function MultiPaneBoard({
                     height: box.h,
                     zIndex: box.z,
                     opacity: box.opacity,
-                    transform: `perspective(900px) rotateY(${box.rotateY}deg)`,
+                    // The focused pane lies flat with no 3D transform: Chrome mis-hit-tests clicks inside tilted panes that hold iframes.
+                    transform: box.rotateY && i !== focus ? `perspective(900px) rotateY(${box.rotateY}deg)` : 'none',
                     '--panes-delay': `${i * 55}ms`,
                   }}
                   onClick={() => setFocus(i)}
