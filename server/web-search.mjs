@@ -394,6 +394,17 @@ export function topQueries(store, n = 15) {
     .map(([q]) => q);
 }
 
+const STOP = new Set(['the', 'and', 'for', 'with', 'about', 'best', 'top', 'under', 'over', 'from', 'what', 'how', 'why', 'who', 'are', 'was', 'that', 'this', 'your', 'you', 'blog', 'blogs', 'video', 'videos', 'article', 'articles', 'price', 'prices', 'review', 'reviews', 'cheap', 'good', 'new']);
+const stem = (w) => (w.endsWith('ies') ? `${w.slice(0, -3)}y` : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
+const words = (text) => String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)).map(stem);
+
+/** True when a title shares at least one real word with the search (keeps off-topic Wikipedia pages out). */
+export function sharesWord(title, query) {
+  const want = new Set(words(query));
+  if (!want.size) return true;
+  return words(title).some((w) => want.has(w));
+}
+
 /** Search the web. Default is a mix of video, articles, shop, audio, and books. */
 export async function searchWeb(query, { kind, env = process.env, fetchImpl = fetch } = {}) {
   const q = String(query || '').trim().slice(0, 200);
@@ -412,7 +423,7 @@ export async function searchWeb(query, { kind, env = process.env, fetchImpl = fe
   if (k === 'web' || k === 'mix') {
     if (env.BRAVE_SEARCH_API_KEY) jobs.push(settle('brave', () => braveSearch(q, 'web', env, fetchImpl)));
     jobs.push(settle('duckduckgo', () => duckSearch(q, fetchImpl)));
-    jobs.push(settle('wikipedia', () => wikipediaSearch(q, fetchImpl, k === 'web' ? 10 : 4)));
+    jobs.push(settle('wikipedia', async () => (await wikipediaSearch(q, fetchImpl, k === 'web' ? 10 : 4)).filter((r) => sharesWord(r.title, q))));
     jobs.push(settle('news', () => newsSearch(q, fetchImpl)));
     jobs.push(settle('hn', () => hnSearch(q, fetchImpl)));
   }
