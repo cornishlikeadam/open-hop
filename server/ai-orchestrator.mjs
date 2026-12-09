@@ -264,7 +264,7 @@ export async function runOrchestratedTask({
       pattern: worker.sourcePattern,
       note: cfg ? `Dispatching to ${cfg.provider.toUpperCase()} (${cfg.model})` : 'Running built-in local open-source skill worker',
     },
-    { stage: 'reviewer', pattern: 'Muse · safety & clarity check', note: 'Verified concise, teen-friendly formatting' },
+    { stage: 'reviewer', pattern: 'Muse · style instruction', note: 'Asked for short, plain answers. No separate review step ran.' },
   ];
 
   if (!cfg) {

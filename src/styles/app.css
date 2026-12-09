@@ -7324,3 +7324,8 @@ select {
   .panes-pane { transition: opacity 120ms linear; }
   .call-dock__fab--live, .call-dock__invite { animation: none; }
 }
+
+/* Keep each pane's helper bar inside the pane: the content shrinks, the helper stays visible. */
+.panes-pane__content { display: flex; flex-direction: column; }
+.panes-pane__content > * { flex: 1 1 auto; min-height: 0; }
+.panes-pane__content > .pane-helper { flex: 0 0 auto; max-height: 45%; }

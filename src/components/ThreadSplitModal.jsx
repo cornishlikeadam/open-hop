@@ -991,7 +991,7 @@ export default function ThreadSplitModal({
                         <div className="demo-pipe-cards">
                           <div><strong>1. Planner</strong><span>OpenMOSS pattern picks the best specialist worker for your box.</span></div>
                           <div><strong>2. Executor</strong><span>Muse local-first router runs Local Ollama or free Groq / Grok / OpenRouter.</span></div>
-                          <div><strong>3. Reviewer</strong><span>Grokbot safety &amp; clarity check keeps answers crisp and teen-friendly.</span></div>
+                          <div><strong>3. Reviewer</strong><span>The answer is asked to stay short and plain. No separate reviewer checks it yet.</span></div>
                         </div>
                         <div className="demo-engines-row">
                           {(aiEngines.length
