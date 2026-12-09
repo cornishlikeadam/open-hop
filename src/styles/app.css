@@ -7601,3 +7601,11 @@ select {
   .explore-command { padding: var(--space-3); }
   .explore-command__prompt { display: none; }
 }
+
+.explore-command__rooms { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.explore-command__rooms li { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: var(--fs-xs); }
+.explore-command__rooms a { color: var(--pop-orange); text-decoration: none; }
+.explore-command__rooms a:hover, .explore-command__rooms a:focus-visible { text-decoration: underline; }
+.explore-command__roommeta { color: var(--ink-soft); }
+.explore-command__room--down { color: var(--ink-soft); }
+.explore-command__answer { margin: 4px 0 0; white-space: pre-wrap; line-height: 1.55; }

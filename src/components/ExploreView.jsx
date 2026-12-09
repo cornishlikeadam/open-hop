@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { ArrowLeft, Compass, Ruler, Sofa, FlaskConical } from 'lucide-react';
 import { boxMath, bmrTdee, furnitureFit } from '../lib/explore-math';
 import { runExploreCommand } from '../lib/explore-commands';
+import { listCreatedRooms, releaseAgentToRoom } from '../lib/room-directory';
 
 const EASE_OUT = [0.22, 1, 0.36, 1];
 
@@ -358,7 +359,7 @@ export default function ExploreView({ onClose }) {
   const [prefillFit, setPrefillFit] = useState(null);
   const [prefillSeq, setPrefillSeq] = useState(0);
 
-  function handleCommand(raw) {
+  async function handleCommand(raw) {
     const result = runExploreCommand(raw);
     if (!result.ok) {
       setCommandOut({ kind: 'error', error: result.error, hint: result.hint });
@@ -370,6 +371,37 @@ export default function ExploreView({ onClose }) {
     }
     if (result.kind === 'close') {
       onClose?.();
+      return;
+    }
+    if (result.kind === 'rooms') {
+      let rooms = [];
+      try {
+        rooms = await listCreatedRooms();
+      } catch (err) {
+        setCommandOut({ kind: 'error', error: err.message || 'Could not list rooms.', hint: 'Retry when connected.' });
+        return;
+      }
+      setCommandOut({ kind: 'rooms', title: 'Rooms', rooms });
+      return;
+    }
+    if (result.kind === 'release') {
+      let out;
+      try {
+        out = await releaseAgentToRoom(result.params);
+      } catch (err) {
+        out = { ok: false, error: err.message || 'The room agent could not run.', hint: 'Retry when ready.' };
+      }
+      if (!out.ok) {
+        setCommandOut({ kind: 'error', error: out.error, hint: out.hint });
+        return;
+      }
+      setCommandOut({
+        kind: 'release',
+        title: `Released agent in ${out.roomTitle}`,
+        answer: out.answer,
+        sourceTitle: out.sourceTitle || null,
+        integration: out.integration || null,
+      });
       return;
     }
     const seq = prefillSeq + 1;
@@ -404,7 +436,7 @@ export default function ExploreView({ onClose }) {
         className="explore-command"
         onSubmit={(e) => {
           e.preventDefault();
-          handleCommand(commandInput);
+          void handleCommand(commandInput);
         }}
       >
         <span className="explore-command__prompt" aria-hidden="true">
@@ -414,7 +446,7 @@ export default function ExploreView({ onClose }) {
           type="text"
           className="explore-command__input"
           aria-label="Command"
-          placeholder="Try `measure 400 300 40` · `fit 120 60 45 in 200 100 80 200` · `energy 70 175 30` · `help`"
+          placeholder="Try `measure 400 300 40` · `fit 120 60 45 in 200 100 80 200` · `energy 70 175 30` · `rooms` · `release cellular to What is ATP?` · `help`"
           value={commandInput}
           onChange={(e) => setCommandInput(e.target.value)}
         />
@@ -441,6 +473,42 @@ export default function ExploreView({ onClose }) {
                   </li>
                 ))}
               </ul>
+            </>
+          ) : commandOut.kind === 'rooms' ? (
+            <>
+              <p className="explore-command__title">{commandOut.title}</p>
+              {commandOut.rooms.length === 0 ? (
+                <p className="explore-command__hint">No rooms yet. Make one with Try a Study Room.</p>
+              ) : (
+                <ul className="explore-command__rooms">
+                  {commandOut.rooms.map((r) => (
+                    <li key={r.id} className={r.ok ? '' : 'explore-command__room--down'}>
+                      <a href={r.link}>{r.title}</a>
+                      {r.ok ? (
+                        <span className="explore-command__roommeta">
+                          {r.pinned} pinned · {r.notes} notes · {r.members} {r.members === 1 ? 'person' : 'people'}
+                        </span>
+                      ) : (
+                        <span className="explore-command__hint">can't reach{r.error ? ` · ${r.error}` : ''}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : commandOut.kind === 'release' ? (
+            <>
+              <p className="explore-command__title">{commandOut.title}</p>
+              <p className="explore-command__answer">{commandOut.answer}</p>
+              {[commandOut.sourceTitle ? `Source: ${commandOut.sourceTitle}` : null, commandOut.integration || null]
+                .filter(Boolean)
+                .join(' · ') && (
+                <p className="explore-command__hint">
+                  {[commandOut.sourceTitle ? `Source: ${commandOut.sourceTitle}` : null, commandOut.integration || null]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              )}
             </>
           ) : commandOut.kind === 'scroll' ? (
             <p className="explore-command__title">{commandOut.title}</p>

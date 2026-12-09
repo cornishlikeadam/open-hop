@@ -27,6 +27,8 @@ export const COMMAND_HELP = [
   { form: 'fit <w> <d> <h> in <l> <w> <d> <h> [margin <cm>]', what: 'Furniture fit with clearance, in cm.' },
   { form: 'energy <kg> <cm> <age> [male|female] [activity]', what: 'Basal + total kcal/day.' },
   { form: 'scroll measure|compute|fit', what: 'Jump to a section.' },
+  { form: 'rooms', what: 'List rooms this browser can reach.' },
+  { form: 'release <room> to <activity>', what: 'Send a room agent to do something real.' },
   { form: 'clear', what: 'Clear output.' },
   { form: 'back', what: 'Close explore.' },
 ];
@@ -53,8 +55,9 @@ export function runExploreCommand(text) {
   const raw = String(text || '').trim();
   if (!raw) return fail('Say what you want checked.', 'Try `measure 400 300 40`.');
 
-  const tokens = tokensOf(raw.toLowerCase());
-  const verb = tokens[0];
+  const tokens = tokensOf(raw);
+  const lower = tokens.map((t) => t.toLowerCase());
+  const verb = lower[0] || '';
 
   if (verb === 'help' || verb === '?' || verb === 'commands') {
     return { ok: true, kind: 'help', data: { commands: COMMAND_HELP } };
@@ -63,7 +66,7 @@ export function runExploreCommand(text) {
   if (verb === 'back' || verb === 'close' || verb === 'q' || verb === 'quit') return { ok: true, kind: 'close' };
 
   if (verb === 'scroll' || verb === 'jump' || verb === 'goto') {
-    const target = (tokens[1] || '').replace(/^explore-group-/, '');
+    const target = (lower[1] || '').replace(/^explore-group-/, '');
     if (!SCROLL_TARGETS[target]) {
       return fail(`Can't scroll to "${tokens[1] || ''}".`, 'Try `scroll measure`, `scroll compute`, or `scroll fit`.');
     }
@@ -80,7 +83,7 @@ export function runExploreCommand(text) {
   }
 
   if (verb === 'fit') {
-    const inIndex = tokens.indexOf('in');
+    const inIndex = lower.indexOf('in');
     if (inIndex === -1) {
       return fail('Say `fit <w> <d> <h> in <l> <w> <d> <h>`.', 'Try `fit 120 60 45 in 200 100 80 200`.');
     }
@@ -90,7 +93,7 @@ export function runExploreCommand(text) {
       return fail('Need four furniture numbers, then four room numbers, in cm.', 'Try `fit 120 60 45 in 200 100 80 200`.');
     }
     let marginCm = 0;
-    const marginIndex = tokens.indexOf('margin');
+    const marginIndex = lower.indexOf('margin');
     if (marginIndex !== -1) {
       marginCm = num(tokens[marginIndex + 1]);
       if (!Number.isFinite(marginCm) || marginCm < 0) return fail('Margin needs a number in cm.', 'Try `margin 5`.');
@@ -119,13 +122,30 @@ export function runExploreCommand(text) {
     }
     let sex = 'unknown';
     let activity = 'moderate';
-    for (const token of tokens.slice(4)) {
+    for (const token of lower.slice(4)) {
       if (token === 'male' || token === 'female') sex = token;
       else if (ACTIVITIES.includes(token)) activity = token;
       else return fail(`I don't know "${token}".`, `Try male/female or ${ACTIVITIES.join(', ')}.`);
     }
     const data = bmrTdee({ weightKg, heightCm, age, sex, activity });
     return { ok: true, kind: 'energy', params: { weightKg, heightCm, age, sex, activity }, data };
+  }
+
+  if (verb === 'rooms' || verb === 'room-list') {
+    return { ok: true, kind: 'rooms' };
+  }
+
+  if (verb === 'release' || verb === 'send-agent' || verb === 'agent') {
+    const toIndex = lower.indexOf('to');
+    if (toIndex === -1) {
+      return fail('Say `release <room> to <activity>`.', 'Try `release cellular to What is ATP?`.');
+    }
+    const roomQuery = tokens.slice(1, toIndex).join(' ').trim();
+    const activity = tokens.slice(toIndex + 1).join(' ').trim();
+    if (!roomQuery || !activity) {
+      return fail('Say which room and what to do.', 'Try `release cellular to What is ATP?`.');
+    }
+    return { ok: true, kind: 'release', params: { roomQuery, activity } };
   }
 
   return fail(`I don't know "${verb}".`, 'Type `help` to see what you can do.');

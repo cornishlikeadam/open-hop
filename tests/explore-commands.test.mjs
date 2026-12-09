@@ -76,3 +76,18 @@ test('unknown and empty commands fail plainly', () => {
   assert.equal(unknown.ok, false);
   assert.match(unknown.error, /fly/i);
 });
+
+test('rooms lists created rooms; release parses room + activity, keeps wording case', () => {
+  assert.equal(runExploreCommand('rooms').kind, 'rooms');
+
+  const release = runExploreCommand('release Cellular Energy to What is ATP?');
+  assert.equal(release.ok, true);
+  assert.equal(release.kind, 'release');
+  assert.equal(release.params.roomQuery, 'Cellular Energy');
+  assert.equal(release.params.activity, 'What is ATP?');
+
+  assert.equal(runExploreCommand('release').ok, false);
+  assert.equal(runExploreCommand('release cellular').ok, false);
+  assert.equal(runExploreCommand('release cellular to').ok, false);
+  assert.equal(runExploreCommand('release to What is ATP?').ok, false);
+});
