@@ -1741,6 +1741,7 @@ export default function App() {
             voiceMuted={voiceMuted}
             voiceSpeaking={voiceSpeaking}
             voicePeersCount={voicePeers.length}
+            voiceError={voiceError}
             onStartStranger={startStrangerSearch}
             onMatchSampleBuddy={handleMatchSampleBuddy}
             onSkipStranger={handleSkipStranger}

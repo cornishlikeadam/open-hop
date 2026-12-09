@@ -161,12 +161,22 @@ function PaneContent({ thread, active, remoteConfigured, onNavigate }) {
       ) : remote ? (
         <iframe credentialless="" className="panes-frame" src={remote.viewUrl} title={`Remote browser for ${thread.title}`} referrerPolicy="no-referrer" />
       ) : blocked ? (
-        <div className="panes-blocked">
+        <div className="panes-blocked" role="status" aria-live="polite">
           <AlertTriangle size={16} />
           <strong>{frame.title || url}</strong>
-          <p>{opening ? 'Starting remote browser…' : remoteError || (remoteConfigured || frame.rejected ? (frame.reason || 'Open this site in its own browser session.') : 'In-pane display is unavailable for this page. You can open it in a new tab.')}</p>
-          {remoteConfigured && !frame.rejected && !opening && <button type="button" className="btn btn-sm" onClick={startRemote}>Open remote browser</button>}
-          {!frame.rejected && <a href={url} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-primary">Open in a new tab</a>}
+          <p className="panes-blocked__reason">
+            {opening
+              ? 'Starting remote browser…'
+              : remoteError
+              || frame.reason
+              || (frame.rejected ? 'This address cannot be opened here.' : 'This page does not allow in-pane display.')}
+          </p>
+          {frame.header ? <p className="panes-blocked__detail">Blocked by: <code>{frame.header}</code></p> : null}
+          <div className="panes-blocked__actions">
+            {!frame.rejected && <a href={url} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-primary"><ExternalLink size={13} /> Open in a new tab</a>}
+            {remoteConfigured && !frame.rejected && !opening && <button type="button" className="btn btn-sm" onClick={startRemote}>Open remote browser</button>}
+          </div>
+          {frame.status ? <p className="panes-blocked__detail">Frame check: HTTP {frame.status}{frame.finalUrl && frame.finalUrl !== url ? ` → ${frame.finalUrl}` : ''}</p> : null}
         </div>
       ) : (
         <iframe credentialless="" className="panes-frame" src={embeddedUrl} title={frame.title || thread.title} referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-presentation" allowFullScreen />
@@ -245,11 +255,12 @@ export default function MultiPaneBoard({
     onBoardChange?.(board);
   };
 
+  const phone = size.w > 0 && size.w < 700 && mode !== 'all' && group.length > 1;
+  const stageHeight = phone ? phoneDeckHeight(group.length, size.w) : size.h;
   const boxes = useMemo(
-    () => layoutPanes(group.length, size.w, size.h, focus, mode),
-    [group.length, size.w, size.h, focus, mode]
+    () => layoutPanes(group.length, size.w, Math.max(size.h, stageHeight), focus, mode),
+    [group.length, size.w, size.h, stageHeight, focus, mode]
   );
-  const stageHeight = size.w < 700 && mode !== 'all' && group.length > 1 ? phoneDeckHeight(group.length, size.w, size.h) : size.h;
   const remaining = Math.max(0, MAX_PANES - group.length);
   const reports = (root?.messages || []).filter((m) => m.author?.role === 'AI helper');
 

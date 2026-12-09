@@ -29,6 +29,7 @@ export default function StrangerModePanel({
   voiceMuted = false,
   voiceSpeaking = false,
   voicePeersCount = 0,
+  voiceError = '',
   onStartStranger,
   onMatchSampleBuddy,
   onSkipStranger,
@@ -97,6 +98,17 @@ export default function StrangerModePanel({
           </div>
         )}
       </div>
+
+      {(voiceError || voiceOn) && (() => {
+        const ice = getIceStatus();
+        return (
+          <p className="stranger-dock__status" role={voiceError ? 'alert' : 'status'} aria-live="polite" style={{margin:0}}>
+            {voiceError
+              ? `Voice: ${voiceError}`
+              : `Voice ready${voicePeersCount ? ` · ${voicePeersCount} peer${voicePeersCount===1?'':'s'} connected` : ' · waiting for peers'}. ${ice.hasRelay ? 'Relay (TURN) ready.' : 'STUN only — may fail on strict networks; add TURN for reliability.'}`}
+          </p>
+        );
+      })()}
 
       {/* Board picker pills (enforces 3-board cap) */}
       <div className="stranger-dock__boards" title="Pick up to 3 of your boards to show in Stranger Mode">

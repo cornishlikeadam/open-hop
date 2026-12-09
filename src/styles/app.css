@@ -7033,6 +7033,11 @@ select {
   margin: 0;
 }
 
+.panes-blocked__reason { color: var(--color-ink); }
+.panes-blocked__detail { font-size: var(--fs-xs); color: var(--color-muted); }
+.panes-blocked__detail code { font-size: inherit; overflow-wrap: anywhere; }
+.panes-blocked__actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 4px; }
+
 .panes-brief__hint {
   color: var(--color-muted);
   font-style: italic;

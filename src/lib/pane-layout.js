@@ -151,21 +151,24 @@ function arcLayout(n, W, H, gap, focus) {
 
 function phoneLayout(n, W, H, gap, focus) {
   const order = [focus, ...Array.from({ length: n }, (_, i) => i).filter((i) => i !== focus)];
-  const heroH = Math.min(H * 0.56, (W - gap * 2) * 1.05);
+  // Width drives hero size; H is a cap when known (desktop split), ignored when missing.
+  const maxHero = Number.isFinite(H) && H > 0 ? H * 0.62 : Infinity;
+  const heroH = clamp(Math.min(maxHero, (W - gap * 2) * 1.05), 220, 420);
   const boxes = new Array(n);
   boxes[order[0]] = { x: gap, y: gap, w: W - gap * 2, h: heroH, z: 30, rotateY: 0, opacity: 1, tier: 'hero' };
-  const w = (W - gap * 3) / 2;
-  const h = w / 1.25;
+  const cols = n > 2 ? 2 : 1;
+  const w = cols === 2 ? (W - gap * 3) / 2 : W - gap * 2;
+  const h = cols === 2 ? w / 1.25 : Math.min(w / 1.6, 180);
   order.slice(1).forEach((id, j) => {
-    const r = Math.floor(j / 2);
-    const c = j % 2;
+    const r = Math.floor(j / cols);
+    const c = j % cols;
     boxes[id] = {
       x: gap + c * (w + gap),
       y: gap * 2 + heroH + r * (h + gap),
       w,
       h,
       z: 10,
-      rotateY: c ? -6 : 6,
+      rotateY: cols === 2 ? (c ? -6 : 6) : 0,
       opacity: r < 1 ? 1 : 0.9,
       tier: r < 1 ? 'front' : 'under',
     };
@@ -174,7 +177,16 @@ function phoneLayout(n, W, H, gap, focus) {
 }
 
 // Total height the phone deck needs (the stage scrolls past the screen).
-export function phoneDeckHeight(n, W, H) {
-  const boxes = layoutPanes(n, W, H, 0, 'front');
-  return boxes.reduce((m, b) => Math.max(m, b.y + b.h), 0) + 16;
+// Pure math from count+width so it works even before a stage height is known.
+export function phoneDeckHeight(n, W, _H) {
+  const count = clamp(Math.floor(n) || 0, 0, MAX_PANES);
+  if (count <= 0) return 0;
+  const gap = W < 700 ? 10 : 16;
+  const heroH = clamp((W - gap * 2) * 1.05, 220, 420);
+  if (count === 1) return Math.ceil(heroH + gap * 2);
+  const cols = count > 2 ? 2 : 1;
+  const cardW = cols === 2 ? (W - gap * 3) / 2 : W - gap * 2;
+  const cardH = cols === 2 ? cardW / 1.25 : Math.min(cardW / 1.6, 180);
+  const rows = Math.ceil((count - 1) / cols);
+  return Math.ceil(gap + heroH + gap + rows * cardH + Math.max(0, rows - 1) * gap + gap);
 }
