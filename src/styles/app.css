@@ -7488,3 +7488,7 @@ select {
 .ai-trace-strip { list-style: none; margin: 0; padding: 0; }
 .ai-trace-pill { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); max-width: 100%; }
 .ai-trace-note { flex-basis: 100%; color: var(--color-muted); font-family: var(--font-sans); font-size: var(--fs-xs); }
+/* Keep each pane's helper bar inside the pane: the content shrinks, the helper stays visible. */
+.panes-pane__content { display: flex; flex-direction: column; }
+.panes-pane__content > * { flex: 1 1 auto; min-height: 0; }
+.panes-pane__content > .pane-helper { flex: 0 0 auto; max-height: 45%; }

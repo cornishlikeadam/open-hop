@@ -61,8 +61,9 @@ function SearchHit({ r, onOpen }) {
 export function SearchPane({ thread, onOpenResult, onSearch }) {
   const initial = searchQueryOf(thread) || thread.title || '';
   const [q, setQ] = useState(initial);
-  const [kind, setKind] = useState('mix');
-  const [state, setState] = useState({ loading: true, results: [], error: '', provider: '', kind: 'mix', sources: [] });
+  const startKind = thread.paneRole === 'prices' ? 'shop' : 'mix';
+  const [kind, setKind] = useState(startKind);
+  const [state, setState] = useState({ loading: true, results: [], error: '', provider: '', kind: startKind, sources: [] });
   const [desk, setDesk] = useState({ topics: [], results: [] });
 
   const run = async (query, k = kind) => {
@@ -87,7 +88,7 @@ export function SearchPane({ thread, onOpenResult, onSearch }) {
   };
 
   useEffect(() => {
-    run(initial, 'mix');
+    run(initial, startKind);
   }, [initial]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -335,8 +336,22 @@ export function HelperBar({ thread, onBoardChange }) {
       </button>
       {out && (
         <details open className={`pane-helper__out pane-helper__out--${out.mode}`}>
-          <summary>{out.mode === 'live-llm' ? `Report sent to the board · ${out.provider}` : out.mode === 'needs-key' ? 'Needs an AI key' : 'Helper'}</summary>
-          <div>{out.mode === 'needs-key' ? 'Add GROQ_API_KEY (free) in Vercel and helpers will compare, read and report here.' : out.answer}</div>
+          <summary>{out.mode === 'live-llm' ? `Report sent to the board · ${out.provider}` : out.mode === 'needs-key' ? 'Basic list' : 'Helper'}</summary>
+          {out.mode === 'needs-key' ? (
+            <div>
+              {out.basic?.length ? (
+                <>
+                  <p>Top links for this pane (basic list, no AI summary yet):</p>
+                  <ol>
+                    {out.basic.map((r) => (
+                      <li key={r.url}><a href={r.url} target="_blank" rel="noopener noreferrer">{r.title}</a> <em>{r.site}</em></li>
+                    ))}
+                  </ol>
+                </>
+              ) : <p>No links found for this pane yet.</p>}
+              <small>An AI summary appears here once the site has an AI key.</small>
+            </div>
+          ) : <div>{out.answer}</div>}
         </details>
       )}
     </div>

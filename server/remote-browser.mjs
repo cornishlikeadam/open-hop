@@ -81,8 +81,13 @@ function openPage(connectUrl, url) {
       if (error) return fail();
       if (id === 1) {
         const page = result.targetInfos.find((target) => target.type === 'page');
-        if (!page) return fail();
-        send(2, 'Target.attachToTarget', { targetId: page.targetId, flatten: true });
+        if (page) {
+          send(2, 'Target.attachToTarget', { targetId: page.targetId, flatten: true });
+        } else {
+          send(4, 'Target.createTarget', { url: 'about:blank' });
+        }
+      } else if (id === 4) {
+        send(2, 'Target.attachToTarget', { targetId: result.targetId, flatten: true });
       } else if (id === 2) {
         send(3, 'Page.navigate', { url }, result.sessionId);
       } else if (id === 3) {

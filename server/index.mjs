@@ -1294,8 +1294,14 @@ export function createRequestHandler({
         }
       }
 
-      // GET /api/rtc/ice -> STUN plus TURN relay servers for video calls
-      if (method === 'GET' && pathname === '/api/rtc/ice') {
+      // POST /api/rtc/ice -> temporary ICE credentials for an Open Hop visitor.
+      if (method === 'POST' && pathname === '/api/rtc/ice') {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const rate = roomManager.checkAiRateLimit(`rtc-ice:${req.headers['x-forwarded-for'] || req.socket.remoteAddress}`);
+        if (!rate.allowed) {
+          return send(res, 429, { error: 'Too many relay requests. Try again shortly.' }, [], { 'Retry-After': String(rate.retryAfterSec) });
+        }
         return send(res, 200, { iceServers: await iceServers({ env: process.env, fetchImpl }) });
       }
 
@@ -1347,6 +1353,18 @@ export function createRequestHandler({
           env: process.env,
           fetchImpl,
         });
+        let basic = [];
+        if (result.mode !== 'live-llm') {
+          // No AI key: give the visitor the pane's top 3 links instead of a dead end.
+          const kindFor = { prices: 'shop', reviews: 'web', video: 'video' }[role] || 'mix';
+          const topic = role === 'search' || /^hop:\/\/search/.test(pane.contextUrl || '') ? decodeURIComponent(String(pane.contextUrl || '').replace(/^hop:\/\/search\/?\??(q=)?/, '')) || pane.title : root.title;
+          try {
+            const found = await searchWeb(topic, { kind: kindFor, env: process.env, fetchImpl });
+            basic = found.results.slice(0, 3).map((r) => ({ title: r.title, url: r.url, site: r.site }));
+          } catch {
+            basic = /^https?:/.test(pane.contextUrl || '') ? [{ title: pane.title, url: pane.contextUrl, site: '' }] : [];
+          }
+        }
         let report = null;
         if (result.mode === 'live-llm' && result.answer) {
           const actor = actorFromReq(req);
@@ -1356,7 +1374,7 @@ export function createRequestHandler({
           });
           report = posted?.message || null;
         }
-        return send(res, 200, { answer: result.answer, mode: result.mode, provider: result.provider, model: result.model, report, board: store.getBoard() });
+        return send(res, 200, { answer: result.answer, mode: result.mode, provider: result.provider, model: result.model, basic, report, board: store.getBoard() });
       }
 
       // GET /api/frame-check?url= -> can this page load inside a pane, plus its title and preview image

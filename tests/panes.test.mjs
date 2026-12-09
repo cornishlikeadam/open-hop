@@ -79,6 +79,11 @@ test('split adds linked pane boxes, caps the group at 15, and merge removes one'
     cookiesFrom(s, jar);
     const { csrfToken } = await s.json();
     const headers = { 'Content-Type': 'application/json', Cookie: cookieHeader(jar), 'X-CSRF-Token': csrfToken };
+    const noSession = await fetch(`${base}/api/rtc/ice`, { method: 'POST' });
+    assert.equal(noSession.status, 403);
+    const iceResponse = await fetch(`${base}/api/rtc/ice`, { method: 'POST', headers });
+    assert.equal(iceResponse.status, 200);
+    assert.ok((await iceResponse.json()).iceServers.length);
     const board = await (await fetch(`${base}/api/board`, { headers })).json();
     const root = (board.board || board).threads[0];
 

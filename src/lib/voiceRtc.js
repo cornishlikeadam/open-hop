@@ -1,20 +1,25 @@
+import { fetchCallIceServers } from './api.js';
+
 let ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
   { urls: 'stun:stun.cloudflare.com:3478' },
 ];
 
-// Pull TURN relay servers from the API once, so calls work across strict networks.
+// Reuse credentials briefly and retry on later calls if the relay is offline.
 let iceLoad = null;
+let refreshIceAt = 0;
 export function loadIceServers() {
-  if (!iceLoad) {
-    iceLoad = fetch('/api/rtc/ice', { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d && Array.isArray(d.iceServers) && d.iceServers.length) ICE_SERVERS = d.iceServers;
-      })
-      .catch(() => {});
-  }
+  if (Date.now() < refreshIceAt) return Promise.resolve();
+  iceLoad ||= fetchCallIceServers()
+    .then(({ iceServers }) => {
+      if (!Array.isArray(iceServers) || !iceServers.length) return;
+      ICE_SERVERS = iceServers;
+      const hasRelay = iceServers.some(({ urls }) => [].concat(urls).some((url) => /^turns?:/.test(url)));
+      refreshIceAt = Date.now() + (hasRelay ? 15 * 60_000 : 30_000);
+    })
+    .catch(() => {})
+    .finally(() => { iceLoad = null; });
   return iceLoad;
 }
 
