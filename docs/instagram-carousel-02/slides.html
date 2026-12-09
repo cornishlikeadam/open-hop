@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Open Hop · Hangout director’s cut</title>
+<style>
+@font-face { font-family: "DM Sans"; font-weight: 400; src: url("../instagram-carousel/fonts/dm-sans-400.woff2") format("woff2"); }
+@font-face { font-family: "DM Sans"; font-weight: 600; src: url("../instagram-carousel/fonts/dm-sans-600.woff2") format("woff2"); }
+@font-face { font-family: "DM Sans"; font-weight: 800; src: url("../instagram-carousel/fonts/dm-sans-800.woff2") format("woff2"); }
+@font-face { font-family: "DM Mono"; font-weight: 500; src: url("../instagram-carousel/fonts/dm-mono-500.woff2") format("woff2"); }
+
+:root {
+  --paper: #f5efe2;
+  --sand: #ebe3d2;
+  --cream: #fffdf9;
+  --ink: #141210;
+  --ink2: #3f3932;
+  --cherry: #e03c31;
+  --cobalt: #2563eb;
+  --gold: #eab308;
+  --mint: #22c55e;
+  --lamp: #ffce66;
+  --sage: #1c7c54;
+  --copper: #b87333;
+  --brass: #c4a574;
+  --crt: #0e120f;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #111; font-family: "DM Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+
+.slide {
+  width: 1080px; height: 1350px; position: relative; overflow: hidden;
+  padding: 72px 72px 58px; display: flex; flex-direction: column;
+  color: var(--ink); background: var(--paper);
+  background-image:
+    radial-gradient(rgba(20,18,16,.13) 1.35px, transparent 1.45px);
+  background-size: 22px 22px;
+}
+.slide.ink {
+  background-color: var(--ink); color: var(--cream);
+  background-image: radial-gradient(rgba(255,253,249,.1) 1.35px, transparent 1.45px);
+}
+.slide.cobalt {
+  background-color: var(--cobalt); color: var(--cream);
+  background-image: radial-gradient(rgba(255,253,249,.13) 1.35px, transparent 1.45px);
+}
+.slide.cherry {
+  background-color: var(--cherry); color: var(--cream);
+  background-image: radial-gradient(rgba(255,253,249,.15) 1.35px, transparent 1.45px);
+}
+
+.pcb {
+  position: absolute; inset: 0; pointer-events: none; opacity: .22;
+}
+.slide.ink .pcb { opacity: .28; }
+.slide.cobalt .pcb, .slide.cherry .pcb { opacity: .18; }
+
+.screw {
+  position: absolute; width: 16px; height: 16px; border-radius: 50%;
+  border: 1.5px solid currentColor; opacity: .35;
+  background:
+    linear-gradient(currentColor, currentColor) center/10px 1.4px no-repeat,
+    linear-gradient(currentColor, currentColor) center/1.4px 10px no-repeat;
+}
+.screw.tl { top: 22px; left: 22px; }
+.screw.tr { top: 22px; right: 22px; }
+.screw.bl { bottom: 22px; left: 22px; }
+.screw.br { bottom: 22px; right: 22px; }
+
+.gold-edge {
+  position: absolute; left: 48px; right: 48px; bottom: 0; height: 10px;
+  background: repeating-linear-gradient(90deg, #d6b56a 0 10px, #8a6a32 10px 12px);
+  opacity: .85;
+}
+
+.top {
+  display: flex; justify-content: space-between; align-items: center;
+  font-family: "DM Mono", ui-monospace, monospace; font-size: 18px; font-weight: 500;
+  color: var(--ink2); z-index: 2;
+}
+.slide.ink .top { color: #f7cf47; }
+.slide.cobalt .top, .slide.cherry .top { color: var(--cream); }
+.live {
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.led {
+  width: 10px; height: 10px; border-radius: 50%; background: var(--mint);
+  box-shadow: 0 0 0 4px rgba(34,197,94,.28);
+}
+
+h1 {
+  font-weight: 800; letter-spacing: -0.045em; line-height: 0.92;
+  text-wrap: balance; font-size: 92px; margin-top: 32px; z-index: 2;
+}
+h1.xl { font-size: 104px; }
+h1.sm { font-size: 74px; }
+.num {
+  font-weight: 800; letter-spacing: -0.07em; line-height: 0.78;
+  font-size: 280px; margin: 4px 0 0; z-index: 2;
+}
+.num.step { font-size: 156px; margin: 22px 0 4px; }
+.lede {
+  margin-top: 24px; font-size: 32px; font-weight: 600; line-height: 1.28;
+  max-width: 18ch; color: var(--ink2); z-index: 2;
+}
+.slide.ink .lede, .slide.cobalt .lede, .slide.cherry .lede { color: rgba(255,253,249,.9); }
+
+.grow { flex: 1; position: relative; min-height: 0; margin-top: 28px; z-index: 2; overflow: hidden; }
+
+.bar {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: auto; padding-top: 22px; z-index: 6; flex-shrink: 0; position: relative;
+}
+.brand { display: flex; align-items: center; gap: 14px; font-weight: 800; font-size: 22px; letter-spacing: -0.03em; }
+.lamp {
+  width: 18px; height: 18px; border-radius: 50%; background: var(--lamp);
+  box-shadow: 0 0 0 6px rgba(255,206,102,.28);
+}
+.count { font-family: "DM Mono", ui-monospace, monospace; font-size: 18px; color: var(--ink2); }
+.slide.ink .count, .slide.cobalt .count, .slide.cherry .count { color: var(--cream); }
+
+.box {
+  background: var(--cream); color: var(--ink);
+  border: 1.5px solid var(--ink); border-radius: 18px; overflow: hidden;
+  box-shadow: 0 10px 0 rgba(20,18,16,.16), 0 18px 28px rgba(20,18,16,.12);
+}
+.box-bar {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  background: var(--sand); border-bottom: 1.5px solid rgba(20,18,16,.2);
+  font-family: "DM Mono", ui-monospace, monospace; font-size: 14px;
+}
+.dots { display: flex; gap: 5px; }
+.dots i { width: 9px; height: 9px; border-radius: 50%; display: block; }
+.dots i:nth-child(1) { background: var(--cherry); }
+.dots i:nth-child(2) { background: var(--gold); }
+.dots i:nth-child(3) { background: var(--mint); }
+.addr { color: var(--ink2); flex: 1; white-space: nowrap; overflow: hidden; }
+.box-view { padding: 16px 18px 18px; }
+.box-view b { display: block; font-size: 15px; font-weight: 800; color: var(--ink2); margin-bottom: 6px; }
+.box-view p { font-size: 28px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; }
+
+.split { display: grid; gap: 18px; }
+
+/* Zoom grid */
+.grid12 {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; height: 100%;
+}
+.tile {
+  background: #1a1814; border-radius: 10px; border: 1px solid rgba(255,253,249,.12);
+  position: relative; overflow: hidden; padding: 12px;
+}
+.tile::after {
+  content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(255,255,255,.03) 3px, rgba(255,255,255,.03) 4px);
+}
+.cam {
+  position: absolute; left: 12px; bottom: 12px; width: 18px; height: 18px;
+  border: 1.6px solid rgba(255,253,249,.35); border-radius: 50%;
+}
+.tile.break {
+  background: var(--cream); border: 1.5px solid var(--lamp);
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 0 4px rgba(255,206,102,.25);
+}
+.tile.break span { font-weight: 800; font-size: 16px; color: var(--ink); letter-spacing: -0.03em; z-index: 1; }
+
+/* FaceTime CRT bubble */
+.bubble {
+  position: absolute; width: 168px; height: 168px; border-radius: 50%;
+  background:
+    radial-gradient(circle at 40% 32%, #2a3328 0%, var(--crt) 62%);
+  border: 10px solid var(--brass);
+  box-shadow:
+    0 10px 0 rgba(20,18,16,.25),
+    inset 0 0 0 2px #7a6240,
+    0 0 0 3px #141210;
+  overflow: hidden;
+}
+.bubble .scan {
+  position: absolute; inset: 0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(110,231,183,.08) 3px, rgba(110,231,183,.08) 4px);
+}
+.bubble .who {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: var(--lamp); font-weight: 800; font-size: 34px; letter-spacing: -0.04em;
+}
+.bubble .ring {
+  position: absolute; inset: -14px; border-radius: 50%;
+  border: 3px solid var(--lamp); opacity: .55;
+}
+.bubble .handle {
+  position: absolute; left: 50%; bottom: -34px; transform: translateX(-50%);
+  font-family: "DM Mono", monospace; font-size: 14px; color: inherit; white-space: nowrap;
+}
+.vu {
+  display: flex; align-items: flex-end; gap: 4px; height: 54px;
+}
+.vu i {
+  width: 8px; border-radius: 2px 2px 0 0; background: var(--mint); display: block;
+}
+
+/* 3+3 racks */
+.racks {
+  display: grid; grid-template-columns: 1fr 56px 1fr; gap: 8px; height: 100%; align-items: stretch;
+}
+.rack {
+  border: 1.5px solid var(--ink); border-radius: 16px; background: #1c1a17;
+  padding: 12px; display: flex; flex-direction: column; gap: 10px;
+}
+.rack .lbl {
+  font-family: "DM Mono", monospace; font-size: 13px; color: var(--lamp); font-weight: 500;
+}
+.slot {
+  flex: 1; background: var(--cream); border-radius: 10px; border: 1.2px solid var(--ink);
+  display: flex; align-items: center; padding: 0 12px;
+  font-weight: 800; font-size: 20px; letter-spacing: -0.03em; color: var(--ink);
+}
+.latch {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+}
+.latch .pin {
+  width: 18px; height: 18px; border-radius: 50%; background: var(--lamp); border: 1.5px solid var(--ink);
+}
+.latch .rod { width: 6px; flex: 1; min-height: 40px; background: var(--brass); border-radius: 3px; }
+
+.slot { position: relative; padding-left: 22px; }
+.slot::before {
+  content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 8px;
+  background: repeating-linear-gradient(180deg, #d6b56a 0 3px, #8a6a32 3px 4px);
+  border-radius: 0 2px 2px 0;
+}
+
+.panes {
+  display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(3, 1fr);
+  gap: 8px; height: 100%;
+}
+.pane {
+  background: var(--cream); border: 1.3px solid var(--ink); border-radius: 10px;
+  display: flex; align-items: flex-end; padding: 8px;
+  font-size: 13px; font-weight: 800; letter-spacing: -0.02em;
+  position: relative; overflow: hidden;
+}
+.pane.ft { background: var(--crt); color: var(--lamp); }
+.pane.vid { background: #141210; color: #fff; }
+.pane.code { background: #141210; color: #6ee7b7; font-family: "DM Mono", monospace; }
+.pane.ai { background: #e6effd; color: var(--cobalt); }
+.pane .guts {
+  position: absolute; left: 10px; right: 10px; top: 10px; bottom: 28px;
+  opacity: .5; pointer-events: none;
+}
+.pane .guts i {
+  display: block; height: 4px; border-radius: 2px; background: currentColor; margin-bottom: 6px;
+}
+.pane .guts i:nth-child(2) { width: 72%; }
+.pane .guts i:nth-child(3) { width: 46%; }
+
+.cursor {
+  position: absolute; width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid #141210; z-index: 5;
+}
+.cursor::after {
+  content: attr(data-who);
+  position: absolute; left: 14px; top: 14px;
+  background: inherit; color: #fffdf9; border: 1.4px solid #141210;
+  font-family: "DM Mono", monospace; font-size: 12px; font-weight: 500;
+  padding: 2px 6px; border-radius: 6px; white-space: nowrap;
+}
+
+.tile .tname {
+  position: absolute; left: 12px; bottom: 12px;
+  font-family: "DM Mono", monospace; font-size: 12px; color: #d4cfc4;
+  z-index: 1;
+}
+.tile .mute {
+  position: absolute; right: 12px; bottom: 12px; width: 16px; height: 16px;
+  border-radius: 50%; border: 1.4px solid rgba(224,60,49,.7); z-index: 1;
+}
+
+.paper-pad {
+  position: absolute; inset: 4px 0 0;
+  background: var(--cream);
+  background-image: radial-gradient(rgba(20,18,16,.1) 1.1px, transparent 1.2px);
+  background-size: 16px 16px;
+  border: 1.5px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 10px 0 rgba(20,18,16,.16);
+  overflow: hidden;
+}
+
+.actions { display: flex; gap: 10px; flex-shrink: 0; }
+.act {
+  flex: 1; text-align: center; font-weight: 800; font-size: 18px; letter-spacing: -0.03em;
+  padding: 14px 8px; border-radius: 12px; border: 1.5px solid var(--ink);
+  background: var(--cream);
+}
+.act.keep { background: var(--lamp); }
+.act.skip { background: #141210; color: var(--cream); }
+
+.six {
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 18px;
+}
+.six b {
+  display: flex; align-items: center; justify-content: center;
+  height: 72px; background: var(--cream); border: 1.3px solid var(--ink);
+  border-radius: 10px; font-size: 12px; font-weight: 800; letter-spacing: -0.03em;
+  box-shadow: 0 4px 0 rgba(20,18,16,.12);
+}
+
+.dock { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 12px; margin-top: auto; }
+.cart {
+  background: #1c1a17; color: var(--lamp);
+  border: 1.5px solid rgba(20,18,16,.5); border-radius: 12px;
+  padding: 22px 10px 14px; position: relative;
+  font-weight: 800; font-size: 16px; letter-spacing: -0.03em; text-align: center;
+}
+.cart::before {
+  content: ""; position: absolute; left: 10px; right: 10px; top: 0; height: 8px;
+  background: repeating-linear-gradient(90deg, #d6b56a 0 6px, #8a6a32 6px 7px);
+  border-radius: 0 0 2px 2px;
+}
+.cart span {
+  display: block; margin-top: 6px; font-family: "DM Mono", monospace;
+  font-size: 12px; font-weight: 500; color: rgba(255,206,102,.7);
+}
+
+.lines { padding: 14px 16px; }
+.lines i { display: block; height: 8px; border-radius: 4px; background: #ebe3d2; margin-bottom: 8px; }
+.lines i:nth-child(2) { width: 78%; }
+.lines i:nth-child(3) { width: 52%; }
+
+.mini-grid {
+  display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
+  gap: 8px; padding: 12px; background: #141210; height: 188px;
+}
+.mini-grid i { display: block; background: #1a1814; border-radius: 8px; min-height: 0; }
+
+.six b { height: 108px; }
+
+.cart {
+  min-height: 168px; display: flex; flex-direction: column; justify-content: flex-end;
+  padding: 28px 12px 22px; font-size: 22px;
+}
+
+.cherry-num { color: var(--cherry); }
+.cobalt-num { color: var(--cobalt); }
+.amber-num { color: #a84d06; }
+.mint-num { color: var(--sage); }
+.accent { color: var(--lamp); }
+
+.cta-url {
+  margin-top: 28px; display: inline-flex; align-items: center;
+  background: var(--lamp); color: var(--ink);
+  font-family: "DM Mono", ui-monospace, monospace; font-size: 28px; font-weight: 500;
+  padding: 22px 28px; border-radius: 16px; border: 1.5px solid var(--ink);
+  box-shadow: 0 8px 0 rgba(20,18,16,.25);
+}
+.hint { margin-top: 28px; font-size: 30px; font-weight: 600; line-height: 1.25; max-width: 16ch; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute; overflow:hidden">
+  <defs>
+    <pattern id="trace" width="120" height="80" patternUnits="userSpaceOnUse">
+      <path d="M0 40 H40 M40 40 V10 H90 M90 10 V70 H120" fill="none" stroke="#b87333" stroke-width="1.6"/>
+      <circle cx="40" cy="40" r="3" fill="none" stroke="#b87333" stroke-width="1.4"/>
+      <circle cx="90" cy="10" r="3" fill="none" stroke="#b87333" stroke-width="1.4"/>
+      <circle cx="90" cy="70" r="3" fill="none" stroke="#b87333" stroke-width="1.4"/>
+    </pattern>
+  </defs>
+</svg>
+
+<section class="slide ink" id="s01">
+  <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span class="screw br"></span>
+  <svg class="pcb" viewBox="0 0 1080 1350" preserveAspectRatio="none"><rect width="1080" height="1350" fill="url(#trace)"/></svg>
+  <div class="gold-edge"></div>
+  <div class="top"><span>hop://hangout-live</span><span class="live"><i class="led"></i>live</span></div>
+  <div class="num">12</div>
+  <h1>squares.<br>still<br>alone.</h1>
+  <div class="grow">
+    <div class="grid12">
+      <div class="tile"><i class="cam"></i></div>
+      <div class="tile"><i class="cam"></i></div>
+      <div class="tile"><i class="cam"></i></div>
+      <div class="tile"><i class="cam"></i></div>
+      <div class="tile"><i class="cam"></i></div>
+      <div class="tile break"><span>the pad</span></div>
+      <div class="tile"><i class="cam"></i></div>
+      <div class="tile"><i class="cam"></i></div>
+      <div class="tile"><i class="cam"></i></div>
+      <div class="tile"><i class="cam"></i></div>
+      <div class="tile"><i class="cam"></i></div>
+      <div class="tile"><i class="cam"></i></div>
+    </div>
+  </div>
+  <div class="bar"><div class="brand"><span class="lamp"></span>Open Hop</div><div class="count">1 / 10</div></div>
+</section>
+
+<section class="slide" id="s02">
+  <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span class="screw br"></span>
+  <svg class="pcb" viewBox="0 0 1080 1350" preserveAspectRatio="none"><rect width="1080" height="1350" fill="url(#trace)"/></svg>
+  <div class="gold-edge"></div>
+  <div class="top"><span>hop://call</span><span>two windows</span></div>
+  <h1 class="sm">You think you need a better call.</h1>
+  <div class="grow">
+    <div class="split">
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://you</span></div>
+        <div class="box-view"><b>You</b><p>New Zoom. Share screen. Talk over twelve squares.</p></div>
+      </article>
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://reality</span></div>
+        <div class="box-view"><b>Reality</b><p>You’re talking. You’re looking at different windows.</p></div>
+      </article>
+    </div>
+    <div style="margin-top:18px; position:relative; height:430px;">
+      <article class="box" style="position:absolute; left:0; top:8px; width:520px; transform:rotate(-4deg);">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">zoom://you</span></div>
+        <div class="mini-grid"><i></i><i></i><i></i><i></i></div>
+      </article>
+      <article class="box" style="position:absolute; right:0; top:168px; width:520px; transform:rotate(3deg);">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">docs://them</span></div>
+        <div class="lines" style="padding:22px 18px 28px;"><i></i><i></i><i></i><i style="width:64%"></i></div>
+      </article>
+      <div class="cursor" data-who="@kj" style="left:92px; top:92px; background:#2563eb;"></div>
+      <div class="cursor" data-who="@ada" style="right:88px; top:268px; background:#e03c31;"></div>
+    </div>
+  </div>
+  <div class="bar"><div class="brand"><span class="lamp"></span>Open Hop</div><div class="count">2 / 10</div></div>
+</section>
+
+<section class="slide" id="s03">
+  <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span class="screw br"></span>
+  <svg class="pcb" viewBox="0 0 1080 1350" preserveAspectRatio="none"><rect width="1080" height="1350" fill="url(#trace)"/></svg>
+  <div class="gold-edge"></div>
+  <div class="top"><span>hop://bug</span><span>the misdiagnosis</span></div>
+  <h1 class="sm">Video isn’t the bug.</h1>
+  <p class="lede">A call is a window. Work is another window. Friends never sit on the same paper.</p>
+  <div class="grow">
+    <article class="box" style="height:100%; display:flex; flex-direction:column;">
+      <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">facetime://grid</span></div>
+      <div class="grid12" style="grid-template-columns:repeat(3,1fr); flex:1; height:auto; padding:12px; background:#141210; gap:8px;">
+        <div class="tile"><i class="cam"></i><span class="tname">you</span><i class="mute"></i></div>
+        <div class="tile"><i class="cam"></i><span class="tname">waiting</span></div>
+        <div class="tile"><i class="cam"></i><span class="tname">muted</span><i class="mute"></i></div>
+        <div class="tile"><i class="cam"></i><span class="tname">share</span></div>
+        <div class="tile"><i class="cam"></i><span class="tname">chat</span></div>
+        <div class="tile"><i class="cam"></i><span class="tname">empty</span></div>
+      </div>
+    </article>
+  </div>
+  <div class="bar"><div class="brand"><span class="lamp"></span>Open Hop</div><div class="count">3 / 10</div></div>
+</section>
+
+<section class="slide cobalt" id="s04">
+  <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span class="screw br"></span>
+  <svg class="pcb" viewBox="0 0 1080 1350" preserveAspectRatio="none"><rect width="1080" height="1350" fill="url(#trace)"/></svg>
+  <div class="gold-edge"></div>
+  <div class="top"><span>hop://pad</span><span>the reframe</span></div>
+  <h1 class="sm">Stop calling into a grid.<br><span class="accent">Sit on the same pad.</span></h1>
+  <p class="lede">Voice, boards, and FaceTime bubbles live on one piece of paper.</p>
+  <div class="grow" style="position:relative;">
+    <div class="paper-pad">
+      <article class="box" style="position:absolute; left:28px; top:36px; width:280px; transform:rotate(-3deg);">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://video</span></div>
+        <div style="height:88px; background:#141210;"></div>
+      </article>
+      <article class="box" style="position:absolute; right:36px; top:120px; width:250px; transform:rotate(5deg);">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://prompts</span></div>
+        <div class="lines"><i></i><i></i></div>
+      </article>
+      <div class="bubble" style="left:44px; bottom:70px;"><i class="ring"></i><i class="scan"></i><span class="who">KJ</span></div>
+      <div class="bubble" style="right:56px; bottom:40px; width:132px; height:132px;"><i class="scan"></i><span class="who">ADA</span></div>
+      <article class="box" style="position:absolute; left:230px; bottom:18px; width:380px;">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://hangout-live</span></div>
+        <div class="box-view"><b>Shared desk</b><p>The call sits on the work.</p></div>
+      </article>
+    </div>
+  </div>
+  <div class="bar"><div class="brand"><span class="lamp"></span>Open Hop</div><div class="count">4 / 10</div></div>
+</section>
+
+<section class="slide" id="s05">
+  <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span class="screw br"></span>
+  <svg class="pcb" viewBox="0 0 1080 1350" preserveAspectRatio="none"><rect width="1080" height="1350" fill="url(#trace)"/></svg>
+  <div class="gold-edge"></div>
+  <div class="top"><span>hop://hangout-live</span><span class="live"><i class="led"></i>step one</span></div>
+  <div class="num step cherry-num">1</div>
+  <h1 class="sm">Open Hangout.</h1>
+  <p class="lede">Free voice. Avatars on the paper. Speaking meters.</p>
+  <div class="grow">
+    <article class="box" style="height:100%; display:flex; flex-direction:column;">
+      <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://hangout-live</span><span class="live"><i class="led"></i></span></div>
+      <div style="flex:1; position:relative; background:
+        radial-gradient(rgba(20,18,16,.12) 1.2px, transparent 1.3px);
+        background-size:18px 18px;">
+        <div class="bubble" style="left:48px; top:28px; width:128px; height:128px;"><i class="ring"></i><i class="scan"></i><span class="who">KJ</span></div>
+        <div class="bubble" style="left:210px; top:62px; width:112px; height:112px; border-color:#e03c31;"><i class="scan"></i><span class="who">ADA</span></div>
+        <div class="bubble" style="left:360px; top:22px; width:120px; height:120px; border-color:#2563eb;"><i class="scan"></i><span class="who">NEO</span></div>
+        <div class="bubble" style="left:520px; top:78px; width:100px; height:100px;"><i class="scan"></i><span class="who">RIO</span></div>
+        <div class="cursor" data-who="@kj" style="left:170px; top:40px; background:#2563eb;"></div>
+        <svg style="position:absolute; left:300px; top:160px; width:200px; height:200px;" viewBox="0 0 200 200">
+          <circle cx="100" cy="100" r="28" fill="none" stroke="#ffce66" stroke-width="2" opacity=".95"/>
+          <circle cx="100" cy="100" r="56" fill="none" stroke="#ffce66" stroke-width="1.5" opacity=".5"/>
+          <circle cx="100" cy="100" r="84" fill="none" stroke="#ffce66" stroke-width="1.2" opacity=".22"/>
+          <circle cx="100" cy="100" r="8" fill="#ffce66" stroke="#141210"/>
+        </svg>
+        <article class="box" style="position:absolute; left:36px; bottom:28px; width:240px; transform:rotate(-4deg);">
+          <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://video</span></div>
+          <div style="height:72px; background:#141210; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800;">VIDEO</div>
+        </article>
+        <article class="box" style="position:absolute; left:300px; bottom:40px; width:240px; transform:rotate(5deg);">
+          <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://prompts</span></div>
+          <div style="height:72px; background:#fffdf9; display:flex; align-items:center; justify-content:center; font-weight:800; color:#e03c31;">SEED</div>
+        </article>
+        <div class="vu" style="position:absolute; right:28px; bottom:24px;">
+          <i style="height:18px"></i><i style="height:34px"></i><i style="height:50px"></i><i style="height:28px"></i><i style="height:42px"></i><i style="height:16px"></i><i style="height:38px"></i><i style="height:22px"></i>
+        </div>
+      </div>
+    </article>
+  </div>
+  <div class="bar"><div class="brand"><span class="lamp"></span>Open Hop</div><div class="count">5 / 10</div></div>
+</section>
+
+<section class="slide" id="s06">
+  <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span class="screw br"></span>
+  <svg class="pcb" viewBox="0 0 1080 1350" preserveAspectRatio="none"><rect width="1080" height="1350" fill="url(#trace)"/></svg>
+  <div class="gold-edge"></div>
+  <div class="top"><span>hop://stranger</span><span>step two</span></div>
+  <div class="num step cobalt-num">2</div>
+  <h1 class="sm">Bring 3. They bring 3.</h1>
+  <p class="lede">Stranger 3+3. Six boards visible. Skip. Keep hanging.</p>
+  <div class="grow" style="display:flex; flex-direction:column; gap:12px;">
+    <div class="racks" style="flex:1; height:auto;">
+      <div class="rack">
+        <div class="lbl">you · 3 boards</div>
+        <div class="slot">VIDEO</div>
+        <div class="slot">PROMPTS</div>
+        <div class="slot">SHELL</div>
+      </div>
+      <div class="latch"><div class="pin"></div><div class="rod"></div><div class="pin"></div></div>
+      <div class="rack">
+        <div class="lbl">them · 3 boards</div>
+        <div class="slot">FOOD</div>
+        <div class="slot">DOC</div>
+        <div class="slot">VOICE</div>
+      </div>
+    </div>
+    <div class="actions">
+      <div class="act skip">Skip</div>
+      <div class="act keep">Keep hanging</div>
+    </div>
+  </div>
+  <div class="bar"><div class="brand"><span class="lamp"></span>Open Hop</div><div class="count">6 / 10</div></div>
+</section>
+
+<section class="slide" id="s07">
+  <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span class="screw br"></span>
+  <svg class="pcb" viewBox="0 0 1080 1350" preserveAspectRatio="none"><rect width="1080" height="1350" fill="url(#trace)"/></svg>
+  <div class="gold-edge"></div>
+  <div class="top"><span>hop://facetime</span><span>step three</span></div>
+  <div class="num step amber-num">3</div>
+  <h1 class="sm">Float the FaceTime bubbles.</h1>
+  <p class="lede">Circular video on the map. Ping the group. Live cursors.</p>
+  <div class="grow" style="position:relative;">
+    <div class="paper-pad">
+      <article class="box" style="position:absolute; left:24px; bottom:24px; width:340px;">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://video</span></div>
+        <div style="height:118px; background:#141210; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; letter-spacing:-0.03em;">VIDEO stays on</div>
+      </article>
+      <article class="box" style="position:absolute; right:24px; bottom:36px; width:250px; transform:rotate(3deg);">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://notes</span></div>
+        <div class="lines"><i></i><i></i></div>
+      </article>
+      <div class="bubble" style="left:28px; top:18px;"><i class="ring"></i><i class="scan"></i><span class="who">KJ</span></div>
+      <div class="bubble" style="right:28px; top:36px; width:140px; height:140px; border-color:#e03c31;"><i class="scan"></i><span class="who">ADA</span></div>
+      <svg style="position:absolute; left:360px; top:24px; width:180px; height:180px;" viewBox="0 0 180 180">
+        <circle cx="90" cy="90" r="28" fill="none" stroke="#ffce66" stroke-width="2" opacity=".95"/>
+        <circle cx="90" cy="90" r="52" fill="none" stroke="#ffce66" stroke-width="1.5" opacity=".5"/>
+        <circle cx="90" cy="90" r="76" fill="none" stroke="#ffce66" stroke-width="1.2" opacity=".25"/>
+        <circle cx="90" cy="90" r="7" fill="#ffce66" stroke="#141210"/>
+      </svg>
+      <div class="cursor" data-who="@kj" style="left:470px; top:28px; background:#2563eb;"></div>
+      <div class="cursor" data-who="@ada" style="left:560px; top:78px; background:#e03c31;"></div>
+    </div>
+  </div>
+  <div class="bar"><div class="brand"><span class="lamp"></span>Open Hop</div><div class="count">7 / 10</div></div>
+</section>
+
+<section class="slide" id="s08">
+  <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span class="screw br"></span>
+  <svg class="pcb" viewBox="0 0 1080 1350" preserveAspectRatio="none"><rect width="1080" height="1350" fill="url(#trace)"/></svg>
+  <div class="gold-edge"></div>
+  <div class="top"><span>hop://study</span><span>step four</span></div>
+  <div class="num step mint-num">4</div>
+  <h1 class="sm">Split the board. Study together.</h1>
+  <p class="lede">Fifteen panes. Ask AI inside this box. Invite a room.</p>
+  <div class="grow">
+    <div class="panes">
+      <div class="pane vid"><span class="guts"><i></i><i></i></span>video</div>
+      <div class="pane"><span class="guts"><i></i><i></i><i></i></span>prices</div>
+      <div class="pane"><span class="guts"><i></i><i></i><i></i></span>reader</div>
+      <div class="pane ft"><span class="guts"><i></i></span>FaceTime</div>
+      <div class="pane"><span class="guts"><i></i><i></i></span>doc</div>
+      <div class="pane code">$ ls</div>
+      <div class="pane ai"><span class="guts"><i></i><i></i></span>ask AI</div>
+      <div class="pane"><span class="guts"><i></i><i></i></span>audio</div>
+      <div class="pane"><span class="guts"><i></i><i></i><i></i></span>notes</div>
+      <div class="pane"><span class="guts"><i></i><i></i></span>browser</div>
+      <div class="pane"><span class="guts"><i></i><i></i></span>reviews</div>
+      <div class="pane ft">bubble</div>
+      <div class="pane"><span class="guts"><i></i></span>pins</div>
+      <div class="pane"><span class="guts"><i></i><i></i></span>cart</div>
+      <div class="pane">invite</div>
+    </div>
+  </div>
+  <div class="bar"><div class="brand"><span class="lamp"></span>Open Hop</div><div class="count">8 / 10</div></div>
+</section>
+
+<section class="slide" id="s09">
+  <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span class="screw br"></span>
+  <svg class="pcb" viewBox="0 0 1080 1350" preserveAspectRatio="none"><rect width="1080" height="1350" fill="url(#trace)"/></svg>
+  <div class="gold-edge"></div>
+  <div class="top"><span>hop://proof</span><span>3+3 on paper</span></div>
+  <h1 class="sm">One pad. Two people. Six computers.</h1>
+  <div class="grow">
+    <div class="split">
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">before</span></div>
+        <div class="box-view"><b>Before</b><p>12 squares. Share-screen. Nobody sees your tabs.</p></div>
+      </article>
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://stranger</span></div>
+        <div class="box-view"><b>After</b><p>3+3 on one pad. Voice. FaceTime bubble over VIDEO. Ping.</p></div>
+      </article>
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">built by Kendren Cornish</span></div>
+        <div class="box-view"><b>The hangout desk</b><p>Free WebRTC on the paper. Pro bubbles float. Study rooms invite.</p></div>
+      </article>
+    </div>
+    <div class="six">
+      <b>VIDEO</b><b>PROMPTS</b><b>SHELL</b><b>FOOD</b><b>DOC</b><b>VOICE</b>
+    </div>
+    <div style="position:relative; height:150px; margin-top:8px;">
+      <div class="bubble" style="left:28px; top:12px; width:118px; height:118px;"><i class="ring"></i><i class="scan"></i><span class="who">KJ</span></div>
+      <div class="bubble" style="left:170px; top:28px; width:100px; height:100px; border-color:#e03c31;"><i class="scan"></i><span class="who">ADA</span></div>
+      <svg style="position:absolute; left:310px; top:18px; width:140px; height:140px;" viewBox="0 0 140 140">
+        <circle cx="70" cy="70" r="20" fill="none" stroke="#c4a574" stroke-width="2"/>
+        <circle cx="70" cy="70" r="40" fill="none" stroke="#c4a574" stroke-width="1.5" opacity=".5"/>
+        <circle cx="70" cy="70" r="60" fill="none" stroke="#c4a574" stroke-width="1.2" opacity=".25"/>
+        <circle cx="70" cy="70" r="6" fill="#ffce66" stroke="#141210"/>
+      </svg>
+      <div class="cursor" data-who="@kj" style="left:470px; top:48px; background:#2563eb;"></div>
+      <div class="cursor" data-who="@ada" style="left:560px; top:78px; background:#e03c31;"></div>
+    </div>
+  </div>
+  <div class="bar"><div class="brand"><span class="lamp"></span>Kendren Cornish</div><div class="count">9 / 10</div></div>
+</section>
+
+<section class="slide cherry" id="s10">
+  <span class="screw tl"></span><span class="screw tr"></span><span class="screw bl"></span><span class="screw br"></span>
+  <svg class="pcb" viewBox="0 0 1080 1350" preserveAspectRatio="none"><rect width="1080" height="1350" fill="url(#trace)"/></svg>
+  <div class="gold-edge"></div>
+  <div class="top"><span>hop://tonight</span><span class="live"><i class="led"></i>do this</span></div>
+  <h1 class="xl">Open your MacBook.</h1>
+  <p class="hint">Load the site. Hit Hangout. Try Stranger 3+3. Sit on the pad.</p>
+  <div class="cta-url">open-hop-ten.vercel.app</div>
+  <p class="hint" style="margin-top:28px">Save this. Call from the desk tonight.</p>
+  <div class="grow" style="display:flex; flex-direction:column; justify-content:flex-end; gap:28px;">
+    <div style="position:relative; height:168px;">
+      <div class="bubble" style="left:40px; top:0; width:132px; height:132px;"><i class="ring"></i><i class="scan"></i><span class="who">KJ</span></div>
+      <div class="bubble" style="left:190px; top:24px; width:112px; height:112px; border-color:#141210;"><i class="scan"></i><span class="who">ADA</span></div>
+      <svg style="position:absolute; left:340px; top:10px; width:160px; height:160px;" viewBox="0 0 160 160">
+        <circle cx="80" cy="80" r="22" fill="none" stroke="#ffce66" stroke-width="2"/>
+        <circle cx="80" cy="80" r="44" fill="none" stroke="#ffce66" stroke-width="1.5" opacity=".5"/>
+        <circle cx="80" cy="80" r="66" fill="none" stroke="#ffce66" stroke-width="1.2" opacity=".25"/>
+        <circle cx="80" cy="80" r="6" fill="#ffce66"/>
+      </svg>
+    </div>
+    <div class="dock">
+      <div class="cart">Hangout<span>free voice</span></div>
+      <div class="cart">3+3<span>stranger</span></div>
+      <div class="cart">FaceTime<span>pro bubble</span></div>
+      <div class="cart">Ping<span>live cursor</span></div>
+    </div>
+  </div>
+  <div class="bar"><div class="brand"><span class="lamp"></span>Open Hop</div><div class="count">10 / 10</div></div>
+</section>
+
+</body>
+</html>

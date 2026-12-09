@@ -1,0 +1,3 @@
+Busy thinkers aren’t unfocused. They’re lonely in windows. Chatbots are boxes. Productivity apps are more boxes. Open Hop is a hangout desk OS: one piece of clay paper, live computers on it, a prompt map you drag instead of fill out. I built it because I reverse-engineer how software actually works, then I ship the desk I needed as a busy thinker. Open your MacBook tonight. Load open-hop-ten.vercel.app. That’s the app. Sit down before you open another tab.
+
+#OpenHop #operatingsystems #deskos #promptengineer #busythinkers
