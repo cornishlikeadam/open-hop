@@ -899,6 +899,23 @@ export function createRequestHandler({
         return send(res, 201, { ...result, board: store.getBoard() });
       }
 
+      // GET /api/runs -> recent task runs with truthful step statuses
+      if (method === 'GET' && pathname === '/api/runs') {
+        const limit = Number(new URL(req.url, 'http://local').searchParams.get('limit') || 20);
+        return send(res, 200, { runs: store.listRuns(limit) });
+      }
+
+      // POST /api/runs/:id/stop -> a person takes over; pending steps are skipped, not faked
+      const runStopMatch = pathname.match(/^\/api\/runs\/([^/]+)\/stop$/);
+      if (method === 'POST' && runStopMatch) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const actor = actorFromReq(req);
+        const run = store.stopRun(decodeURIComponent(runStopMatch[1]), { by: actor?.handle || 'owner' });
+        if (!run) return send(res, 404, { error: 'Run not found.' });
+        return send(res, 200, { run });
+      }
+
       // POST /api/computers/:id/handoff -> real Bot-to-Bot / Computer-to-Computer handoff
       const compHandoffMatch = pathname.match(/^\/api\/computers\/([^/]+)\/handoff$/);
       if (method === 'POST' && compHandoffMatch) {
@@ -1409,6 +1426,12 @@ export function createRequestHandler({
           });
         } catch (err) {
           if (!created.length) return send(res, err.statusCode || 400, { error: err.message });
+          return send(res, 201, {
+            rootId: root.id,
+            panes: created,
+            notice: `${created.length} of ${wanted.length} panes opened. ${err.message}`,
+            board: store.getBoard(),
+          });
         }
         return send(res, 201, { rootId: root.id, panes: created, board: store.getBoard() });
       }
@@ -1429,7 +1452,7 @@ export function createRequestHandler({
         return send(res, 200, {
           active: active ? { provider: active.provider, model: active.model, source: active.source } : null,
           engines: listOrchestratorEngines(process.env),
-          architecture: 'OpenMOSS (Planner→Executor→Reviewer) + Muse (Local-first) + Grokbot/OpenMausBot (Specialist Workers)',
+          architecture: 'Open Hop desk assistant: planner picks a specialist worker, one dispatch, honest reply check',
         });
       }
 

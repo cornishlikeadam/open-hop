@@ -768,7 +768,7 @@ export default function ThreadSplitModal({
                           <div className="demo-step-card">
                             <span className="demo-step-num">2</span>
                             <strong>Ask the AI right inside</strong>
-                            <p>Type anything in the Ask AI bar below. Our OpenMOSS + Muse + Grok AI crew sees what’s in this box.</p>
+                            <p>Type anything in the Ask AI bar below. The desk assistant sees what’s in this box and answers in it.</p>
                           </div>
                           <div className="demo-step-card">
                             <span className="demo-step-num">3</span>
@@ -987,11 +987,11 @@ export default function ThreadSplitModal({
                           <span className="mono-tag mono-tag--cobalt"><Cpu size={11} /> Open-source multi-agent crew</span>
                           <span className="mono-tag mono-tag--sage">Local + free cloud ready</span>
                         </div>
-                        <h3 className="demo-stage__title">OpenMOSS Planner → Muse Executor → Grok / Ollama Reviewer</h3>
+                        <h3 className="demo-stage__title">Planner → Worker → Check</h3>
                         <div className="demo-pipe-cards">
-                          <div><strong>1. Planner</strong><span>OpenMOSS pattern picks the best specialist worker for your box.</span></div>
-                          <div><strong>2. Executor</strong><span>Muse local-first router runs Local Ollama or free Groq / Grok / OpenRouter.</span></div>
-                          <div><strong>3. Reviewer</strong><span>Grokbot safety &amp; clarity check keeps answers crisp and teen-friendly.</span></div>
+                          <div><strong>1. Planner</strong><span>Picks the specialist worker that fits the box in front of you.</span></div>
+                          <div><strong>2. Worker</strong><span>Runs Local Ollama, or a free key for Groq, Grok or OpenRouter.</span></div>
+                          <div><strong>3. Check</strong><span>Measures the reply that was actually produced: words, bullets, links. No second model claims to review it.</span></div>
                         </div>
                         <div className="demo-engines-row">
                           {(aiEngines.length
@@ -1013,7 +1013,7 @@ export default function ThreadSplitModal({
                             type="button"
                             className="btn btn-sm btn-primary"
                             disabled={busy}
-                            onClick={() => handleQuickPrompt('Show me how the OpenMOSS, Muse, and Grokbot workers help me build a cool project.')}
+                            onClick={() => handleQuickPrompt('Show me how the planner, worker and check steps help me build a cool project.')}
                           >
                             <Sparkles size={13} /> Run AI Crew Demo
                           </button>
@@ -1396,13 +1396,14 @@ export default function ThreadSplitModal({
                   </div>
                 </div>
                 {Array.isArray(aiReply.trace) && aiReply.trace.length > 0 && (
-                  <div className="ai-trace-strip">
+                  <ol className="ai-trace-strip" aria-label="How this answer was produced">
                     {aiReply.trace.map((step) => (
-                      <span key={step.stage} className="ai-trace-pill" title={step.note}>
+                      <li key={step.stage + step.pattern} className="ai-trace-pill">
                         <strong>{step.stage}</strong>: {step.pattern}
-                      </span>
+                        {step.note && <span className="ai-trace-note">{step.note}</span>}
+                      </li>
                     ))}
-                  </div>
+                  </ol>
                 )}
                 <div className="ai-tab-reply__q">Q: {aiReply.question}</div>
                 <div className="ai-tab-reply__body">{aiReply.answer}</div>

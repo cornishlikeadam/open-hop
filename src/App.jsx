@@ -26,6 +26,7 @@ import {
   Cpu,
   FolderOpen,
   PenLine,
+  ListTree,
 } from 'lucide-react';
 import {
   fetchSession,
@@ -75,6 +76,7 @@ import AboutView from './components/AboutView';
 import ThreadSplitModal from './components/ThreadSplitModal';
 import MultiPaneBoard from './components/MultiPaneBoard';
 import ProfileModal from './components/ProfileModal';
+import TaskRunsPanel from './components/TaskRunsPanel';
 import StrangerModePanel from './components/StrangerModePanel';
 import StudyRoomWorkspace from './components/StudyRoomWorkspace';
 import DesignOverlay, { clearTokensFromRoot } from './components/DesignOverlay';
@@ -192,10 +194,10 @@ const PREPARED_DEMOS = [
     id: 'ai',
     label: 'AI Crew',
     icon: Cpu,
-    title: 'Open-Source AI Crew · OpenMOSS + Muse + Grok',
+    title: 'AI Crew · Planner, Worker, Check',
     url: 'hop://ai-orchestrator',
     specimenId: 'ai-orchestrator',
-    body: 'See how OpenMOSS (Planner) + Muse (Local Ollama / Free Cloud) + Grokbot (Reviewer) work together.',
+    body: 'A planner picks a worker, the worker runs on Local Ollama or a free cloud key, and a check measures the reply.',
   },
   {
     id: 'tutorial',
@@ -275,6 +277,7 @@ export default function App() {
   const [dropError, setDropError] = useState('');
   const [activeThreadId, setActiveThreadId] = useState(null);
   const [multiPaneRootId, setMultiPaneRootId] = useState(null);
+  const [runsOpen, setRunsOpen] = useState(false);
   const videoSignalRef = useRef(null);
   const sendPaneVideoSignal = useCallback((signal) => rtRef.current?.sendSignal(signal), []);
 
@@ -1581,6 +1584,16 @@ export default function App() {
               </button>
             )}
 
+            <button
+              type="button"
+              className="top-mode-pill"
+              onClick={() => setRunsOpen(true)}
+              title="Task runs — every step of what the computers ran, ranked by finished work"
+            >
+              <ListTree size={13} />
+              <span>Runs</span>
+            </button>
+
             <div className="together-menu">
               <button
                 type="button"
@@ -2186,6 +2199,13 @@ export default function App() {
             }
           }}
         />
+
+        {runsOpen && (
+          <TaskRunsPanel
+            onClose={() => setRunsOpen(false)}
+            onError={(message) => notifyError(message)}
+          />
+        )}
 
         {multiPaneRootId && board.threads.some((t) => t.id === multiPaneRootId) && (
           <MultiPaneBoard

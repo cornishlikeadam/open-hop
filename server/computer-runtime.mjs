@@ -404,8 +404,10 @@ export async function fetchLiveBrowserPage(rawUrl, prevSnapshotId = 0, { fetchIm
 }
 
 /**
- * Sandboxed virtual shell operating directly against the computer's workspace files.
- * Safe for Vercel Serverless & multi-tenant group pads (zero host shell exposure).
+ * A sandboxed command interpreter over this computer's workspace files. It is
+ * not a full OS or a VM: it recognises a fixed set of commands (pwd, ls, cat,
+ * echo, mkdir, rm, date, whoami, uname, help) and nothing else. Anything a real
+ * shell would do beyond that is reported as unsupported rather than simulated.
  */
 export function runSandboxedShell(command, thread) {
   const raw = String(command || '').trim();
@@ -422,7 +424,7 @@ export function runSandboxedShell(command, thread) {
     return { exitCode: 0, stdout: `${(thread.computerId || 'vm-01').toLowerCase()}-agent (${thread.harnessId || 'open-hop-native'})` };
   }
   if (cmd === 'uname') {
-    return { exitCode: 0, stdout: 'OpenHop-OS 1.0 (OpenBot-Compatible Harness; Browser-Engine VM)' };
+    return { exitCode: 0, stdout: 'open-hop-sandbox 1 (command interpreter, not a virtual machine)' };
   }
   if (cmd === 'date') {
     return { exitCode: 0, stdout: new Date().toISOString() };
@@ -499,8 +501,8 @@ export function runSandboxedShell(command, thread) {
   }
 
   return {
-    exitCode: 0,
-    stdout: `[sandbox-exec] Command "${raw}" logged in ${thread.computerId || 'VM'} workspace. Run "help" for built-in workspace shell commands, or attach COMPUTER_SUPERVISOR_URL for full Docker Linux containers.`,
+    exitCode: 127,
+    stdout: `[sandbox] Unsupported command: "${raw}". Nothing ran. This workspace shell understands: ls, cat <file>, head <file>, wc <file>, grep <term> [file], touch <file>, rm <file>, echo <text>, pwd, whoami, uname, date, status, help.`,
   };
 }
 
@@ -576,6 +578,13 @@ export function checkActionPermission(thread, action, actor = 'agent') {
  * uses the live model to plan tool calls; otherwise uses our fast deterministic planner so
  * every prompt genuinely drives the browser, workspace files, shell, and handoffs out of the box!
  */
+const SHELL_COMMANDS = /^(?:pwd|ls|dir|cat|head|tail|wc|grep|touch|rm|echo|whoami|uname|date|status|help|node|npm|npx|git|sh|bash|python3?)\b/i;
+
+/** True when the text starts with a command this workspace shell knows. */
+export function looksLikeShell(text) {
+  return SHELL_COMMANDS.test(String(text || '').trim());
+}
+
 export async function planAgentToolCalls({ command, thread, peerComputers = [], env = process.env, fetchImpl = fetch }) {
   const clean = String(command || '').trim();
   const providerCfg = detectConfiguredProvider(env);
@@ -628,28 +637,18 @@ export async function planAgentToolCalls({ command, thread, peerComputers = [], 
   const shellMatch = clean.match(/^(?:run|exec|shell|\$)\s+(.+)$/i);
   if (shellMatch && !urlMatch) {
     steps.push({ action: 'exec', input: { command: shellMatch[1].trim() } });
+  } else if (!urlMatch && !steps.length && looksLikeShell(clean)) {
+    // A bare command ("pwd", "ls notes.md") is a shell request, not a note to write.
+    steps.push({ action: 'exec', input: { command: clean } });
   }
 
   if (/\b(snapshot|inspect|scan|audit|links)\b/i.test(clean) && !steps.length) {
     steps.push({ action: 'snapshot', input: {} });
   }
 
-  // Default helpful action: snapshot current browser or record a structured note in workspace
-  if (!steps.length) {
-    if (thread.browser?.url?.startsWith('http') || thread.contextUrl?.startsWith('http')) {
-      const u = thread.browser?.url?.startsWith('http') ? thread.browser.url : thread.contextUrl;
-      steps.push({ action: 'navigate', input: { url: u } });
-    } else {
-      steps.push({
-        action: 'files_write',
-        input: {
-          path: 'notes.md',
-          contents: `\n- [${new Date().toISOString().slice(11, 19)}] Task: ${clean}\n`,
-          append: true,
-        },
-      });
-    }
-  }
+  // Nothing matched. Never invent an unrelated write so the desk looks busy:
+  // return an empty plan and let the caller report that nothing safe matched.
+  // Free-form tasks need a provider key, which the reply says plainly.
 
   return {
     engine: 'open-hop-agent-runtime',

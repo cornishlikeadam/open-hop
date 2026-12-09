@@ -22,7 +22,7 @@ const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCT
 const DATA_DIR = IS_SERVERLESS ? os.tmpdir() : path.resolve(__dirname, '../data');
 const STATE_PATH = path.join(DATA_DIR, 'open-hop-board-state.json');
 
-export const MAX_COMPUTERS_PER_PAD = 40;
+export const MAX_COMPUTERS_PER_PAD = 20;
 export const SHARED_MAX_BOARDS = 3;
 export const SHARED_MAX_PANES = 6;
 
@@ -161,6 +161,7 @@ export function createSeedState() {
   return {
     version: 3,
     maxComputers: MAX_COMPUTERS_PER_PAD,
+    runs: [],
     room: createDefaultRoom(now),
     lanes: [
       {
@@ -761,7 +762,7 @@ export class BoardStore {
     thread.messages.splice(msgIdx, 1);
     if (thread.resolutionId === messageId) thread.resolutionId = null;
 
-    // Clean-room lesson from Linen: deleting the last message removes the empty thread
+    // Deleting the last message removes the empty thread, so no ghost threads stay behind
     let threadDeleted = false;
     if (thread.messages.length === 0) {
       this.state.threads.splice(threadIdx, 1);
@@ -1215,10 +1216,32 @@ export class BoardStore {
     const peerComputers = this.state.threads.filter((t) => t.id !== thread.id);
     const plan = await planAgentToolCalls({ command: cleanCmd, thread, peerComputers, fetchImpl });
 
+    // Durable run record: every step keeps a truthful status the UI can show.
+    const run = {
+      id: `run-${crypto.randomUUID().slice(0, 8)}`,
+      threadId,
+      threadTitle: thread.title || thread.computerId || 'Computer',
+      command: cleanCmd,
+      engine: plan.engine,
+      status: 'running',
+      startedAt: Date.now(),
+      endedAt: null,
+      requestedBy: author?.handle || 'owner',
+      steps: plan.steps.map((s) => ({ action: s.action, status: 'pending', detail: '' })),
+      cancelled: false,
+    };
+    this.recordRun(run);
+
     const stepOutputs = [];
     let waitingApproval = null;
 
-    for (const step of plan.steps) {
+    for (const [i, step] of plan.steps.entries()) {
+      if (run.cancelled) {
+        run.steps[i].status = 'skipped';
+        stepOutputs.push(`⏹ \`${step.action}\` skipped — stopped by a person`);
+        continue;
+      }
+      run.steps[i].status = 'running';
       try {
         const out = await this.executeComputerAction(thread.id, {
           action: step.action,
@@ -1229,6 +1252,8 @@ export class BoardStore {
         });
         if (out?.waiting) {
           waitingApproval = out.approval;
+          run.steps[i].status = 'waiting';
+          run.steps[i].detail = `Approval required (${out.approval.argsPreview})`;
           stepOutputs.push(`⏸ **Approval required** for \`${step.action}\` (${out.approval.argsPreview})`);
           break;
         }
@@ -1244,11 +1269,38 @@ export class BoardStore {
                   : step.action === 'exec'
                     ? `Shell output:\n${String(out.result.stdout).slice(0, 320)}`
                     : `Snapshot #${out.result.snapshotId} on **${out.result.title}** (${(out.result.refs || []).length} refs)`;
-        stepOutputs.push(`✓ \`${step.action}\` — ${summaryText}`);
+        if (step.action === 'exec' && Number(out.result?.exitCode) !== 0) {
+          // A command the sandbox could not run is not a finished step.
+          run.steps[i].status = 'blocked';
+          run.steps[i].detail = String(out.result?.stdout || 'Command failed.').slice(0, 400);
+          stepOutputs.push(`⚠ \`exec\` blocked: ${run.steps[i].detail}`);
+        } else {
+          run.steps[i].status = 'done';
+          run.steps[i].detail = summaryText;
+          stepOutputs.push(`✓ \`${step.action}\` — ${summaryText}`);
+        }
       } catch (err) {
+        run.steps[i].status = 'blocked';
+        run.steps[i].detail = err.message;
         stepOutputs.push(`⚠ \`${step.action}\` blocked: ${err.message}`);
       }
     }
+
+    if (!plan.steps.length) {
+      stepOutputs.push(
+        '⚠ Nothing safe matched this request, so nothing ran. Try a shell command this workspace knows (`help` lists them), a URL to open, a file to read or write, or connect a free AI key for free-form tasks.'
+      );
+    }
+
+    run.status = run.cancelled
+      ? 'stopped'
+      : waitingApproval
+        ? 'waiting'
+        : !plan.steps.length || run.steps.some((s) => s.status === 'blocked')
+          ? 'blocked'
+          : 'done';
+    run.endedAt = Date.now();
+    this.save();
 
     const now = Date.now();
     thread.agentStatus = 'co-pilot';
@@ -1269,7 +1321,38 @@ export class BoardStore {
     };
     thread.messages.push(message);
     this.save();
-    return { thread, message, planEngine: plan.engine, waitingApproval };
+    return { thread, message, planEngine: plan.engine, waitingApproval, run };
+  }
+
+  /** Keep the most recent runs; a desk does not need an audit trail of everything. */
+  recordRun(run) {
+    if (!Array.isArray(this.state.runs)) this.state.runs = [];
+    this.state.runs.unshift(run);
+    if (this.state.runs.length > 50) this.state.runs.length = 50;
+    this.save();
+  }
+
+  listRuns(limit = 20) {
+    return (this.state.runs || []).slice(0, Math.max(1, Math.min(50, Number(limit) || 20)));
+  }
+
+  /** Stop a run: pending steps become skipped, the run ends as stopped. */
+  stopRun(runId, { by = 'owner' } = {}) {
+    const run = (this.state.runs || []).find((r) => r.id === runId);
+    if (!run) return null;
+    if (run.status !== 'running' && run.status !== 'waiting') return run;
+    run.cancelled = true;
+    run.status = 'stopped';
+    run.endedAt = Date.now();
+    run.stoppedBy = by;
+    for (const step of run.steps) {
+      if (step.status === 'pending' || step.status === 'waiting') {
+        step.status = 'skipped';
+        step.detail = step.detail ? `${step.detail} — stopped before it ran` : 'Stopped before it ran';
+      }
+    }
+    this.save();
+    return run;
   }
 
   handoffComputer(fromThreadId, toThreadId, { note, includeFiles = true, author }) {

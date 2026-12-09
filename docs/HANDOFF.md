@@ -1,5 +1,7 @@
 # Handoff — Open Hop split panes (2026-12-03)
 
+> **Newer work:** [docs/research/delivery-checkpoint.md](research/delivery-checkpoint.md) covers the 2026-12-09 pass — Task Runs, Session Recap, the honesty fixes (no fake reviewer, no fake VM, no invented writes), the 20-computer cap, and the removal of other-base names from product copy. Tests: `npm test` 70/70, `npm run build` passes.
+
 ## Status: feature implemented in this session
 
 The split-pane board is now complete on both sides. Server work was already done and green; this session added the client, wired it in, styled it, and tested it.

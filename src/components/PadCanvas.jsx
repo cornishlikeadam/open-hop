@@ -193,7 +193,7 @@ function MiniBrowserPreview({ thread, onSelectHandle, embed = false, promptExpan
   if (thread.specimenId === 'inspo-board' || thread.specimenId === 'token-sheet') {
     const dots = ['#f5efe2', '#e03c31', '#2563eb', '#22c55e', '#a855f7', '#38bdf8'];
     return (
-      <div className="mini-page mini-page--linen">
+      <div className="mini-page mini-page--paper">
         <div className="mini-page__tags">
           <span className="mini-pill mini-pill--cobalt">90s clay × arcade</span>
         </div>
@@ -232,14 +232,14 @@ function MiniBrowserPreview({ thread, onSelectHandle, embed = false, promptExpan
           <span className="mini-pill mini-pill--violet">Open-source AI crew</span>
         </div>
         <div className="mini-pipe-row">
-          <span>OpenMOSS<br /><em>Planner</em></span>
+          <span>Planner<br /><em>picks a worker</em></span>
           <span>→</span>
-          <span>Muse<br /><em>Executor</em></span>
+          <span>Worker<br /><em>runs locally or free</em></span>
           <span>→</span>
-          <span>Grok / Ollama<br /><em>Reviewer</em></span>
+          <span>Check<br /><em>measures the reply</em></span>
         </div>
         <div className="mini-page__sub">
-          Free open-source agent pipeline — works now locally &amp; upgrades to Groq/Grok/Ollama.
+          Runs locally now, upgrades to a free cloud key when you add one.
         </div>
       </div>
     );

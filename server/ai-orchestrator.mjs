@@ -1,10 +1,9 @@
 /**
- * Open Hop · Backend Free Open-Source AI Orchestrator
+ * Open Hop · desk AI orchestrator
  *
- * Architecture synthesized from open-source multi-agent projects:
- *  - OpenMOSS (uluckyXH/OpenMOSS & UnifiedToolHub): 3-stage Planner → Executor → Reviewer skill loop
- *  - Muse (raghavkhandal72-coder/muse-agent & wlsdks/muse-agent): provider-neutral local-first conductor
- *  - OpenMausBot / Grokbot (milind-soni/OpenMausBot): role-scoped specialist workers + approval gates
+ * Open Hop's own implementation. The shape (specialist selection, a single
+ * dispatch step, and an honest post-check) is written here from a clean-room
+ * spec; see docs/research/legal-ethical-gamification.md for provenance.
  *
  * Runs on Vercel serverless today (xAI Grok / Groq Free Llama 3.3 / OpenRouter :free / HuggingFace / Gemini)
  * and flips to 100% local Ollama/vLLM later with OLLAMA_BASE_URL + PREFER_LOCAL_AI=true.
@@ -16,42 +15,42 @@ export const SPECIALIST_WORKERS = [
   {
     id: 'video-analyst',
     name: 'Video Analyst',
-    sourcePattern: 'OpenMOSS · Media Skill',
+    sourcePattern: 'Open Hop · Media Worker',
     triggers: ['youtube', 'video', 'watch', 'stream', 'lofi', 'clip', 'timestamp'],
     systemHint: 'Break down the video topic cleanly in short bullet points and suggest 3 fun things to explore next.',
   },
   {
     id: 'shell-coder',
     name: 'Shell & Code Worker',
-    sourcePattern: 'OpenMausBot · Dev Worker',
+    sourcePattern: 'Open Hop · Dev Worker',
     triggers: ['terminal', 'shell', 'bash', 'node', 'code', 'bug', 'command', 'npm', 'ls', 'git'],
     systemHint: 'Give exact, copy-pasteable shell commands and explain what each one does in plain English.',
   },
   {
     id: 'food-budgeter',
     name: 'Food & Errand Picker',
-    sourcePattern: 'Muse · Everyday Utility Skill',
+    sourcePattern: 'Open Hop · Everyday Utility',
     triggers: ['doordash', 'food', 'lunch', 'dinner', 'order', 'budget', 'boba', 'ramen', 'taco', 'pizza'],
     systemHint: 'Help pick food fast, split the cost fairly, and keep it under budget with zero fluff.',
   },
   {
     id: 'study-tutor',
     name: '10-Second Study Coach',
-    sourcePattern: 'OpenMOSS · Explainer Skill',
+    sourcePattern: 'Open Hop · Explainer',
     triggers: ['study', 'homework', 'quiz', 'explain', 'essay', 'math', 'science', 'class', 'test'],
     systemHint: 'Explain like talking to a smart 14-year-old: clear, punchy, memorable, with 1 quick practice question.',
   },
   {
     id: 'inspo-curator',
     name: 'Creative & Moodboard Scout',
-    sourcePattern: 'Muse · Design Worker',
+    sourcePattern: 'Open Hop · Design Worker',
     triggers: ['inspo', 'moodboard', 'clay', 'color', '90s', 'arcade', 'design', 'aesthetic', 'style'],
     systemHint: 'Suggest crisp color pairings, 90s tactile hardware references, and layout ideas.',
   },
   {
     id: 'hangout-host',
     name: 'Multiplayer Hangout Host',
-    sourcePattern: 'Grokbot · Social Coordinator',
+    sourcePattern: 'Open Hop · Social Host',
     triggers: ['voice', 'stranger', 'facetime', 'friend', 'group', 'party', 'game', 'hangout'],
     systemHint: 'Suggest fun 5-minute group challenges, shared-pad games, or icebreakers for friends or Stranger 3+3 mode.',
   },
@@ -103,7 +102,7 @@ export function selectSpecialistWorker({ question = '', thread = null }) {
   return {
     id: 'general-guide',
     name: 'Open Hop Conductor',
-    sourcePattern: 'Muse + OpenMOSS · Conductor',
+    sourcePattern: 'Open Hop · Conductor',
     systemHint: 'Answer clearly in plain, friendly English for a 14-year-old builder. Keep it short, practical, and actionable.',
   };
 }
@@ -242,9 +241,27 @@ function runBuiltInSkillFallback({ worker, question, thread }) {
   return [
     `Open Hop Conductor (${worker.sourcePattern}) inspected "${title}":`,
     `• Question: "${question}"`,
-    `• Pipeline: Planner → ${worker.name} → Reviewer (ready for Groq Free Llama 3.3, xAI Grok, OpenRouter :free, or Local Ollama).`,
+    `• Pipeline: Planner → ${worker.name} → Check (ready for Groq Free Llama 3.3, xAI Grok, OpenRouter :free, or Local Ollama).`,
     `• Connect a free Groq key or Local Ollama URL to upgrade from local skill mode to full live LLM answers!`,
   ].join('\n');
+}
+
+/**
+ * Honest post-check. We do not run a second "reviewer" model, so we do not claim
+ * one. This measures the reply we are about to show and reports only that.
+ */
+function checkReply(reply) {
+  const text = String(reply || '');
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const bullets = (text.match(/^\s*[•\-*]\s+/gm) || []).length;
+  const links = (text.match(/https?:\/\/[^\s)]+/g) || []).length;
+  const parts = [`${words} words`, `${bullets} bullet${bullets === 1 ? '' : 's'}`];
+  if (links) parts.push(`${links} link${links === 1 ? '' : 's'}`);
+  return {
+    stage: 'check',
+    pattern: 'open-hop · reply check',
+    note: text.trim() ? `Measured: ${parts.join(', ')}. No second model reviewed this.` : 'Empty reply.',
+  };
 }
 
 export async function runOrchestratedTask({
@@ -258,30 +275,30 @@ export async function runOrchestratedTask({
   const worker = selectSpecialistWorker({ question, thread });
   const cfg = detectConfiguredProvider(env, byok);
   const trace = [
-    { stage: 'planner', pattern: 'OpenMOSS · task-planner', note: `Selected specialist: ${worker.name}` },
+    { stage: 'planner', pattern: 'open-hop · task planner', note: `Selected specialist: ${worker.name}` },
     {
       stage: 'executor',
       pattern: worker.sourcePattern,
-      note: cfg ? `Dispatching to ${cfg.provider.toUpperCase()} (${cfg.model})` : 'Running built-in local open-source skill worker',
+      note: cfg ? `Dispatching to ${cfg.provider.toUpperCase()} (${cfg.model})` : 'Running built-in local skill worker',
     },
-    { stage: 'reviewer', pattern: 'Muse · safety & clarity check', note: 'Verified concise, teen-friendly formatting' },
   ];
 
   if (!cfg) {
+    const reply = runBuiltInSkillFallback({ worker, question, thread });
     return {
       mode: 'local-skill',
       provider: 'open-hop-local-skill',
       model: worker.id,
       worker,
-      trace,
+      trace: [...trace, checkReply(reply)],
       engines: listOrchestratorEngines(env),
       needsKey: true,
-      reply: runBuiltInSkillFallback({ worker, question, thread }),
+      reply,
     };
   }
 
   const systemPrompt = [
-    `You are the ${worker.name} inside Open Hop's open-source orchestrator (OpenMOSS + Muse + Grokbot pattern).`,
+    `You are the ${worker.name} inside Open Hop's desk assistant.`,
     worker.systemHint,
     `Keep your answer punchy, friendly, and easy to understand for a 14-year-old builder. Use short bullets and zero corporate jargon.`,
   ].join('\n');
@@ -297,34 +314,40 @@ export async function runOrchestratedTask({
     .join('\n');
 
   try {
-    const reply = await callOrchestratorLlm({
+    const liveReply = await callOrchestratorLlm({
       cfg,
       systemPrompt,
       userPrompt: contextLines,
       fetchImpl,
     });
+    const text = liveReply || runBuiltInSkillFallback({ worker, question, thread });
     return {
       mode: 'live',
       provider: cfg.provider,
       model: cfg.model,
       source: cfg.source,
       worker,
-      trace,
+      trace: [...trace, checkReply(text)],
       engines: listOrchestratorEngines(env),
       needsKey: false,
-      reply: reply || runBuiltInSkillFallback({ worker, question, thread }),
+      reply: text,
     };
   } catch (err) {
+    const text = `${runBuiltInSkillFallback({ worker, question, thread })}\n\n(Live provider note: ${err.message})`;
     return {
       mode: 'fallback',
       provider: cfg.provider,
       model: cfg.model,
       worker,
-      trace,
+      trace: [
+        ...trace,
+        { stage: 'executor', pattern: cfg.provider, note: `Provider failed: ${err.message}` },
+        checkReply(text),
+      ],
       engines: listOrchestratorEngines(env),
       error: err.message,
       needsKey: false,
-      reply: `${runBuiltInSkillFallback({ worker, question, thread })}\n\n(Live provider note: ${err.message})`,
+      reply: text,
     };
   }
 }
