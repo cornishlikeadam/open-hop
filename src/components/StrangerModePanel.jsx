@@ -17,7 +17,7 @@ import {
  * Interactive Hangout & Stranger Mode Dock:
  * - Free tier: Live avatars + WebRTC Voice + Stranger Mode (max 3 boards per person = 6 shared)
  * - Sample peer practice: Visibly labeled SAMPLE when solo testing
- * - Pro tier: Live circular WebRTC FaceTime Video Bubbles (cleanly gated until Pro launches)
+ * - Pro tier: Live circular WebRTC Hop Call video bubbles (cleanly gated until Pro launches)
  */
 export default function StrangerModePanel({
   strangerActive,

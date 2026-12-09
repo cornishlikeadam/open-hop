@@ -30,7 +30,8 @@ const ROLE_LABELS = {
   audio: 'Audio',
   doc: 'Document',
   code: 'Code',
-  facetime: 'FaceTime',
+  'video-call': 'Hop Call',
+  facetime: 'Hop Call', // legacy pane role name
 };
 
 function kindOf(thread) {
@@ -46,7 +47,7 @@ function roleOf(thread) {
 const ADDABLE = [
   ['search', 'Search'],
   ['browser', 'Browser'],
-  ['facetime', 'Video chat'],
+  ['video-call', 'Hop Call'],
   ['reader', 'Reader'],
   ['audio', 'Audio'],
   ['doc', 'Document'],
@@ -330,7 +331,7 @@ export default function MultiPaneBoard({
                 if (!role) return;
                 const label = ADDABLE.find(([r]) => r === role)?.[1] || 'Pane';
                 const topic = root.title || 'this';
-                handleAdd([role === 'search' ? { role: 'search', title: `Search · ${topic}` } : { role, title: role === 'facetime' ? 'Video chat' : `${label} · ${topic}` }]);
+                handleAdd([role === 'search' ? { role: 'search', title: `Search · ${topic}` } : { role, title: role === 'video-call' ? 'Hop Call' : `${label} · ${topic}` }]);
               }}
             >
               <option value="">+ Add pane</option>
@@ -461,7 +462,7 @@ export default function MultiPaneBoard({
                   <div className="panes-pane__content">
                     {(() => {
                       const kind = kindOf(thread);
-                      if (kind === 'facetime') return <PaneVideoChat lobby={lobby} signedIn={signedIn} />;
+                      if (kind === 'facetime' || kind === 'video-call') return <PaneVideoChat lobby={lobby} signedIn={signedIn} />;
                       if (kind === 'search') return <SearchPane thread={thread} onOpenResult={(r) => handleAdd([{ role: r.kind === 'video' ? 'video' : r.kind === 'audio' ? 'audio' : 'browser', url: r.url, title: r.title }])} />;
                       if (kind === 'reader') return <ReaderPane thread={thread} />;
                       if (kind === 'audio') return <AudioPane thread={thread} />;

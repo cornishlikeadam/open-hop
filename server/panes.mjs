@@ -51,15 +51,16 @@ export const PANE_ROLES = {
     task: (topic) => `Write and run code for ${topic}.`,
     url: () => '',
   },
-  facetime: {
-    label: 'FaceTime',
+  'video-call': {
+    label: 'Hop Call',
     task: () => 'Video chat with a friend or a stranger and share panes.',
     url: () => '',
   },
 };
 
 export function normalizeRole(role) {
-  return Object.prototype.hasOwnProperty.call(PANE_ROLES, role) ? role : 'browser';
+  const key = role === 'facetime' ? 'video-call' : role; // legacy boards used the old name
+  return Object.prototype.hasOwnProperty.call(PANE_ROLES, key) ? key : 'browser';
 }
 
 // Panes of a group: the root board plus every box split from it.
@@ -97,7 +98,7 @@ const ROLE_RULES = [
   { role: 'doc', re: /\b(write|draft|essay|notes|doc|document|summary|summarize|plan)\b/i },
   { role: 'code', re: /\b(code|coding|build|debug|script|program|app)\b/i },
   { role: 'audio', re: /\b(listen|music|song|podcast|audio|record)\b/i },
-  { role: 'facetime', re: /\b(call|facetime|video chat|hang out|hangout|meet|friend|stranger)\b/i },
+  { role: 'video-call', re: /\b(call|facetime|video chat|hop call|hang out|hangout|meet|friend|stranger)\b/i },
 ];
 
 function topicFrom(text) {

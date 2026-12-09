@@ -790,15 +790,15 @@ export default function ThreadSplitModal({
                       </div>
                     )}
 
-                    {/* INTERACTIVE DEMO STAGE 2: HANGOUT VOICE + STRANGER 3+3 + FACETIME PRO */}
+                    {/* INTERACTIVE DEMO STAGE 2: HANGOUT VOICE + STRANGER 3+3 + HOP CALL PRO */}
                     {(thread.specimenId === 'hangout-demo' || thread.specimenId === 'browser-rail') && (
                       <div className="demo-stage demo-stage--hangout">
                         <div className="demo-stage__head">
                           <span className="mono-tag mono-tag--sage">Free live voice + avatars</span>
                           <span className="mono-tag mono-tag--cobalt">Stranger 3+3</span>
-                          <span className="mono-tag mono-tag--warn">FaceTime video, Pro</span>
+                          <span className="mono-tag mono-tag--warn">Hop Call video, Pro</span>
                         </div>
-                        <h3 className="demo-stage__title">Hang out on the same pad: talk, match 3+3, or preview Pro FaceTime</h3>
+                        <h3 className="demo-stage__title">Hang out on the same pad: talk, match 3+3, or preview Pro Hop Call</h3>
                         <div className="demo-roster">
                           {[
                             { handle: 'maya', role: 'Watching Lo-Fi YouTube', color: '#2563eb' },
