@@ -87,6 +87,11 @@ test('split adds linked pane boxes, caps the group at 15, and merge removes one'
     const board = await (await fetch(`${base}/api/board`, { headers })).json();
     const root = (board.board || board).threads[0];
 
+    // A 15-pane group needs 14 free boxes and the pad holds 20 in total. Start
+    // this test from an almost-empty pad so the group cap is what gets tested.
+    store.state.threads = store.state.threads.filter((t) => t.id === root.id);
+    store.save();
+
     const sug = await (
       await fetch(`${base}/api/split/suggest`, { method: 'POST', headers, body: JSON.stringify({ threadId: root.id, text: 'compare prices' }) })
     ).json();

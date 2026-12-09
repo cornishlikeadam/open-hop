@@ -26,6 +26,7 @@ import {
   Cpu,
   FolderOpen,
   PenLine,
+  ListTree,
 } from 'lucide-react';
 import {
   fetchSession,
@@ -75,9 +76,11 @@ import AboutView from './components/AboutView';
 import ThreadSplitModal from './components/ThreadSplitModal';
 import MultiPaneBoard from './components/MultiPaneBoard';
 import ProfileModal from './components/ProfileModal';
+import TaskRunsPanel from './components/TaskRunsPanel';
 import StrangerModePanel from './components/StrangerModePanel';
 import StudyRoomWorkspace from './components/StudyRoomWorkspace';
 import DesignOverlay, { clearTokensFromRoot } from './components/DesignOverlay';
+import ExploreView from './components/ExploreView';
 import { loadBoardLooks, saveBoardLooks, withLook } from './lib/board-looks';
 import NativeDialog from './components/NativeDialog';
 import NavDrawer from './components/NavDrawer';
@@ -192,10 +195,10 @@ const PREPARED_DEMOS = [
     id: 'ai',
     label: 'AI Crew',
     icon: Cpu,
-    title: 'Open-Source AI Crew · OpenMOSS + Muse + Grok',
+    title: 'AI Crew · Planner, Worker, Check',
     url: 'hop://ai-orchestrator',
     specimenId: 'ai-orchestrator',
-    body: 'See how OpenMOSS (Planner) + Muse (Local Ollama / Free Cloud) + Grokbot (Reviewer) work together.',
+    body: 'A planner picks a worker, the worker runs on Local Ollama or a free cloud key, and a check measures the reply.',
   },
   {
     id: 'tutorial',
@@ -231,6 +234,9 @@ function readSavedByok() {
 export default function App() {
   const initialStudyUrl = useMemo(() => readUrlStudyParams(), []);
   const [activeTab, setActiveTab] = useState(() => (initialStudyUrl.active ? 'study' : 'pad')); // 'pad' | 'study' | 'profiles' | 'lab' | 'about'
+  const [exploreOpen, setExploreOpen] = useState(false); // full-screen Explore data browser over the pad
+  const openExplore = useCallback(() => setExploreOpen(true), []);
+  const closeExplore = useCallback(() => setExploreOpen(false), []);
   const [studyRoomParams, setStudyRoomParams] = useState(() => ({
     roomId: initialStudyUrl.roomId,
     inviteToken: initialStudyUrl.inviteToken,
@@ -275,6 +281,7 @@ export default function App() {
   const [dropError, setDropError] = useState('');
   const [activeThreadId, setActiveThreadId] = useState(null);
   const [multiPaneRootId, setMultiPaneRootId] = useState(null);
+  const [runsOpen, setRunsOpen] = useState(false);
   const videoSignalRef = useRef(null);
   const sendPaneVideoSignal = useCallback((signal) => rtRef.current?.sendSignal(signal), []);
 
@@ -1470,7 +1477,7 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <div
         data-theme={theme}
-        className={`hop-shell ${isPadMode ? 'hop-shell--pad' : 'hop-shell--scroll'} ${bunnyEffects.glow2700k ? 'hop-shell--bunny-glow' : ''}`}
+        className={`hop-shell ${isPadMode ? 'hop-shell--pad' : 'hop-shell--scroll'} ${bunnyEffects.glow2700k ? 'hop-shell--bunny-glow' : ''} ${exploreOpen ? 'hop-shell--explore' : ''}`}
       >
         <a className="skip-link" href="#main">
           Skip to content
@@ -1580,6 +1587,26 @@ export default function App() {
                 <span>{waitingApprovals.length}</span>
               </button>
             )}
+
+            <button
+              type="button"
+              className="top-mode-pill"
+              onClick={() => setRunsOpen(true)}
+              title="Task runs — every step of what the computers ran, ranked by finished work"
+            >
+              <ListTree size={13} />
+              <span>Runs</span>
+            </button>
+
+            <button
+              type="button"
+              className="top-mode-pill"
+              onClick={openExplore}
+              title="Explore the data: measurements, math and furniture calculators over the pad"
+            >
+              <Compass size={13} />
+              <span>Explore</span>
+            </button>
 
             <div className="together-menu">
               <button
@@ -1882,7 +1909,7 @@ export default function App() {
                 className="btn"
                 onClick={() => {
                   dismissPadIntro();
-                  document.querySelector('.pad-scroller')?.focus();
+                  openExplore();
                 }}
               >
                 <Compass size={15} /> Explore the Pad
@@ -2188,6 +2215,13 @@ export default function App() {
           }}
         />
 
+        {runsOpen && (
+          <TaskRunsPanel
+            onClose={() => setRunsOpen(false)}
+            onError={(message) => notifyError(message)}
+          />
+        )}
+
         {multiPaneRootId && board.threads.some((t) => t.id === multiPaneRootId) && (
           <MultiPaneBoard
             threads={board.threads}
@@ -2335,6 +2369,9 @@ export default function App() {
           onChangeBoardLook={changeBoardLook}
           onPostVariantThread={handlePostVariantThread}
         />
+
+        {/* Explore: data browser over the pad, full screen, global tab bar hidden */}
+        {exploreOpen && <ExploreView onClose={closeExplore} />}
       </div>
     </MotionConfig>
   );

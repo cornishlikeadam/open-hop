@@ -238,6 +238,15 @@ export async function runComputerTask(threadId, command) {
   return data;
 }
 
+export async function fetchRuns(limit = 20) {
+  return request(`/api/runs?limit=${encodeURIComponent(limit)}`);
+}
+
+export async function stopRun(runId) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/runs/${encodeURIComponent(runId)}/stop`, { method: 'POST', body: {} });
+}
+
 export async function fetchHealth() {
   return request('/api/health');
 }

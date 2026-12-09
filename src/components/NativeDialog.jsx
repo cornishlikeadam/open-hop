@@ -18,7 +18,16 @@ export default function NativeDialog({ onClose, label, labelledBy, className = '
         dialog.setAttribute('open', '');
       }
       // Prefer the field the dialog marks for first input over its first button.
-      dialog.querySelector('[data-autofocus]')?.focus();
+      // With nothing marked, focus the heading so a screen reader starts at the
+      // title instead of leaving focus on the page behind the modal.
+      const first =
+        dialog.querySelector('[data-autofocus]') ||
+        dialog.querySelector('[data-dialog-focus]') ||
+        dialog.querySelector('h2, h1');
+      if (first) {
+        if (!first.hasAttribute('tabindex')) first.setAttribute('tabindex', '-1');
+        first.focus({ preventScroll: true });
+      }
     }
     return () => {
       try {

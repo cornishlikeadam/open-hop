@@ -364,6 +364,8 @@ export class StudyRoomManager {
         {
           id: starterNodeId,
           kind: 'video',
+          // Ships with the room, so it is never counted as the viewer's work.
+          isStarter: true,
           title: starterVideo.title,
           body: 'Captioned starter video. Play captions in Watch, search a topic, pin a source here, then ask AI and save a linked study note.',
           sourceUrl: starterVideo.url,

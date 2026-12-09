@@ -523,3 +523,45 @@
     padding: 0 var(--space-4);
   }
 }
+
+/* ============================================================
+   FIRST WIN · one real action, one kept artifact
+   The card promises exactly what the button does, quotes the live
+   search query it will run, and disappears once the work exists.
+   ============================================================ */
+
+.first-win {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border: 1.5px solid var(--color-line-med);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-2);
+}
+
+.first-win__copy { min-width: 260px; flex: 1 1 auto; }
+.first-win__title { margin: 0; font-size: var(--fs-sm); letter-spacing: -0.01em; }
+.first-win__body {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-xs);
+  line-height: 1.55;
+  color: var(--color-ink-2);
+}
+.first-win__error {
+  margin: var(--space-2) 0 0;
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--color-ink);
+  border-left: 2px solid var(--color-accent-strong, currentColor);
+  padding-left: var(--space-2);
+}
+.first-win__action { flex: none; }
+
+@media (max-width: 560px) {
+  .first-win { flex-direction: column; align-items: stretch; gap: var(--space-3); padding: var(--space-3) var(--space-4); }
+  .first-win__copy { min-width: 0; flex: none; }
+  .first-win__action { width: 100%; justify-content: center; }
+}

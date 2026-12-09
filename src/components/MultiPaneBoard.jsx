@@ -297,7 +297,12 @@ export default function MultiPaneBoard({
       setPicked([]);
       setReason('');
       setText('');
-      onNotice?.(`Added ${panes.length} pane${panes.length === 1 ? '' : 's'} to this board.`);
+      const opened = res.panes?.length ?? panes.length;
+      onNotice?.(
+        res.notice
+          ? res.notice
+          : `Added ${opened} pane${opened === 1 ? '' : 's'} to this board.`,
+      );
     } catch (err) {
       setError(err.message || 'The panes were not added. Try again.');
     } finally {

@@ -31,10 +31,13 @@ import {
   Clock,
   CheckCircle2,
   ListTree,
+  ListChecks,
   Plus,
 } from 'lucide-react';
 import PadCanvas from './PadCanvas';
+import SessionRecapDialog from './SessionRecapDialog';
 import PanelShell from './PanelShell';
+import { pickFirstWin, isStarterNode } from '../lib/first-win';
 import {
   createStudyRoom,
   fetchStudyRoom,
@@ -212,6 +215,9 @@ export default function StudyRoomWorkspace({
 
   // Invite bar state
   const [copiedInvite, setCopiedInvite] = useState(false);
+  const [recapOpen, setRecapOpen] = useState(false);
+  const [firstWinBusy, setFirstWinBusy] = useState(false);
+  const [firstWinError, setFirstWinError] = useState('');
   // Shown when the clipboard is blocked, so the link can still be selected and shared.
   const [inviteLinkVisible, setInviteLinkVisible] = useState(false);
   // Room bootstrap bookkeeping: skip re-fetching the room this tab just made, share
@@ -732,7 +738,7 @@ export default function StudyRoomWorkspace({
 
   // Pin a search result or video timestamp quote onto the Mind Map
   const handlePinSource = async (item) => {
-    if (!room?.id || pinningUrl) return;
+    if (!room?.id || pinningUrl) return false;
     setPinError('');
     setPinningUrl(item.url || item.title);
     const payload = {
@@ -755,9 +761,11 @@ export default function StudyRoomWorkspace({
       setRetryPinPayload(null);
       rtRef.current?.broadcastRoomSync({ reason: 'node-pinned' });
       showLanding(res.node, res.room);
+      return true;
     } catch (err) {
       setRetryPinPayload(item);
       setPinError(err.message || 'Could not pin source right now. Retry when ready.');
+      return false;
     } finally {
       setPinningUrl('');
     }
@@ -1002,7 +1010,9 @@ export default function StudyRoomWorkspace({
   // Step completion tracker for self-guided solo + 2-user onboarding
   const completedSteps = useMemo(() => {
     const nodes = room?.nodes || [];
-    const hasPinnedSource = nodes.some((n) => n.kind === 'source');
+    // The room ships with a starter video; pinning means the viewer kept their
+    // own source, so the starter node never ticks this box.
+    const hasPinnedSource = nodes.some((n) => (n.kind === 'source' || n.kind === 'video') && !isStarterNode(n, room));
     const hasLinkedAiNote = nodes.some((n) => n.kind === 'ai-note');
     const realCount = (room?.members || []).filter((m) => !m.isSample).length;
     const realChatCount = (room?.messages || []).filter((m) => !m.isSystem).length;
@@ -1015,6 +1025,48 @@ export default function StudyRoomWorkspace({
       played: gamePlayed,
     };
   }, [room, mediaPlaying]);
+
+  // First win: one tap turns the room into a finished artifact. The picker is
+  // pure, so what the card promises is exactly what the button does.
+  const firstWin = useMemo(
+    () =>
+      pickFirstWin({
+        room,
+        completedSteps,
+        searchAvailable: searchIntegration?.status !== 'unavailable',
+      }),
+    [room, completedSteps, searchIntegration],
+  );
+
+  const handleFirstWin = async () => {
+    if (!room?.id || !firstWin || !firstWin.available || firstWinBusy) return;
+    setFirstWinError('');
+    setFirstWinBusy(true);
+    try {
+      const res = await searchStudySources(firstWin.query, {
+        localLibrary: Boolean(room?.localLibraryEnabled),
+      });
+      const results = res.results || [];
+      if (res.integration) setSearchIntegration(res.integration);
+      if (!results.length) {
+        setFirstWinError(`Live search returned no sources for “${firstWin.query}”. Nothing was pinned. Try the Search panel with different words.`);
+        return;
+      }
+      // Persist the same results the Search panel shows, so the pin is traceable.
+      setSearchQuery(firstWin.query);
+      setSearchResults(results);
+      setSearchHasRun(true);
+      const top = results[0];
+      const pinned = await handlePinSource(top);
+      if (!pinned) return;
+      announce(`Pinned “${top.title}” from ${top.source || 'live search'}. This is your first finished source.`);
+      setRecapOpen(true);
+    } catch (err) {
+      setFirstWinError(err.message || 'Could not reach live search. Nothing was pinned.');
+    } finally {
+      setFirstWinBusy(false);
+    }
+  };
 
   // ============================================================
   // Loading & Scoped Access / Expired Invite Recovery Screens
@@ -1244,6 +1296,16 @@ export default function StudyRoomWorkspace({
 
           <button
             type="button"
+            className="btn btn-sm"
+            onClick={() => setRecapOpen(true)}
+            title="Session recap: what this room finished, with sources kept"
+          >
+            <ListChecks size={13} />
+            <span>Recap</span>
+          </button>
+
+          <button
+            type="button"
             className="btn btn-primary btn-sm"
             disabled={inviteBusy}
             onClick={handleCopyInvite}
@@ -1306,6 +1368,28 @@ export default function StudyRoomWorkspace({
           className={`study-map-column ${isMobileViewport && mobileView === 'map' ? 'study-map-column--full' : ''}`}
           aria-label="Shared Study Mind Map and Synchronized Outline"
         >
+          {firstWin && (
+            <aside className="first-win" aria-labelledby="first-win-title">
+              <div className="first-win__copy">
+                <h2 id="first-win-title" className="first-win__title">{firstWin.headline}</h2>
+                <p className="first-win__body">{firstWin.body}</p>
+                {firstWinError && (
+                  <p className="first-win__error" role="alert">{firstWinError}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm first-win__action"
+                onClick={handleFirstWin}
+                disabled={!firstWin.available || firstWinBusy}
+                aria-busy={firstWinBusy}
+                title={firstWin.unavailableReason || `Search live sources for “${firstWin.query}” and pin the top result`}
+              >
+                <Pin size={13} />
+                <span>{firstWinBusy ? 'Pinning the top result…' : firstWin.actionLabel}</span>
+              </button>
+            </aside>
+          )}
           <div className="study-map-canvas-wrap">
             <PadCanvas
               embeddedMode
@@ -2438,6 +2522,14 @@ export default function StudyRoomWorkspace({
           </PanelShell>
         </div>
       </div>
+
+      {recapOpen && (
+        <SessionRecapDialog
+          room={room}
+          completedSteps={completedSteps}
+          onClose={() => setRecapOpen(false)}
+        />
+      )}
 
     </div>
   );
