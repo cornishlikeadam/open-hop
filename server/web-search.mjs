@@ -399,10 +399,12 @@ const stem = (w) => (w.endsWith('ies') ? `${w.slice(0, -3)}y` : w.length > 3 && 
 const words = (text) => String(text || '').toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !STOP.has(w)).map(stem);
 
 /** True when a title shares at least one real word with the search (keeps off-topic Wikipedia pages out). */
-export function sharesWord(title, query) {
+export function sharesWord(title, query, share = 0) {
   const want = new Set(words(query));
   if (!want.size) return true;
-  return words(title).some((w) => want.has(w));
+  const have = new Set(words(title));
+  const hits = [...want].filter((w) => have.has(w)).length;
+  return hits >= Math.max(1, Math.ceil(want.size * share));
 }
 
 /** Search the web. Default is a mix of video, articles, shop, audio, and books. */
@@ -428,8 +430,8 @@ export async function searchWeb(query, { kind, env = process.env, fetchImpl = fe
     jobs.push(settle('hn', () => hnSearch(q, fetchImpl)));
   }
   if (k === 'shop' || k === 'mix') {
-    jobs.push(settle('itunes', () => itunesSearch(q, fetchImpl)));
-    jobs.push(settle('openlibrary', () => openLibrarySearch(q, fetchImpl)));
+    jobs.push(settle('itunes', async () => (await itunesSearch(q, fetchImpl)).filter((r) => sharesWord(r.title, q, 0.5))));
+    jobs.push(settle('openlibrary', async () => (await openLibrarySearch(q, fetchImpl)).filter((r) => sharesWord(r.title, q, 0.5))));
     jobs.push(settle('shop', () => Promise.resolve(shopDoors(q))));
   }
   if (k === 'mix') {
