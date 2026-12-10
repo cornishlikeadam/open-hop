@@ -3,30 +3,25 @@
  * that runs pre-created checks and functions. Everything here is pure so the
  * grammar can be tested; the UI only applies effects for the returned kind.
  *
- * Commands (all keywords lowercase; numbers in centimetres unless said):
+ * Commands (all keywords lowercase):
  *   help
- *   measure <length> <width> <depth>          room/box math
- *   room <length> <width> <depth>             alias for measure
- *   fit <w> <d> <h> in <l> <w> <d> <h> [margin <cm>]   furniture fit
  *   energy <kg> <cm> <age> [male|female] [activity]    BMR + total kcal/day
- *   scroll measure|compute|fit                jump to a section
+ *   scroll compute                            jump to a section
+ *   rooms                                     list reachable rooms
+ *   release <room> to <activity>              send a room agent to do something real
  *   clear                                     clear output
  *   back                                      close explore
  */
 
-import { boxMath, bmrTdee, furnitureFit } from './explore-math.js';
+import { bmrTdee } from './explore-math.js';
 
 export const SCROLL_TARGETS = {
-  measure: 'explore-group-measure',
   compute: 'explore-group-compute',
-  fit: 'explore-group-fit',
 };
 
 export const COMMAND_HELP = [
-  { form: 'measure <length> <width> <depth>', what: 'Room/box math in cm → area, perimeter, volume.' },
-  { form: 'fit <w> <d> <h> in <l> <w> <d> <h> [margin <cm>] [rot <deg>]', what: 'Furniture fit with clearance + reorientation, in cm.' },
   { form: 'energy <kg> <cm> <age> [male|female] [activity]', what: 'Basal + total kcal/day.' },
-  { form: 'scroll measure|compute|fit', what: 'Jump to a section.' },
+  { form: 'scroll compute', what: 'Jump to a section.' },
   { form: 'rooms', what: 'List rooms this browser can reach.' },
   { form: 'release <room> to <activity>', what: 'Send a room agent to do something real.' },
   { form: 'clear', what: 'Clear output.' },
@@ -53,7 +48,7 @@ function tokensOf(text) {
 /** @returns {{ ok: boolean, kind: string, params?: any, data?: any, error?: string, hint?: string }} */
 export function runExploreCommand(text) {
   const raw = String(text || '').trim();
-  if (!raw) return fail('Say what you want checked.', 'Try `measure 400 300 40`.');
+  if (!raw) return fail('Say what you want checked.', 'Try `energy 70 175 30`.');
 
   const tokens = tokensOf(raw);
   const lower = tokens.map((t) => t.toLowerCase());
@@ -68,56 +63,9 @@ export function runExploreCommand(text) {
   if (verb === 'scroll' || verb === 'jump' || verb === 'goto') {
     const target = (lower[1] || '').replace(/^explore-group-/, '');
     if (!SCROLL_TARGETS[target]) {
-      return fail(`Can't scroll to "${tokens[1] || ''}".`, 'Try `scroll measure`, `scroll compute`, or `scroll fit`.');
+      return fail(`Can't scroll to "${tokens[1] || ''}".`, 'Try `scroll compute`.');
     }
     return { ok: true, kind: 'scroll', params: { target }, data: { elementId: SCROLL_TARGETS[target] } };
-  }
-
-  if (verb === 'measure' || verb === 'room' || verb === 'box') {
-    const [lengthCm, widthCm, depthCm] = [num(tokens[1]), num(tokens[2]), num(tokens[3])];
-    if ([lengthCm, widthCm, depthCm].some((n) => !Number.isFinite(n) || n <= 0)) {
-      return fail('Need three numbers, in cm.', 'Try `measure 400 300 40`.');
-    }
-    const data = boxMath({ lengthCm, widthCm, depthCm });
-    return { ok: true, kind: 'measure', params: { lengthCm, widthCm, depthCm }, data };
-  }
-
-  if (verb === 'fit') {
-    const inIndex = lower.indexOf('in');
-    if (inIndex === -1) {
-      return fail('Say `fit <w> <d> <h> in <l> <w> <d> <h>`.', 'Try `fit 120 60 45 in 200 100 80 200`.');
-    }
-    const furniture = [num(tokens[1]), num(tokens[2]), num(tokens[3])];
-    const room = [num(tokens[inIndex + 1]), num(tokens[inIndex + 2]), num(tokens[inIndex + 3]), num(tokens[inIndex + 4])];
-    if ([...furniture, ...room].some((n) => !Number.isFinite(n) || n <= 0)) {
-      return fail('Need four furniture numbers, then four room numbers, in cm.', 'Try `fit 120 60 45 in 200 100 80 200`.');
-    }
-    let marginCm = 0;
-    const marginIndex = lower.indexOf('margin');
-    if (marginIndex !== -1) {
-      marginCm = num(tokens[marginIndex + 1]);
-      if (!Number.isFinite(marginCm) || marginCm < 0) return fail('Margin needs a number in cm.', 'Try `margin 5`.');
-    }
-    let rotationDeg = 0;
-    const rotIndex = lower.indexOf('rot');
-    if (rotIndex !== -1) {
-      rotationDeg = num(tokens[rotIndex + 1]);
-      if (!Number.isFinite(rotationDeg)) return fail('Rotation needs a number in degrees.', 'Try `rot 45`.');
-    }
-    const [fW, fD, fH] = furniture;
-    const [rL, rW, rD, rH] = room;
-    const data = furnitureFit({
-      furniture: { widthCm: fW, depthCm: fD, heightCm: fH },
-      room: { lengthCm: rL, widthCm: rW, depthCm: rD, heightCm: rH },
-      marginCm,
-      rotationDeg,
-    });
-    return {
-      ok: true,
-      kind: 'fit',
-      params: { furniture: { widthCm: fW, depthCm: fD, heightCm: fH }, room: { lengthCm: rL, widthCm: rW, depthCm: rD, heightCm: rH }, marginCm, rotationDeg },
-      data,
-    };
   }
 
   if (verb === 'energy' || verb === 'bmr' || verb === 'calories' || verb === 'kcal') {

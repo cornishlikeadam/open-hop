@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowLeft, Compass, Ruler, Sofa, FlaskConical } from 'lucide-react';
-import { boxMath, bmrTdee, furnitureFit } from '../lib/explore-math';
+import { ArrowLeft, Compass, FlaskConical } from 'lucide-react';
+import { bmrTdee } from '../lib/explore-math';
 import { runExploreCommand } from '../lib/explore-commands';
 import { listCreatedRooms, releaseAgentToRoom } from '../lib/room-directory';
 
@@ -32,84 +32,6 @@ function Derivation({ children }) {
       <summary>How this is computed</summary>
       <div className="explore-details__body">{children}</div>
     </details>
-  );
-}
-
-/* ---------- Measure: room and box math ---------- */
-function MeasureCard({ prefill = null }) {
-  const [lengthCm, setLengthCm] = useState('400');
-  const [widthCm, setWidthCm] = useState('300');
-  const [depthCm, setDepthCm] = useState('40');
-  const r = boxMath({ lengthCm, widthCm, depthCm });
-
-  useEffect(() => {
-    if (!prefill?.value) return;
-    const v = prefill.value;
-    if (v.lengthCm != null) setLengthCm(String(v.lengthCm));
-    if (v.widthCm != null) setWidthCm(String(v.widthCm));
-    if (v.depthCm != null) setDepthCm(String(v.depthCm));
-  }, [prefill?.seq]);
-
-  return (
-    <article className="explore-card">
-      <header className="explore-card__head">
-        <h3 className="explore-card__title">How big is the room?</h3>
-        <span className="explore-card__tag">live</span>
-      </header>
-      <p className="explore-card__blurb">Three numbers in. Three answers out.</p>
-
-      <div className="explore-fields">
-        <label className="explore-field">
-          <span>Room length (cm)</span>
-          <input className="field-input" type="number" min="1" value={lengthCm} onChange={(e) => setLengthCm(e.target.value)} />
-        </label>
-        <label className="explore-field">
-          <span>Room width (cm)</span>
-          <input className="field-input" type="number" min="1" value={widthCm} onChange={(e) => setWidthCm(e.target.value)} />
-        </label>
-        <label className="explore-field">
-          <span>Room depth (cm)</span>
-          <input className="field-input" type="number" min="1" value={depthCm} onChange={(e) => setDepthCm(e.target.value)} />
-        </label>
-      </div>
-
-      {r.valid && (
-        <svg className="explore-diagram" viewBox="0 0 220 130" role="img" aria-label="Room box diagram with computed measurements">
-          <rect x="10" y="20" width="200" height="90" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <text x="110" y="16" textAnchor="middle" className="explore-diagram__label">
-            {r.areaM2Rounded} m²
-          </text>
-          <text x="8" y="115" className="explore-diagram__label">
-            {r.perimeterCmRounded} cm
-          </text>
-          <text x="212" y="115" textAnchor="end" className="explore-diagram__label">
-            {r.volumeM3Rounded} m³
-          </text>
-        </svg>
-      )}
-
-      <dl className="explore-results">
-        <div>
-          <dt>Floor area</dt>
-          <dd>{r.valid ? `${r.areaM2Rounded} m²` : '—'}</dd>
-        </div>
-        <div>
-          <dt>Wall perimeter</dt>
-          <dd>{r.valid ? `${r.perimeterCmRounded} cm` : '—'}</dd>
-        </div>
-        <div>
-          <dt>Space</dt>
-          <dd>{r.valid ? `${r.volumeM3Rounded} m³` : '—'}</dd>
-        </div>
-      </dl>
-
-      <Derivation>
-        <p>
-          Area = length × width, volume = length × width × depth. All inputs are centimetres; the body shows square
-          metres and cubic metres.
-        </p>
-      </Derivation>
-    </article>
   );
 }
 
@@ -208,106 +130,6 @@ function ComputeCard({ prefill = null }) {
   );
 }
 
-/* ---------- Fit: furniture fit ---------- */
-function FitCard({ prefill = null }) {
-  const [fW, setFW] = useState('120');
-  const [fD, setFD] = useState('60');
-  const [fH, setFH] = useState('45');
-  const [rL, setRL] = useState('200');
-  const [rW, setRW] = useState('100');
-  const [rD, setRD] = useState('80');
-  const [rH, setRH] = useState('200');
-  const [marginCm, setMarginCm] = useState('0');
-  const [rotationDeg, setRotationDeg] = useState('0');
-  const fit = furnitureFit({ furniture: { widthCm: fW, depthCm: fD, heightCm: fH }, room: { lengthCm: rL, widthCm: rW, depthCm: rD, heightCm: rH }, marginCm, rotationDeg });
-
-  useEffect(() => {
-    if (!prefill?.value) return;
-    const v = prefill.value;
-    if (v.furniture?.widthCm != null) setFW(String(v.furniture.widthCm));
-    if (v.furniture?.depthCm != null) setFD(String(v.furniture.depthCm));
-    if (v.furniture?.heightCm != null) setFH(String(v.furniture.heightCm));
-    if (v.room?.lengthCm != null) setRL(String(v.room.lengthCm));
-    if (v.room?.widthCm != null) setRW(String(v.room.widthCm));
-    if (v.room?.depthCm != null) setRD(String(v.room.depthCm));
-    if (v.room?.heightCm != null) setRH(String(v.room.heightCm));
-    if (v.marginCm != null) setMarginCm(String(v.marginCm));
-    if (v.rotationDeg != null) setRotationDeg(String(v.rotationDeg));
-  }, [prefill?.seq]);
-
-  return (
-    <article className="explore-card">
-      <header className="explore-card__head">
-        <h3 className="explore-card__title">Furniture fit</h3>
-        <span className={`explore-card__verdict ${fit.fits ? 'explore-card__verdict--ok' : 'explore-card__verdict--no'}`}>{fit.fits ? 'fits' : 'does not fit'}</span>
-      </header>
-      <p className="explore-card__blurb">Does it fit? With your clearance.</p>
-
-      <div className="explore-fields explore-fields--grid">
-        <label className="explore-field explore-field--grow">
-          <span>Furniture · W / D / H (cm)</span>
-          <input className="field-input" type="number" min="1" value={fW} onChange={(e) => setFW(e.target.value)} aria-label="Furniture width cm" />
-          <input className="field-input" type="number" min="1" value={fD} onChange={(e) => setFD(e.target.value)} aria-label="Furniture depth cm" />
-          <input className="field-input" type="number" min="1" value={fH} onChange={(e) => setFH(e.target.value)} aria-label="Furniture height cm" />
-        </label>
-        <label className="explore-field explore-field--grow">
-          <span>Room · L / W / D / H (cm)</span>
-          <input className="field-input" type="number" min="1" value={rL} onChange={(e) => setRL(e.target.value)} aria-label="Room length cm" />
-          <input className="field-input" type="number" min="1" value={rW} onChange={(e) => setRW(e.target.value)} aria-label="Room width cm" />
-          <input className="field-input" type="number" min="1" value={rD} onChange={(e) => setRD(e.target.value)} aria-label="Room depth cm" />
-          <input className="field-input" type="number" min="1" value={rH} onChange={(e) => setRH(e.target.value)} aria-label="Room height cm" />
-        </label>
-      </div>
-      <label className="explore-field explore-field--inline">
-        <span>Clearance · cm</span>
-        <input className="field-input" type="number" min="0" value={marginCm} onChange={(e) => setMarginCm(e.target.value)} />
-      </label>
-      <label className="explore-field explore-field--inline">
-        <span>Reorient · degrees</span>
-        <input className="field-input" type="number" value={rotationDeg} onChange={(e) => setRotationDeg(e.target.value)} aria-label="Furniture reorientation in degrees" />
-      </label>
-
-      {fit.valid && (
-        <svg className="explore-diagram" viewBox="0 0 220 120" role="img" aria-label="Furniture fit diagram">
-          <rect x="10" y="10" width="180" height="90" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <rect
-            x="40"
-            y="30"
-            width={Number(fit.f.w) || 40}
-            height={Number(fit.f.d) || 30}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1"
-            strokeDasharray="4 3"
-            transform={`rotate(${Number(rotationDeg) || 0} ${40 + (Number(fit.f.w) || 40) / 2} ${30 + (Number(fit.f.d) || 30) / 2})`}
-          />
-          <text x="10" y="105" className="explore-diagram__label">
-            {fit.fits ? 'clear' : `short ${fit.shortfallCm} cm`}
-          </text>
-        </svg>
-      )}
-
-      <dl className="explore-results">
-        <div>
-          <dt>Fit</dt>
-          <dd>{fit.valid ? (fit.fits ? 'fits' : 'does not fit') : '—'}</dd>
-        </div>
-        <div>
-          <dt>Shortfall</dt>
-          <dd>{fit.valid ? `${fit.shortfallCm} cm` : '—'}</dd>
-        </div>
-      </dl>
-
-      <Derivation>
-        <p>
-          Furniture clears the room when width + clearance ≤ room length and depth + clearance ≤ room width, and
-          height ≤ room height. Shortfall is the largest unmet bound, in centimetres.
-        </p>
-      </Derivation>
-    </article>
-  );
-}
-
 /* ---------- Explore view ---------- */
 function scrollToSection(elementId) {
   const el = document.getElementById(elementId);
@@ -328,29 +150,6 @@ function outputFor(result) {
   if (result.kind === 'help') {
     return { kind: 'help', title: 'Commands', commands: result.data.commands };
   }
-  if (result.kind === 'measure') {
-    const d = result.data;
-    return {
-      kind: 'measure',
-      title: 'Room math',
-      lines: [
-        `Floor area ${d.areaM2Rounded} m²`,
-        `Wall perimeter ${d.perimeterCmRounded} cm`,
-        `Space ${d.volumeM3Rounded} m³`,
-      ],
-    };
-  }
-  if (result.kind === 'fit') {
-    const d = result.data;
-    return {
-      kind: 'fit',
-      title: 'Furniture fit',
-      lines: d.fits
-        ? ['Fits. Clearance checks pass.']
-        : [`Doesn't fit. ${d.shortfallCm} cm short on one bound.`],
-      ok: d.fits,
-    };
-  }
   if (result.kind === 'energy') {
     const d = result.data;
     return {
@@ -370,9 +169,7 @@ function outputFor(result) {
 export default function ExploreView({ onClose }) {
   const [commandInput, setCommandInput] = useState('');
   const [commandOut, setCommandOut] = useState(null);
-  const [prefillMeasure, setPrefillMeasure] = useState(null);
   const [prefillCompute, setPrefillCompute] = useState(null);
-  const [prefillFit, setPrefillFit] = useState(null);
   const [prefillSeq, setPrefillSeq] = useState(0);
 
   async function handleCommand(raw) {
@@ -422,13 +219,7 @@ export default function ExploreView({ onClose }) {
     }
     const seq = prefillSeq + 1;
     setPrefillSeq(seq);
-    if (result.kind === 'measure') {
-      setPrefillMeasure({ seq, value: result.params });
-      scrollToSection('explore-group-measure');
-    } else if (result.kind === 'fit') {
-      setPrefillFit({ seq, value: result.params });
-      scrollToSection('explore-group-fit');
-    } else if (result.kind === 'energy') {
+    if (result.kind === 'energy') {
       setPrefillCompute({ seq, value: result.params });
       scrollToSection('explore-group-compute');
     } else if (result.kind === 'scroll') {
@@ -462,7 +253,7 @@ export default function ExploreView({ onClose }) {
           type="text"
           className="explore-command__input"
           aria-label="Command"
-          placeholder="Try `measure 400 300 40` · `fit 120 60 45 in 200 100 80 200` · `energy 70 175 30` · `rooms` · `release cellular to What is ATP?` · `help`"
+          placeholder="Try `energy 70 175 30` · `rooms` · `release cellular to What is ATP?` · `help`"
           value={commandInput}
           onChange={(e) => setCommandInput(e.target.value)}
         />
@@ -546,17 +337,6 @@ export default function ExploreView({ onClose }) {
           className="explore-group"
           initial="hidden"
           animate="show"
-          variants={{ hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE_OUT } } }}
-        >
-          <Section id="measure" icon={Ruler} title="Measure" blurb="Real numbers, real arithmetic.">
-            <MeasureCard prefill={prefillMeasure} />
-          </Section>
-        </motion.div>
-
-        <motion.div
-          className="explore-group"
-          initial="hidden"
-          animate="show"
           variants={{ hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE_OUT, delay: 0.06 } } }}
         >
           <Section id="compute" icon={FlaskConical} title="Compute" blurb="Published equations, live.">
@@ -564,16 +344,6 @@ export default function ExploreView({ onClose }) {
           </Section>
         </motion.div>
 
-        <motion.div
-          className="explore-group"
-          initial="hidden"
-          animate="show"
-          variants={{ hidden: { opacity: 0, y: 16 }, show: { opacity: 1, y: 0, transition: { duration: 0.45, ease: EASE_OUT, delay: 0.12 } } }}
-        >
-          <Section id="fit" icon={Sofa} title="Fit" blurb="Clearance-checked, honestly.">
-            <FitCard prefill={prefillFit} />
-          </Section>
-        </motion.div>
       </div>
     </div>
   );
