@@ -2371,7 +2371,18 @@ export default function App() {
         />
 
         {/* Explore: data browser over the pad, full screen, global tab bar hidden */}
-        {exploreOpen && <ExploreView onClose={closeExplore} />}
+        {exploreOpen && (
+          <ExploreView
+            onClose={closeExplore}
+            board={board}
+            voiceOn={voiceOn}
+            voicePeers={voicePeers}
+            strangerActive={strangerActive}
+            strangerStatus={strangerStatus}
+            strangerPeer={strangerPeer}
+            strangerMyIds={strangerMyIds}
+          />
+        )}
       </div>
     </MotionConfig>
   );

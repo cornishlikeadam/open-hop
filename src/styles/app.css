@@ -7562,7 +7562,9 @@ select {
 .explore-diagram { width: min(100%, 280px); height: auto; color: var(--clay-cream); display: block; }
 .explore-diagram__box { fill: color-mix(in oklab, var(--pop-orange) 16%, transparent); stroke: var(--pop-orange); stroke-width: 1.5; }
 .explore-diagram__box--hl { fill: color-mix(in oklab, var(--pop-amber) 20%, transparent); stroke: var(--pop-amber); }
+.explore-diagram__slot { fill: none; stroke: var(--line-soft); stroke-width: 1; stroke-dasharray: 3 3; }
 .explore-diagram__label { fill: var(--ink-soft); font-size: 11px; font-family: var(--font-mono, 'DM Mono', monospace); }
+.explore-warn { margin: 0; font-size: var(--fs-xs); color: var(--color-accent-strong); }
 
 .explore-results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: 0; }
 .explore-results > div { border: 1px solid var(--line-soft); border-radius: var(--radius-md); padding: var(--space-3); background: rgba(245, 239, 226, 0.03); }

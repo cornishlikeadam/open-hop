@@ -2,35 +2,48 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runExploreCommand, SCROLL_TARGETS } from '../src/lib/explore-commands.js';
 
-test('energy runs Mifflin-St Jeor, accepts sex + activity keywords, rejects unknown words', () => {
-  const r = runExploreCommand('energy 70 175 30 male moderate');
+test('social runs the hangout capacity with defaults and accepts counts', () => {
+  const r = runExploreCommand('social 2');
   assert.equal(r.ok, true);
-  assert.equal(r.kind, 'energy');
-  assert.equal(r.data.bmrKcal, 1649);
-  assert.equal(r.data.tdeeKcal, 2556);
-  assert.equal(r.params.sex, 'male');
-  assert.equal(r.params.activity, 'moderate');
+  assert.equal(r.kind, 'social');
+  assert.equal(r.data.sharedBoards, 6);
+  assert.equal(r.data.totalBoxes, 12);
+  assert.equal(r.data.connections, 1);
 
-  assert.equal(runExploreCommand('energy 70 175 30 female sedentary').params.activity, 'sedentary');
-  const unknown = runExploreCommand('energy 70 175 30 wizard');
-  assert.equal(unknown.ok, false);
-  assert.match(unknown.error, /wizard/);
+  const custom = runExploreCommand('social 3 2 4');
+  assert.equal(custom.params.people, 3);
+  assert.equal(custom.params.boardsEach, 2);
+  assert.equal(custom.params.panesEach, 4);
+  assert.equal(custom.data.sharedBoards, 6);
+  assert.equal(custom.data.totalBoxes, 24);
+  assert.equal(custom.data.connections, 3);
+
+  for (const verb of ['hangout', 'share']) {
+    assert.equal(runExploreCommand(`${verb} 2`).kind, 'social');
+  }
+});
+
+test('social rejects a missing or non-positive people count', () => {
+  assert.equal(runExploreCommand('social').ok, false);
+  assert.equal(runExploreCommand('social 0').ok, false);
+  assert.equal(runExploreCommand('social many').ok, false);
 });
 
 test('help lists commands; clear / back / scroll map to known effects', () => {
   const help = runExploreCommand('help');
   assert.equal(help.ok, true);
   assert.equal(help.kind, 'help');
-  assert.ok(help.data.commands.some((c) => c.form.startsWith('energy')));
+  assert.ok(help.data.commands.some((c) => c.form.startsWith('social')));
 
   assert.equal(runExploreCommand('clear').kind, 'clear');
   assert.equal(runExploreCommand('back').kind, 'close');
   assert.equal(runExploreCommand('quit').kind, 'close');
 
-  const scroll = runExploreCommand('scroll compute');
+  const scroll = runExploreCommand('scroll together');
   assert.equal(scroll.ok, true);
   assert.equal(scroll.kind, 'scroll');
-  assert.equal(scroll.data.elementId, SCROLL_TARGETS.compute);
+  assert.equal(scroll.data.elementId, SCROLL_TARGETS.together);
+  assert.equal(runExploreCommand('scroll rooms').data.elementId, SCROLL_TARGETS.rooms);
   assert.equal(runExploreCommand('scroll nowhere').ok, false);
 });
 

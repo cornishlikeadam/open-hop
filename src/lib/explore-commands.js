@@ -3,37 +3,35 @@
  * that runs pre-created checks and functions. Everything here is pure so the
  * grammar can be tested; the UI only applies effects for the returned kind.
  *
- * Commands (all keywords lowercase):
+ * Commands (all keywords lowercase; numbers are counts unless said):
  *   help
- *   energy <kg> <cm> <age> [male|female] [activity]    BMR + total kcal/day
- *   scroll compute                            jump to a section
- *   rooms                                     list reachable rooms
- *   release <room> to <activity>              send a room agent to do something real
- *   clear                                     clear output
- *   back                                      close explore
+ *   social <people> [boards each] [boxes each]   hangout capacity
+ *   scroll together|rooms                        jump to a section
+ *   rooms                                        list rooms this browser can reach
+ *   release <room> to <activity>                 send a room agent to do something real
+ *   clear                                        clear output
+ *   back                                         close explore
  */
 
-import { bmrTdee } from './explore-math.js';
+import { hangoutCapacity } from './explore-math.js';
 
 export const SCROLL_TARGETS = {
-  compute: 'explore-group-compute',
+  together: 'explore-group-together',
+  rooms: 'explore-group-rooms',
 };
 
 export const COMMAND_HELP = [
-  { form: 'energy <kg> <cm> <age> [male|female] [activity]', what: 'Basal + total kcal/day.' },
-  { form: 'scroll compute', what: 'Jump to a section.' },
+  { form: 'social <people> [boards each] [boxes each]', what: 'How many boards, boxes and voice connections a hangout makes.' },
+  { form: 'scroll together|rooms', what: 'Jump to a section.' },
   { form: 'rooms', what: 'List rooms this browser can reach.' },
   { form: 'release <room> to <activity>', what: 'Send a room agent to do something real.' },
   { form: 'clear', what: 'Clear output.' },
   { form: 'back', what: 'Close explore.' },
 ];
 
-const ACTIVITIES = ['sedentary', 'light', 'moderate', 'active', 'very'];
-
 function num(token) {
   if (token == null) return NaN;
-  const t = String(token).trim().toLowerCase().replace(/(cm|kg|yr|year|years)$/i, '');
-  const n = Number(t);
+  const n = Number(String(token).trim().toLowerCase());
   return Number.isFinite(n) ? n : NaN;
 }
 
@@ -41,16 +39,11 @@ function fail(error, hint = 'Type `help` to see what you can do.') {
   return { ok: false, kind: 'error', error, hint };
 }
 
-function tokensOf(text) {
-  return String(text || '').trim().split(/\s+/).filter(Boolean);
-}
-
 /** @returns {{ ok: boolean, kind: string, params?: any, data?: any, error?: string, hint?: string }} */
 export function runExploreCommand(text) {
   const raw = String(text || '').trim();
-  if (!raw) return fail('Say what you want checked.', 'Try `energy 70 175 30`.');
-
-  const tokens = tokensOf(raw);
+  if (!raw) return fail('Say what you want to see.', 'Try `social 2`.');
+  const tokens = raw.split(/\s+/).filter(Boolean);
   const lower = tokens.map((t) => t.toLowerCase());
   const verb = lower[0] || '';
 
@@ -63,27 +56,19 @@ export function runExploreCommand(text) {
   if (verb === 'scroll' || verb === 'jump' || verb === 'goto') {
     const target = (lower[1] || '').replace(/^explore-group-/, '');
     if (!SCROLL_TARGETS[target]) {
-      return fail(`Can't scroll to "${tokens[1] || ''}".`, 'Try `scroll compute`.');
+      return fail(`Can't scroll to "${tokens[1] || ''}".`, 'Try `scroll together` or `scroll rooms`.');
     }
     return { ok: true, kind: 'scroll', params: { target }, data: { elementId: SCROLL_TARGETS[target] } };
   }
 
-  if (verb === 'energy' || verb === 'bmr' || verb === 'calories' || verb === 'kcal') {
-    const weightKg = num(tokens[1]);
-    const heightCm = num(tokens[2]);
-    const age = num(tokens[3]);
-    if ([weightKg, heightCm, age].some((n) => !Number.isFinite(n) || n <= 0)) {
-      return fail('Need weight (kg), height (cm) and age.', 'Try `energy 70 175 30`.');
+  if (verb === 'social' || verb === 'hangout' || verb === 'share') {
+    const people = num(tokens[1]);
+    if (!Number.isFinite(people) || people < 1) {
+      return fail('Need how many people are hanging out.', 'Try `social 2`.');
     }
-    let sex = 'unknown';
-    let activity = 'moderate';
-    for (const token of lower.slice(4)) {
-      if (token === 'male' || token === 'female') sex = token;
-      else if (ACTIVITIES.includes(token)) activity = token;
-      else return fail(`I don't know "${token}".`, `Try male/female or ${ACTIVITIES.join(', ')}.`);
-    }
-    const data = bmrTdee({ weightKg, heightCm, age, sex, activity });
-    return { ok: true, kind: 'energy', params: { weightKg, heightCm, age, sex, activity }, data };
+    const boardsEach = Number.isFinite(num(tokens[2])) ? num(tokens[2]) : 3;
+    const panesEach = Number.isFinite(num(tokens[3])) ? num(tokens[3]) : 2;
+    return { ok: true, kind: 'social', params: { people, boardsEach, panesEach }, data: hangoutCapacity({ people, boardsEach, panesEach }) };
   }
 
   if (verb === 'rooms' || verb === 'room-list') {
