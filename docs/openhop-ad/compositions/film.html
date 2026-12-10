@@ -1,0 +1,449 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: var(--color-ground, #111116);
+      color: var(--color-ink, #f5efe2);
+      font-family: Outfit, sans-serif;
+    }
+    .shot {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    .ken {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+      will-change: transform;
+    }
+    .ken img {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+      object-fit: cover;
+      display: block;
+    }
+    .veil {
+      position: absolute;
+      inset: 0;
+      background: #111116;
+      pointer-events: none;
+    }
+    .vline {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      width: 3px;
+      height: 1080px;
+      margin-left: -1.5px;
+      background: #22e8ff;
+      box-shadow:
+        0 0 18px #22e8ff,
+        0 0 48px #22e8ff;
+      transform-origin: 50% 50%;
+    }
+    .whip-smear {
+      position: absolute;
+      left: -30%;
+      top: 44%;
+      width: 160%;
+      height: 12%;
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(34, 232, 255, 0.55) 36%,
+        rgba(255, 43, 214, 0.7) 52%,
+        transparent 100%
+      );
+      mix-blend-mode: screen;
+      pointer-events: none;
+    }
+    .flare {
+      position: absolute;
+      left: -10%;
+      top: 46%;
+      width: 120%;
+      height: 6px;
+      background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(34, 232, 255, 0.9),
+        rgba(255, 43, 214, 0.55),
+        transparent
+      );
+      box-shadow: 0 0 28px 8px rgba(34, 232, 255, 0.45);
+      pointer-events: none;
+    }
+    .dust {
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: rgba(245, 239, 226, 0.55);
+      box-shadow: 0 0 8px rgba(34, 232, 255, 0.4);
+      pointer-events: none;
+    }
+    #hf-vignette {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 90;
+      background: radial-gradient(
+        ellipse at center,
+        transparent 42%,
+        rgba(17, 17, 22, 0.78) 100%
+      );
+    }
+    #grain-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 100;
+    }
+    #grain-overlay .grain-texture {
+      position: absolute;
+      top: -50%;
+      left: -50%;
+      width: 200%;
+      height: 200%;
+      background: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+      opacity: 0.14;
+    }
+    .end-stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      padding: 0 192px 96px;
+      pointer-events: none;
+    }
+    .end-veil {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        180deg,
+        rgba(17, 17, 22, 0) 38%,
+        rgba(17, 17, 22, 0.82) 100%
+      );
+    }
+    .end-copy {
+      position: relative;
+      z-index: 2;
+      text-align: center;
+    }
+    .end-mark {
+      font-family: Outfit, sans-serif;
+      font-weight: 700;
+      font-size: 72px;
+      letter-spacing: 0.18em;
+      color: #f5efe2;
+      line-height: 1;
+    }
+    .end-url {
+      margin-top: 18px;
+      font-family: "IBM Plex Mono", monospace;
+      font-weight: 500;
+      font-size: 36px;
+      letter-spacing: 0.04em;
+      color: #22e8ff;
+    }
+    .end-cta {
+      margin-top: 12px;
+      font-family: Outfit, sans-serif;
+      font-weight: 500;
+      font-size: 28px;
+      color: #f5efe2;
+      opacity: 0.92;
+    }
+  </style>
+
+  <div
+    id="root"
+    data-composition-id="film"
+    data-width="1920"
+    data-height="1080"
+    data-layout-allow-overflow
+    data-layout-allow-overlap
+  >
+    <div
+      id="shot-split"
+      class="clip shot"
+      data-start="0"
+      data-duration="2.2"
+      data-track-index="1"
+      data-layout-allow-overflow
+    >
+      <div class="ken" id="ken-split">
+        <img src="assets/split.jpg" alt="" />
+      </div>
+      <div class="veil" id="veil-split"></div>
+    </div>
+
+    <div
+      id="shot-drag"
+      class="clip shot"
+      data-start="1.92"
+      data-duration="2.24"
+      data-track-index="2"
+      data-layout-allow-overflow
+    >
+      <div class="ken" id="ken-drag">
+        <img src="assets/drag.jpg" alt="" />
+      </div>
+      <div class="veil" id="veil-drag"></div>
+    </div>
+
+    <div
+      id="shot-arc"
+      class="clip shot"
+      data-start="3.88"
+      data-duration="2.18"
+      data-track-index="3"
+      data-layout-allow-overflow
+    >
+      <div class="ken" id="ken-arc">
+        <img src="assets/arc.jpg" alt="" />
+      </div>
+      <div class="flare" id="flare-arc"></div>
+      <div class="veil" id="veil-arc"></div>
+    </div>
+
+    <div
+      id="shot-ignite"
+      class="clip shot"
+      data-start="5.78"
+      data-duration="1.38"
+      data-track-index="4"
+      data-layout-allow-overflow
+    >
+      <div class="ken" id="ken-ignite">
+        <img src="assets/ignite.jpg" alt="" />
+      </div>
+      <div class="veil" id="veil-ignite"></div>
+    </div>
+
+    <div
+      id="shot-grin"
+      class="clip shot"
+      data-start="6.72"
+      data-duration="1.28"
+      data-track-index="5"
+      data-layout-allow-overflow
+    >
+      <div class="ken" id="ken-grin">
+        <img src="assets/grin.jpg" alt="" />
+      </div>
+      <div class="veil" id="veil-grin"></div>
+    </div>
+
+    <div
+      id="split-line"
+      class="clip"
+      data-start="0"
+      data-duration="6.52"
+      data-track-index="6"
+      data-layout-ignore
+    >
+      <div class="vline" id="vline"></div>
+    </div>
+
+    <div
+      id="whip-1"
+      class="clip"
+      data-start="1.88"
+      data-duration="0.28"
+      data-track-index="10"
+      data-layout-ignore
+    >
+      <div class="whip-smear" id="smear-1"></div>
+    </div>
+    <div
+      id="whip-2"
+      class="clip"
+      data-start="3.84"
+      data-duration="0.28"
+      data-track-index="11"
+      data-layout-ignore
+    >
+      <div class="whip-smear" id="smear-2"></div>
+    </div>
+    <div
+      id="whip-3"
+      class="clip"
+      data-start="5.74"
+      data-duration="0.26"
+      data-track-index="12"
+      data-layout-ignore
+    >
+      <div class="whip-smear" id="smear-3"></div>
+    </div>
+
+    <div
+      id="dust-field"
+      class="clip"
+      data-start="0"
+      data-duration="8"
+      data-track-index="13"
+      data-layout-ignore
+    >
+      <span class="dust" id="dust-a" style="left: 14%; top: 72%"></span>
+      <span class="dust" id="dust-b" style="left: 38%; top: 28%"></span>
+      <span class="dust" id="dust-c" style="left: 62%; top: 64%"></span>
+      <span class="dust" id="dust-d" style="left: 81%; top: 22%"></span>
+      <span class="dust" id="dust-e" style="left: 8%; top: 18%"></span>
+      <span class="dust" id="dust-f" style="left: 91%; top: 78%"></span>
+    </div>
+
+    <div id="hf-vignette" data-layout-ignore></div>
+    <div id="grain-overlay" data-layout-ignore>
+      <div class="grain-texture"></div>
+    </div>
+
+    <div
+      id="endcard"
+      class="clip"
+      data-start="5.92"
+      data-duration="2.08"
+      data-track-index="20"
+      data-layout-allow-overlap
+    >
+      <div class="end-stage">
+        <div class="end-veil" id="end-veil"></div>
+        <div class="end-copy" id="end-copy">
+          <p class="end-mark" id="end-mark">OPEN HOP</p>
+          <p class="end-url" id="end-url" data-var-text="cta-url">open-hop-ten.vercel.app</p>
+          <p class="end-cta" id="end-cta">Sit on the pad.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo(
+      "#ken-split",
+      { scale: 1.1, x: 40, y: 16 },
+      { scale: 1.34, x: -240, y: 70, duration: 2.16, ease: "power2.in" },
+      0,
+    );
+    tl.fromTo("#veil-split", { opacity: 0.18 }, { opacity: 0, duration: 0.22, ease: "power2.out" }, 0);
+    tl.fromTo(
+      "#veil-split",
+      { opacity: 0 },
+      { opacity: 0.55, duration: 0.22, ease: "power3.in", immediateRender: false },
+      1.96,
+    );
+
+    tl.fromTo(
+      "#ken-drag",
+      { scale: 1.18, x: -40, y: 24 },
+      { scale: 1.46, x: -300, y: 110, duration: 2.2, ease: "power2.inOut" },
+      1.92,
+    );
+    tl.fromTo("#veil-drag", { opacity: 0.7 }, { opacity: 0, duration: 0.2, ease: "power3.out" }, 1.92);
+    tl.fromTo(
+      "#veil-drag",
+      { opacity: 0 },
+      { opacity: 0.5, duration: 0.2, ease: "power3.in", immediateRender: false },
+      3.94,
+    );
+
+    tl.fromTo(
+      "#ken-arc",
+      { scale: 1.16, x: 260, y: 10 },
+      { scale: 1.24, x: -30, y: -36, duration: 2.14, ease: "power3.out" },
+      3.88,
+    );
+    tl.fromTo("#veil-arc", { opacity: 0.75 }, { opacity: 0, duration: 0.18, ease: "power3.out" }, 3.88);
+    tl.fromTo(
+      "#veil-arc",
+      { opacity: 0 },
+      { opacity: 0.4, duration: 0.18, ease: "power3.in", immediateRender: false },
+      5.86,
+    );
+    tl.fromTo(
+      "#flare-arc",
+      { opacity: 0, x: 220 },
+      { opacity: 1, x: -180, duration: 0.9, ease: "power3.inOut" },
+      3.92,
+    );
+    tl.to("#flare-arc", { opacity: 0.25, duration: 1.1, ease: "power2.out" }, 4.82);
+
+    tl.fromTo(
+      "#ken-ignite",
+      { scale: 1.08, x: 0, y: 8 },
+      { scale: 1.3, x: 0, y: 18, duration: 1.34, ease: "power2.out" },
+      5.78,
+    );
+    tl.fromTo("#veil-ignite", { opacity: 0.55 }, { opacity: 0, duration: 0.16, ease: "power3.out" }, 5.78);
+    tl.fromTo(
+      "#veil-ignite",
+      { opacity: 0 },
+      { opacity: 0.28, duration: 0.16, ease: "power2.in", immediateRender: false },
+      6.96,
+    );
+
+    tl.fromTo(
+      "#ken-grin",
+      { scale: 1.12, x: -70, y: 12, rotation: -1.1 },
+      { scale: 1.22, x: 90, y: -18, rotation: 1.35, duration: 1.24, ease: "power1.inOut" },
+      6.72,
+    );
+    tl.fromTo("#veil-grin", { opacity: 0.4 }, { opacity: 0, duration: 0.2, ease: "power2.out" }, 6.72);
+
+    tl.fromTo(
+      "#vline",
+      { scaleY: 1, opacity: 0.85 },
+      { scaleY: 0.02, opacity: 0, duration: 0.72, ease: "power3.in", immediateRender: false },
+      5.74,
+    );
+
+    tl.fromTo("#smear-1", { x: -900, opacity: 0 }, { x: 80, opacity: 1, duration: 0.12, ease: "power3.in" }, 1.88);
+    tl.to("#smear-1", { x: 980, opacity: 0, duration: 0.14, ease: "power3.out" }, 2.0);
+
+    tl.fromTo("#smear-2", { x: -900, opacity: 0 }, { x: 40, opacity: 1, duration: 0.12, ease: "power3.in" }, 3.84);
+    tl.to("#smear-2", { x: 1000, opacity: 0, duration: 0.14, ease: "power3.out" }, 3.96);
+
+    tl.fromTo("#smear-3", { x: -700, opacity: 0 }, { x: 20, opacity: 1, duration: 0.1, ease: "power3.in" }, 5.74);
+    tl.to("#smear-3", { x: 860, opacity: 0, duration: 0.14, ease: "power3.out" }, 5.84);
+
+    tl.fromTo("#dust-a", { y: 40, opacity: 0.35 }, { y: -120, opacity: 0.7, duration: 8, ease: "none" }, 0);
+    tl.fromTo("#dust-b", { y: 10, opacity: 0.25 }, { y: -90, opacity: 0.55, duration: 8, ease: "none" }, 0);
+    tl.fromTo("#dust-c", { y: 60, opacity: 0.3 }, { y: -70, opacity: 0.6, duration: 8, ease: "none" }, 0);
+    tl.fromTo("#dust-d", { y: -10, opacity: 0.2 }, { y: -130, opacity: 0.5, duration: 8, ease: "none" }, 0);
+    tl.fromTo("#dust-e", { y: 30, opacity: 0.28 }, { y: -100, opacity: 0.52, duration: 8, ease: "none" }, 0);
+    tl.fromTo("#dust-f", { y: 50, opacity: 0.22 }, { y: -80, opacity: 0.48, duration: 8, ease: "none" }, 0);
+
+    tl.fromTo("#end-veil", { opacity: 0 }, { opacity: 1, duration: 0.32, ease: "power2.out" }, 5.92);
+    tl.fromTo(
+      "#end-mark",
+      { opacity: 0, scale: 0.86, filter: "blur(8px)" },
+      { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.18, ease: "power4.out" },
+      5.95,
+    );
+    tl.fromTo(
+      "#end-url",
+      { opacity: 0, filter: "blur(6px)" },
+      { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power3.out" },
+      6.08,
+    );
+    tl.fromTo(
+      "#end-cta",
+      { opacity: 0, filter: "blur(6px)" },
+      { opacity: 1, filter: "blur(0px)", duration: 0.12, ease: "power3.out" },
+      6.18,
+    );
+
+    window.__timelines["film"] = tl;
+  </script>
+</template>

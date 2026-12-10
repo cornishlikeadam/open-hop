@@ -141,10 +141,10 @@ const PREPARED_DEMOS = [
     id: 'hangout',
     label: 'Hangout',
     icon: Users,
-    title: 'Hangout · Free Voice, Stranger 3+3 & FaceTime',
+    title: 'Hangout · Free Voice, Stranger 3+3 & Hop Call',
     url: 'hop://hangout-live',
     specimenId: 'hangout-demo',
-    body: 'Try Free Voice with live avatars, match 3+3 boards in Stranger Mode, or preview Pro FaceTime bubbles.',
+    body: 'Try Free Voice with live avatars, match 3+3 boards in Stranger Mode, or preview Pro Hop Call bubbles.',
   },
   {
     id: 'prompts',
@@ -1557,7 +1557,7 @@ export default function App() {
             })}
           </nav>
 
-          {/* Unmistakable Action Bar: Try a Study Room · Free Voice · Stranger 3+3 · FaceTime Pro · Profile · Dark/Light */}
+          {/* Unmistakable Action Bar: Try a Study Room · Free Voice · Stranger 3+3 · Hop Call Pro · Profile · Dark/Light */}
           <div className="pad-right-group">
             {activeTab !== 'study' && activeTab !== 'about' && !(isPadMode && !padIntroDismissed) && (
               <button
@@ -1768,6 +1768,7 @@ export default function App() {
             voiceMuted={voiceMuted}
             voiceSpeaking={voiceSpeaking}
             voicePeersCount={voicePeers.length}
+            voiceError={voiceError}
             onStartStranger={startStrangerSearch}
             onMatchSampleBuddy={handleMatchSampleBuddy}
             onSkipStranger={handleSkipStranger}

@@ -30,7 +30,8 @@ const ROLE_LABELS = {
   audio: 'Audio',
   doc: 'Document',
   code: 'Code',
-  facetime: 'FaceTime',
+  'video-call': 'Hop Call',
+  facetime: 'Hop Call', // legacy pane role name
 };
 
 function kindOf(thread) {
@@ -46,7 +47,7 @@ function roleOf(thread) {
 const ADDABLE = [
   ['search', 'Search'],
   ['browser', 'Browser'],
-  ['facetime', 'Video chat'],
+  ['video-call', 'Hop Call'],
   ['reader', 'Reader'],
   ['audio', 'Audio'],
   ['doc', 'Document'],
@@ -160,12 +161,22 @@ function PaneContent({ thread, active, remoteConfigured, onNavigate }) {
       ) : remote ? (
         <iframe credentialless="" className="panes-frame" src={remote.viewUrl} title={`Remote browser for ${thread.title}`} referrerPolicy="no-referrer" />
       ) : blocked ? (
-        <div className="panes-blocked">
+        <div className="panes-blocked" role="status" aria-live="polite">
           <AlertTriangle size={16} />
           <strong>{frame.title || url}</strong>
-          <p>{opening ? 'Starting remote browser…' : remoteError || (remoteConfigured || frame.rejected ? (frame.reason || 'Open this site in its own browser session.') : 'In-pane display is unavailable for this page. You can open it in a new tab.')}</p>
-          {remoteConfigured && !frame.rejected && !opening && <button type="button" className="btn btn-sm" onClick={startRemote}>Open remote browser</button>}
-          {!frame.rejected && <a href={url} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-primary">Open in a new tab</a>}
+          <p className="panes-blocked__reason">
+            {opening
+              ? 'Starting remote browser…'
+              : remoteError
+              || frame.reason
+              || (frame.rejected ? 'This address cannot be opened here.' : 'This page does not allow in-pane display.')}
+          </p>
+          {frame.header ? <p className="panes-blocked__detail">Blocked by: <code>{frame.header}</code></p> : null}
+          <div className="panes-blocked__actions">
+            {!frame.rejected && <a href={url} target="_blank" rel="noopener noreferrer" className="btn btn-sm btn-primary"><ExternalLink size={13} /> Open in a new tab</a>}
+            {remoteConfigured && !frame.rejected && !opening && <button type="button" className="btn btn-sm" onClick={startRemote}>Open remote browser</button>}
+          </div>
+          {frame.status ? <p className="panes-blocked__detail">Frame check: HTTP {frame.status}{frame.finalUrl && frame.finalUrl !== url ? ` → ${frame.finalUrl}` : ''}</p> : null}
         </div>
       ) : (
         <iframe credentialless="" className="panes-frame" src={embeddedUrl} title={frame.title || thread.title} referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-presentation" allowFullScreen />
@@ -244,11 +255,12 @@ export default function MultiPaneBoard({
     onBoardChange?.(board);
   };
 
+  const phone = size.w > 0 && size.w < 700 && mode !== 'all' && group.length > 1;
+  const stageHeight = phone ? phoneDeckHeight(group.length, size.w) : size.h;
   const boxes = useMemo(
-    () => layoutPanes(group.length, size.w, size.h, focus, mode),
-    [group.length, size.w, size.h, focus, mode]
+    () => layoutPanes(group.length, size.w, Math.max(size.h, stageHeight), focus, mode),
+    [group.length, size.w, size.h, stageHeight, focus, mode]
   );
-  const stageHeight = size.w < 700 && mode !== 'all' && group.length > 1 ? phoneDeckHeight(group.length, size.w, size.h) : size.h;
   const remaining = Math.max(0, MAX_PANES - group.length);
   const reports = (root?.messages || []).filter((m) => m.author?.role === 'AI helper');
 
@@ -335,7 +347,7 @@ export default function MultiPaneBoard({
                 if (!role) return;
                 const label = ADDABLE.find(([r]) => r === role)?.[1] || 'Pane';
                 const topic = root.title || 'this';
-                handleAdd([role === 'search' ? { role: 'search', title: `Search · ${topic}` } : { role, title: role === 'facetime' ? 'Video chat' : `${label} · ${topic}` }]);
+                handleAdd([role === 'search' ? { role: 'search', title: `Search · ${topic}` } : { role, title: role === 'video-call' ? 'Hop Call' : `${label} · ${topic}` }]);
               }}
             >
               <option value="">+ Add pane</option>
@@ -466,7 +478,7 @@ export default function MultiPaneBoard({
                   <div className="panes-pane__content">
                     {(() => {
                       const kind = kindOf(thread);
-                      if (kind === 'facetime') return <PaneVideoChat lobby={lobby} signedIn={signedIn} />;
+                      if (kind === 'facetime' || kind === 'video-call') return <PaneVideoChat lobby={lobby} signedIn={signedIn} />;
                       if (kind === 'search') return <SearchPane thread={thread} onOpenResult={(r) => handleAdd([{ role: r.kind === 'video' ? 'video' : r.kind === 'audio' ? 'audio' : 'browser', url: r.url, title: r.title }])} />;
                       if (kind === 'reader') return <ReaderPane thread={thread} />;
                       if (kind === 'audio') return <AudioPane thread={thread} />;

@@ -9,16 +9,28 @@ let ICE_SERVERS = [
 // Reuse credentials briefly and retry on later calls if the relay is offline.
 let iceLoad = null;
 let refreshIceAt = 0;
+let iceStatus = { ready: false, hasRelay: false, source: 'stun-default', checkedAt: 0 };
+
+export function getIceStatus() {
+  return { ...iceStatus };
+}
+
 export function loadIceServers() {
   if (Date.now() < refreshIceAt) return Promise.resolve();
   iceLoad ||= fetchCallIceServers()
     .then(({ iceServers }) => {
-      if (!Array.isArray(iceServers) || !iceServers.length) return;
+      if (!Array.isArray(iceServers) || !iceServers.length) {
+        iceStatus = { ready: true, hasRelay: false, source: 'stun-default', checkedAt: Date.now() };
+        return;
+      }
       ICE_SERVERS = iceServers;
-      const hasRelay = iceServers.some(({ urls }) => [].concat(urls).some((url) => /^turns?:/.test(url)));
+      const hasRelay = iceServers.some(({ urls }) => [].concat(urls).some((url) => /^turns?:/.test(String(url))));
+      iceStatus = { ready: true, hasRelay, source: hasRelay ? 'turn+stun' : 'stun-only', checkedAt: Date.now() };
       refreshIceAt = Date.now() + (hasRelay ? 15 * 60_000 : 30_000);
     })
-    .catch(() => {})
+    .catch(() => {
+      iceStatus = { ready: true, hasRelay: false, source: 'stun-default', checkedAt: Date.now() };
+    })
     .finally(() => { iceLoad = null; });
   return iceLoad;
 }

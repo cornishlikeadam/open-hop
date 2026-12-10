@@ -51,7 +51,7 @@ export const SPECIALIST_WORKERS = [
     id: 'hangout-host',
     name: 'Multiplayer Hangout Host',
     sourcePattern: 'Open Hop · Social Host',
-    triggers: ['voice', 'stranger', 'facetime', 'friend', 'group', 'party', 'game', 'hangout'],
+    triggers: ['voice', 'stranger', 'video-call', 'hop call', 'facetime', 'friend', 'group', 'party', 'game', 'hangout'],
     systemHint: 'Suggest fun 5-minute group challenges, shared-pad games, or icebreakers for friends or Stranger 3+3 mode.',
   },
   {
@@ -227,7 +227,7 @@ function runBuiltInSkillFallback({ worker, question, thread }) {
       `Hangout Host (${worker.sourcePattern}):`,
       `• Free Voice: Click the green "Voice" button at the top to talk live with friends.`,
       `• Stranger 3+3: Click "Stranger 3+3" to match with someone new and share up to 3 boards each (6 total!).`,
-      `• FaceTime Video Bubbles are an upcoming Pro feature — Voice + Live Avatars are 100% free right now.`,
+      `• Hop Call video bubbles are an upcoming Pro feature — Voice + Live Avatars are 100% free right now.`,
     ].join('\n');
   }
   if (worker.id === 'inspo-curator') {

@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Open Hop · Instagram carousel</title>
+<style>
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 400;
+  src: url("fonts/dm-sans-400.woff2") format("woff2");
+}
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 600;
+  src: url("fonts/dm-sans-600.woff2") format("woff2");
+}
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 800;
+  src: url("fonts/dm-sans-800.woff2") format("woff2");
+}
+@font-face {
+  font-family: "DM Mono";
+  font-style: normal;
+  font-weight: 500;
+  src: url("fonts/dm-mono-500.woff2") format("woff2");
+}
+
+:root {
+  --paper: #f5efe2;
+  --sand: #ebe3d2;
+  --cream: #fffdf9;
+  --ink: #141210;
+  --ink2: #3f3932;
+  --muted: #696055;
+  --cherry: #e03c31;
+  --cobalt: #2563eb;
+  --gold: #eab308;
+  --mint: #22c55e;
+  --lamp: #ffce66;
+  --sage: #1c7c54;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  background: #111;
+  font-family: "DM Sans", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.slide {
+  width: 1080px;
+  height: 1350px;
+  position: relative;
+  overflow: hidden;
+  padding: 72px 72px 64px;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  background: var(--paper);
+  background-image: radial-gradient(rgba(20,18,16,.13) 1.35px, transparent 1.45px);
+  background-size: 22px 22px;
+}
+
+.slide.ink {
+  background-color: var(--ink);
+  color: var(--cream);
+  background-image: radial-gradient(rgba(255,253,249,.11) 1.35px, transparent 1.45px);
+}
+.slide.cobalt {
+  background-color: var(--cobalt);
+  color: var(--cream);
+  background-image: radial-gradient(rgba(255,253,249,.14) 1.35px, transparent 1.45px);
+}
+.slide.cherry {
+  background-color: var(--cherry);
+  color: var(--cream);
+  background-image: radial-gradient(rgba(255,253,249,.16) 1.35px, transparent 1.45px);
+}
+
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--ink2);
+}
+.slide.ink .top { color: #f7cf47; }
+.slide.cobalt .top, .slide.cherry .top { color: var(--cream); }
+
+h1 {
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 0.92;
+  text-wrap: balance;
+  font-size: 92px;
+  margin-top: 36px;
+}
+h1.xl { font-size: 108px; }
+h1.sm { font-size: 76px; }
+.num {
+  font-weight: 800;
+  letter-spacing: -0.07em;
+  line-height: 0.78;
+  font-size: 320px;
+  margin: 8px 0 4px;
+}
+.num.step {
+  font-size: 168px;
+  line-height: 0.82;
+  margin: 28px 0 8px;
+}
+.lede {
+  margin-top: 28px;
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.28;
+  max-width: 18ch;
+  color: var(--ink2);
+}
+.slide.ink .lede, .slide.cobalt .lede, .slide.cherry .lede { color: rgba(255,253,249,.88); }
+
+.grow { flex: 1; position: relative; min-height: 0; margin-top: 36px; }
+
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 28px;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+.lamp {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--lamp);
+  box-shadow: 0 0 0 6px rgba(255,206,102,.28);
+}
+.count {
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 18px;
+  color: var(--ink2);
+}
+.slide.ink .count, .slide.cobalt .count, .slide.cherry .count { color: var(--cream); }
+
+/* Pad computers */
+.box {
+  background: var(--cream);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 10px 0 rgba(20,18,16,.18), 0 18px 28px rgba(20,18,16,.12);
+}
+.box-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--sand);
+  border-bottom: 1.5px solid rgba(20,18,16,.2);
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 14px;
+}
+.dots { display: flex; gap: 5px; }
+.dots i { width: 9px; height: 9px; border-radius: 50%; display: block; }
+.dots i:nth-child(1) { background: var(--cherry); }
+.dots i:nth-child(2) { background: var(--gold); }
+.dots i:nth-child(3) { background: var(--mint); }
+.addr { color: var(--ink2); flex: 1; white-space: nowrap; overflow: hidden; }
+.box-view { padding: 16px 18px 18px; }
+.box-view b { display: block; font-size: 15px; font-weight: 800; letter-spacing: .04em; color: var(--ink2); margin-bottom: 6px; }
+.box-view p { font-size: 26px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; }
+
+.stack { position: absolute; inset: 20px 0 10px; }
+.stack .box { position: absolute; width: 520px; }
+.stack .box:nth-child(1) { left: 0; top: 90px; transform: rotate(-6deg); }
+.stack .box:nth-child(2) { left: 180px; top: 40px; transform: rotate(4deg); z-index: 2; }
+.stack .box:nth-child(3) { left: 340px; top: 150px; transform: rotate(-2deg); z-index: 3; width: 480px; }
+
+.split { display: grid; gap: 20px; }
+.split .box-view p { font-size: 30px; }
+
+.empty-win {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+}
+.empty-win .box { width: 100%; display: flex; flex-direction: column; }
+.empty-win .box-view {
+  flex: 1;
+  min-height: 280px;
+  background:
+    repeating-linear-gradient(90deg, transparent, transparent 21px, rgba(20,18,16,.06) 21px, rgba(20,18,16,.06) 22px),
+    repeating-linear-gradient(0deg, transparent, transparent 21px, rgba(20,18,16,.06) 21px, rgba(20,18,16,.06) 22px);
+}
+
+.desk {
+  position: relative;
+  height: 100%;
+}
+.desk .box { position: absolute; width: 280px; }
+.desk .a { left: 20px; top: 30px; transform: rotate(-4deg); }
+.desk .b { left: 340px; top: 80px; transform: rotate(5deg); }
+.desk .c { left: 160px; top: 220px; transform: rotate(-2deg); width: 340px; }
+
+.grid4 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  height: 100%;
+}
+.grid4 .box {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.screen {
+  height: 110px;
+  border-radius: 10px;
+  margin: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+.grid4 .screen {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  margin: 16px;
+}
+.screen.yt { background: #141210; color: #fff; }
+.screen.voice { background: #e6effd; color: var(--cobalt); }
+.screen.sh { background: #141210; color: #6ee7b7; font-family: "DM Mono", monospace; font-size: 18px; }
+.screen.food { background: #fef3c7; color: #5c2800; }
+
+.map {
+  width: 100%;
+  height: 100%;
+}
+.stretch-scene { position: relative; height: 100%; }
+.stretch-scene .ghost {
+  position: absolute;
+  width: 300px;
+  opacity: .55;
+}
+.stretch-scene .ghost.v { left: 0; bottom: 20px; transform: rotate(-8deg); }
+.stretch-scene .ghost.f { right: 0; bottom: 40px; transform: rotate(7deg); }
+.stretch-scene .map-card {
+  position: absolute;
+  left: 70px; right: 70px; top: 10px; bottom: 80px;
+  z-index: 3;
+}
+
+.proof { display: grid; gap: 22px; }
+.proof .box-view p { font-size: 28px; }
+
+.cta-url {
+  margin-top: 36px;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--lamp);
+  color: var(--ink);
+  font-family: "DM Mono", ui-monospace, monospace;
+  font-size: 28px;
+  font-weight: 500;
+  padding: 22px 28px;
+  border-radius: 16px;
+  border: 1.5px solid var(--ink);
+  box-shadow: 0 8px 0 rgba(20,18,16,.25);
+}
+.hint {
+  margin-top: 28px;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.25;
+  max-width: 16ch;
+}
+
+.accent { color: var(--lamp); }
+.cherry-num { color: var(--cherry); }
+.cobalt-num { color: var(--cobalt); }
+.amber-num { color: #a84d06; }
+.mint-num { color: var(--sage); }
+</style>
+</head>
+<body>
+
+<section class="slide ink" id="s01">
+  <div class="top"><span>hop://pad</span><span>swipe</span></div>
+  <div class="num">47</div>
+  <h1>tabs.<br>still<br>alone.</h1>
+  <div class="grow">
+    <div class="stack">
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">docs.google.com</span></div>
+        <div class="box-view"><b>Tab 12</b><p>Untitled draft</p></div>
+      </article>
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">chat.openai.com</span></div>
+        <div class="box-view"><b>Tab 31</b><p>New chat</p></div>
+      </article>
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">mail.google.com</span></div>
+        <div class="box-view"><b>Tab 47</b><p>Inbox (184)</p></div>
+      </article>
+    </div>
+  </div>
+  <div class="bar">
+    <div class="brand"><span class="lamp"></span>Open Hop</div>
+    <div class="count">1 / 10</div>
+  </div>
+</section>
+
+<section class="slide" id="s02">
+  <div class="top"><span>hop://desk</span><span>you vs the room</span></div>
+  <h1 class="sm">You think you need another app.</h1>
+  <div class="grow">
+    <div class="split">
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://you</span></div>
+        <div class="box-view"><b>You</b><p>More focus tools. A better chatbot.</p></div>
+      </article>
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://reality</span></div>
+        <div class="box-view"><b>Reality</b><p>Bored. Lonely. Thinking in windows.</p></div>
+      </article>
+    </div>
+  </div>
+  <div class="bar">
+    <div class="brand"><span class="lamp"></span>Open Hop</div>
+    <div class="count">2 / 10</div>
+  </div>
+</section>
+
+<section class="slide" id="s03">
+  <div class="top"><span>hop://bug</span><span>the misdiagnosis</span></div>
+  <h1 class="sm">Focus isn’t the bug.</h1>
+  <p class="lede">Software made you pick a window. Windows isolate busy thinkers.</p>
+  <div class="grow">
+    <div class="empty-win">
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">about:blank</span></div>
+        <div class="box-view"></div>
+      </article>
+    </div>
+  </div>
+  <div class="bar">
+    <div class="brand"><span class="lamp"></span>Open Hop</div>
+    <div class="count">3 / 10</div>
+  </div>
+</section>
+
+<section class="slide cobalt" id="s04">
+  <div class="top"><span>hop://paper</span><span>the reframe</span></div>
+  <h1 class="xl">Stop stacking apps.<br><span class="accent">Lay work on paper.</span></h1>
+  <p class="lede">That’s an operating system for a hangout desk.</p>
+  <div class="grow">
+    <div class="desk">
+      <article class="box a">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://video</span></div>
+        <div class="screen yt">VIDEO</div>
+      </article>
+      <article class="box b">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://hangout</span></div>
+        <div class="screen voice">VOICE</div>
+      </article>
+      <article class="box c">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://prompts</span></div>
+        <div class="box-view"><b>On the paper</b><p>Live computers, not tabs.</p></div>
+      </article>
+    </div>
+  </div>
+  <div class="bar">
+    <div class="brand"><span class="lamp"></span>Open Hop</div>
+    <div class="count">4 / 10</div>
+  </div>
+</section>
+
+<section class="slide" id="s05">
+  <div class="top"><span>hop://pad</span><span>step one</span></div>
+  <div class="num step cherry-num">1</div>
+  <h1>Open the pad.</h1>
+  <p class="lede">One dotted sheet. Pan it like a map.</p>
+  <div class="grow">
+    <svg class="map" viewBox="0 0 936 420" aria-hidden="true">
+      <rect x="8" y="18" width="920" height="384" rx="22" fill="#fffdf9" stroke="#141210" stroke-width="2"/>
+      <g fill="rgba(20,18,16,.16)">
+        <g id="dots">
+          <circle cx="40" cy="48" r="2"/>
+        </g>
+      </g>
+      <rect x="70" y="90" width="210" height="150" rx="14" fill="#fffdf9" stroke="#141210" stroke-width="1.6"/>
+      <rect x="70" y="90" width="210" height="28" fill="#ebe3d2"/>
+      <text x="175" y="178" text-anchor="middle" font-family="DM Sans" font-size="20" font-weight="800" fill="#141210">VIDEO</text>
+      <rect x="360" y="140" width="210" height="150" rx="14" fill="#fffdf9" stroke="#141210" stroke-width="1.6"/>
+      <rect x="360" y="140" width="210" height="28" fill="#ebe3d2"/>
+      <text x="465" y="228" text-anchor="middle" font-family="DM Sans" font-size="20" font-weight="800" fill="#2563eb">VOICE</text>
+      <rect x="640" y="86" width="210" height="150" rx="14" fill="#fffdf9" stroke="#141210" stroke-width="1.6"/>
+      <rect x="640" y="86" width="210" height="28" fill="#ebe3d2"/>
+      <text x="745" y="174" text-anchor="middle" font-family="DM Sans" font-size="18" font-weight="800" fill="#e03c31">PROMPTS</text>
+      <circle cx="860" cy="330" r="10" fill="#ffce66" stroke="#141210" stroke-width="1.5"/>
+    </svg>
+  </div>
+  <div class="bar">
+    <div class="brand"><span class="lamp"></span>Open Hop</div>
+    <div class="count">5 / 10</div>
+  </div>
+</section>
+
+<section class="slide" id="s06">
+  <div class="top"><span>hop://computers</span><span>step two</span></div>
+  <div class="num step cobalt-num">2</div>
+  <h1 class="sm">Drop live computers.</h1>
+  <p class="lede">Video. Voice. Shell. They keep running.</p>
+  <div class="grow">
+    <div class="grid4">
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://youtube</span></div>
+        <div class="screen yt">▶ keep playing</div>
+      </article>
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://hangout-live</span></div>
+        <div class="screen voice">3+3 voice</div>
+      </article>
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://term</span></div>
+        <div class="screen sh">$ ls</div>
+      </article>
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://food</span></div>
+        <div class="screen food">group cart</div>
+      </article>
+    </div>
+  </div>
+  <div class="bar">
+    <div class="brand"><span class="lamp"></span>Open Hop</div>
+    <div class="count">6 / 10</div>
+  </div>
+</section>
+
+<section class="slide" id="s07">
+  <div class="top"><span>hop://prompts?q=seed</span><span>step three</span></div>
+  <div class="num step amber-num">3</div>
+  <h1 class="sm">Drag the seed map.</h1>
+  <p class="lede">Distance is heat. Close nodes blend the prompt.</p>
+  <div class="grow">
+    <svg class="map" viewBox="0 0 936 430" aria-hidden="true">
+      <rect x="8" y="8" width="920" height="414" rx="22" fill="#fffdf9" stroke="#141210" stroke-width="2"/>
+      <g stroke="#141210" stroke-width="1.4" fill="none" opacity=".55">
+        <line x1="468" y1="215" x2="468" y2="70"/>
+        <line x1="468" y1="215" x2="640" y2="110"/>
+        <line x1="468" y1="215" x2="720" y2="230"/>
+        <line x1="468" y1="215" x2="600" y2="350"/>
+        <line x1="468" y1="215" x2="300" y2="340"/>
+        <line x1="468" y1="215" x2="210" y2="160"/>
+      </g>
+      <circle cx="468" cy="215" r="46" fill="#e03c31" stroke="#141210" stroke-width="2"/>
+      <text x="468" y="222" text-anchor="middle" font-family="DM Sans" font-size="18" font-weight="800" fill="#fffdf9">seed</text>
+      <g font-family="DM Sans" font-size="16" font-weight="700" text-anchor="middle">
+        <circle cx="468" cy="70" r="28" fill="#ffce66" stroke="#141210" stroke-width="1.6"/>
+        <text x="468" y="112" fill="#141210">Tone</text>
+        <circle cx="640" cy="110" r="24" fill="#e6effd" stroke="#141210" stroke-width="1.6"/>
+        <text x="640" y="150" fill="#141210">Audience</text>
+        <circle cx="720" cy="230" r="32" fill="#fef3c7" stroke="#141210" stroke-width="1.6"/>
+        <text x="720" y="276" fill="#141210">Wild</text>
+        <circle cx="600" cy="350" r="22" fill="#e2f5eb" stroke="#141210" stroke-width="1.6"/>
+        <text x="600" y="390" fill="#141210">Length</text>
+        <circle cx="300" cy="340" r="26" fill="#fffdf9" stroke="#141210" stroke-width="1.6"/>
+        <text x="300" y="382" fill="#141210">Format</text>
+        <circle cx="210" cy="160" r="30" fill="#ebe3d2" stroke="#141210" stroke-width="1.6"/>
+        <text x="210" y="206" fill="#141210">Constraints</text>
+      </g>
+    </svg>
+  </div>
+  <div class="bar">
+    <div class="brand"><span class="lamp"></span>Open Hop</div>
+    <div class="count">7 / 10</div>
+  </div>
+</section>
+
+<section class="slide" id="s08">
+  <div class="top"><span>hop://stretch</span><span>step four</span></div>
+  <div class="num step mint-num">4</div>
+  <h1 class="sm">Stretch. Pull a friend.</h1>
+  <p class="lede">Geometry writes. Hangout talks.</p>
+  <div class="grow">
+    <div class="stretch-scene">
+      <article class="box ghost v">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://video</span></div>
+        <div class="screen yt">VIDEO</div>
+      </article>
+      <article class="box ghost f">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://food</span></div>
+        <div class="screen food">FOOD</div>
+      </article>
+      <article class="box map-card">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://prompts</span></div>
+        <div class="box-view">
+          <b>Prompt Engineer</b>
+          <p>The map grows over the paper.</p>
+          <svg viewBox="0 0 520 220" width="100%" height="210" aria-hidden="true" style="margin-top:12px">
+            <g stroke="#141210" stroke-width="1.2" fill="none" opacity=".5">
+              <line x1="260" y1="110" x2="260" y2="28"/>
+              <line x1="260" y1="110" x2="400" y2="60"/>
+              <line x1="260" y1="110" x2="430" y2="140"/>
+              <line x1="260" y1="110" x2="150" y2="170"/>
+              <line x1="260" y1="110" x2="90" y2="80"/>
+            </g>
+            <circle cx="260" cy="110" r="28" fill="#e03c31" stroke="#141210" stroke-width="1.6"/>
+            <text x="260" y="116" text-anchor="middle" font-family="DM Sans" font-size="13" font-weight="800" fill="#fffdf9">seed</text>
+            <circle cx="260" cy="28" r="16" fill="#ffce66" stroke="#141210"/>
+            <circle cx="400" cy="60" r="14" fill="#e6effd" stroke="#141210"/>
+            <circle cx="430" cy="140" r="18" fill="#fef3c7" stroke="#141210"/>
+            <circle cx="150" cy="170" r="14" fill="#e2f5eb" stroke="#141210"/>
+            <circle cx="90" cy="80" r="16" fill="#ebe3d2" stroke="#141210"/>
+          </svg>
+        </div>
+      </article>
+    </div>
+  </div>
+  <div class="bar">
+    <div class="brand"><span class="lamp"></span>Open Hop</div>
+    <div class="count">8 / 10</div>
+  </div>
+</section>
+
+<section class="slide" id="s09">
+  <div class="top"><span>hop://proof</span><span>one seed</span></div>
+  <h1 class="sm">One seed. A whole desk.</h1>
+  <div class="grow">
+    <div class="proof">
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">before</span></div>
+        <div class="box-view"><b>Before</b><p>47 tabs. One chat box. Nobody on the desk.</p></div>
+      </article>
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">hop://prompts?q=photosynthesis</span></div>
+        <div class="box-view"><b>After</b><p>Seed: photosynthesis. 8 families. Stretch. Prompt on paper. Voice in the room.</p></div>
+      </article>
+      <article class="box">
+        <div class="box-bar"><span class="dots"><i></i><i></i><i></i></span><span class="addr">built by Kendren Cornish</span></div>
+        <div class="box-view"><b>The pad</b><p>Geometry wrote the prompt. No API key. Hangout was already in the room.</p></div>
+      </article>
+    </div>
+  </div>
+  <div class="bar">
+    <div class="brand"><span class="lamp"></span>Kendren Cornish</div>
+    <div class="count">9 / 10</div>
+  </div>
+</section>
+
+<section class="slide cherry" id="s10">
+  <div class="top"><span>hop://tonight</span><span>do this</span></div>
+  <h1 class="xl">Open your MacBook.</h1>
+  <p class="hint">Load the site. That’s the app. Sit on the pad before you open another tab.</p>
+  <div class="cta-url">open-hop-ten.vercel.app</div>
+  <p class="hint" style="margin-top:40px">Save this. Do it tonight.</p>
+  <div class="grow"></div>
+  <div class="bar">
+    <div class="brand"><span class="lamp"></span>Open Hop</div>
+    <div class="count">10 / 10</div>
+  </div>
+</section>
+
+<script>
+  const g = document.getElementById("dots");
+  if (g) {
+    let html = "";
+    for (let y = 48; y <= 380; y += 22) {
+      for (let x = 40; x <= 900; x += 22) {
+        html += `<circle cx="${x}" cy="${y}" r="1.6"/>`;
+      }
+    }
+    g.innerHTML = html;
+  }
+</script>
+</body>
+</html>
