@@ -162,7 +162,7 @@ export function nodeFromPointer(x, y, w, h) {
 /** Family boards live on the Pad paper, same as VIDEO/FOOD. */
 export const FAMILY_BOARD_W = 220;
 export const FAMILY_BOARD_H = 148;
-export const FAMILY_HEAT_SPAN = 820;
+const FAMILY_HEAT_SPAN = 820;
 
 function seedCenter(seed) {
   const w = Number(seed?.w);
@@ -187,7 +187,7 @@ export function familyCaption(node) {
   };
 }
 
-export function heatFromSeed(wx, wy, seed, span = FAMILY_HEAT_SPAN) {
+function heatFromSeed(wx, wy, seed, span = FAMILY_HEAT_SPAN) {
   const c = seedCenter(seed);
   const fx = wx + FAMILY_BOARD_W / 2;
   const fy = wy + FAMILY_BOARD_H / 2;
@@ -204,7 +204,7 @@ export function applyFamilyWorld(node, wx, wy, seed) {
   return { ...node, ...heatFromSeed(wx, wy, seed) };
 }
 
-export function nearestBlendWorld(node, nodes, maxDist = 240) {
+function nearestBlendWorld(node, nodes, maxDist = 240) {
   let best = null;
   let bestD = maxDist;
   for (const other of nodes || []) {

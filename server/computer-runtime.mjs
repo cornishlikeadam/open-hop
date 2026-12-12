@@ -232,7 +232,7 @@ function decodeHtmlEntities(str) {
  * Extracts title, meta description, readable text, and numbered interactive DOM refs ([r1], [r2]...)
  * mirroring OpenBot/OpenDots snapshot refs so agents and humans can inspect & click live pages.
  */
-export function parseHtmlToBrowserSnapshot(html, finalUrl, prevSnapshotId = 0) {
+function parseHtmlToBrowserSnapshot(html, finalUrl, prevSnapshotId = 0) {
   const source = String(html || '');
   const titleMatch = source.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   const title = decodeHtmlEntities(titleMatch ? titleMatch[1] : new URL(finalUrl).hostname).slice(0, 140);
@@ -581,7 +581,7 @@ export function checkActionPermission(thread, action, actor = 'agent') {
 const SHELL_COMMANDS = /^(?:pwd|ls|dir|cat|head|tail|wc|grep|touch|rm|echo|whoami|uname|date|status|help|node|npm|npx|git|sh|bash|python3?)\b/i;
 
 /** True when the text starts with a command this workspace shell knows. */
-export function looksLikeShell(text) {
+function looksLikeShell(text) {
   return SHELL_COMMANDS.test(String(text || '').trim());
 }
 

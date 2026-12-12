@@ -26,7 +26,7 @@ export const LOCAL_LIBRARY_VIDEOS = [
   },
 ];
 
-export const BUNDLED_KIWIX_ARTICLES = [
+const BUNDLED_KIWIX_ARTICLES = [
   {
     slug: 'Adenosine_triphosphate',
     title: 'Adenosine triphosphate (ATP) — Cellular Energy Currency',

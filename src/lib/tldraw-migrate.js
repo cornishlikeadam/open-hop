@@ -40,7 +40,7 @@ export function shapeIdForThread(threadId) {
   return `shape:board-${safe}`;
 }
 
-export function threadToBoardShape(thread) {
+function threadToBoardShape(thread) {
   const size = cardSizeOf(thread);
   const boardType = boardTypeFor(thread);
   const youtubeId = extractYouTubeId(thread.browser?.url || thread.contextUrl || '') || (boardType === 'video' ? '00jbG_cfGuQ' : undefined);

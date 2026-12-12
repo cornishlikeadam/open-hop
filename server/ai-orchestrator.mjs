@@ -11,7 +11,7 @@
 
 import { detectConfiguredProvider, listOrchestratorEngines } from './env.mjs';
 
-export const SPECIALIST_WORKERS = [
+const SPECIALIST_WORKERS = [
   {
     id: 'video-analyst',
     name: 'Video Analyst',
@@ -64,7 +64,7 @@ export const SPECIALIST_WORKERS = [
   },
 ];
 
-export function selectSpecialistWorker({ question = '', thread = null }) {
+function selectSpecialistWorker({ question = '', thread = null }) {
   const haystack = [
     question,
     thread?.title || '',
@@ -107,7 +107,7 @@ export function selectSpecialistWorker({ question = '', thread = null }) {
   };
 }
 
-export async function callOrchestratorLlm({ cfg, systemPrompt, userPrompt, fetchImpl = fetch }) {
+async function callOrchestratorLlm({ cfg, systemPrompt, userPrompt, fetchImpl = fetch }) {
   if (cfg.provider === 'anthropic') {
     const res = await fetchImpl('https://api.anthropic.com/v1/messages', {
       method: 'POST',

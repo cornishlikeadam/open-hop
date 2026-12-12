@@ -15,7 +15,7 @@ export function getIceStatus() {
   return { ...iceStatus };
 }
 
-export function loadIceServers() {
+function loadIceServers() {
   if (Date.now() < refreshIceAt) return Promise.resolve();
   iceLoad ||= fetchCallIceServers()
     .then(({ iceServers }) => {

@@ -16,7 +16,7 @@ export function createPadDocStore(opts = {}) {
   return createDocStore({ ...opts, bucket: 'pads' });
 }
 
-export function createDocStore({ env = process.env, fetchImpl = globalThis.fetch, bucket: BUCKET = 'study-rooms' } = {}) {
+function createDocStore({ env = process.env, fetchImpl = globalThis.fetch, bucket: BUCKET = 'study-rooms' } = {}) {
   const url = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').replace(/\/+$/, '');
   const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
   if (!url || !key || typeof fetchImpl !== 'function') return null;

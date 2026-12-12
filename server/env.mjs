@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const ENV_LOCAL_PATH = path.resolve(__dirname, '../.env.local');
+const ENV_LOCAL_PATH = path.resolve(__dirname, '../.env.local');
 
 /**
  * Loads KEY=VALUE lines from .env.local into process.env (without overwriting existing env vars).

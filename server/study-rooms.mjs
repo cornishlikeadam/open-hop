@@ -15,7 +15,7 @@ const DEFAULT_ROOMS_FILE = process.env.VERCEL
 
 const MEMBER_COLORS = ['#c82e23', '#2563eb', '#15803d', '#7c3aed', '#0e7490', '#be185d'];
 
-export const STARTER_STUDY_VIDEOS = [
+const STARTER_STUDY_VIDEOS = [
   {
     id: 'yt-atp-crashcourse',
     youtubeId: '00jbG_cfGuQ',

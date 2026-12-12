@@ -5,7 +5,7 @@ const channel =
     ? new BroadcastChannel('lbm-openlane-sync')
     : null;
 
-export function broadcastSync(type) {
+function broadcastSync(type) {
   try {
     channel?.postMessage({ type, at: Date.now() });
   } catch {

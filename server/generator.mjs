@@ -43,7 +43,7 @@ function relLuminance(hex) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-export function contrastRatio(hexA, hexB) {
+function contrastRatio(hexA, hexB) {
   const l1 = relLuminance(hexA);
   const l2 = relLuminance(hexB);
   const bright = Math.max(l1, l2);
@@ -54,7 +54,7 @@ export function contrastRatio(hexA, hexB) {
 /**
  * Darkens a hex color smoothly until it hits >= targetRatio against lightHex (e.g., #fffdf6).
  */
-export function ensureContrastAgainstLight(hex, lightHex = '#fffdf6', targetRatio = 4.6) {
+function ensureContrastAgainstLight(hex, lightHex = '#fffdf6', targetRatio = 4.6) {
   if (!isHex(hex)) return { hex: '#b82914', healed: true };
   if (contrastRatio(hex, lightHex) >= targetRatio) return { hex, healed: false };
   let rgb = hexToRgb(hex);
@@ -229,7 +229,7 @@ function sanitizePx(val, fallback, min, max) {
   return `${Math.max(min, Math.min(max, num))}px`;
 }
 
-export function normalizeAndAuditVariant(raw, index, prompt) {
+function normalizeAndAuditVariant(raw, index, prompt) {
   const rawTokens = raw?.tokens || {};
   const bg = isHex(rawTokens['--color-bg']) ? rawTokens['--color-bg'].toLowerCase() : DEFAULT_BASE_TOKENS['--color-bg'];
   const surface = isHex(rawTokens['--color-surface']) ? rawTokens['--color-surface'].toLowerCase() : DEFAULT_BASE_TOKENS['--color-surface'];

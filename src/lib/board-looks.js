@@ -1,4 +1,4 @@
-export const BOARD_LOOKS_KEY = 'openhop_board_looks';
+const BOARD_LOOKS_KEY = 'openhop_board_looks';
 
 export const POSTERS = [
   { id: 'desk', label: 'Desk', hint: 'Warm paper, the usual board' },

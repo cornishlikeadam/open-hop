@@ -1,11 +1,11 @@
 import { validateSafePublicUrl } from './computer-runtime.mjs';
 
 const BASE = 'https://api.browserbase.com/v1/sessions';
-export const REMOTE_BROWSER_TTL = 300;
+const REMOTE_BROWSER_TTL = 300;
 
 // Steel (STEEL_API_KEY) is preferred: $30 of free credits is about 300 browser
 // hours. Browserbase (BROWSERBASE_API_KEY + BROWSERBASE_PROJECT_ID) is the fallback.
-export function remoteProvider() {
+function remoteProvider() {
   if (process.env.STEEL_API_KEY) return 'steel';
   if (process.env.BROWSERBASE_API_KEY && process.env.BROWSERBASE_PROJECT_ID) return 'browserbase';
   return null;

@@ -6,14 +6,14 @@ export const PAN_MARGIN_Y = 1440;
 export const MIN_ZOOM = 0.32;
 export const MAX_ZOOM = 1.5;
 export const FIT_MIN_ZOOM = 0.55;
-export const FIT_MAX_ZOOM = 1.04;
+const FIT_MAX_ZOOM = 1.04;
 
 export const CARD_W = 318;
 export const CARD_H = 266;
-export const MIN_CARD_W = 240;
-export const MAX_CARD_W = 2400;
-export const MIN_CARD_H = 188;
-export const MAX_CARD_H = 1600;
+const MIN_CARD_W = 240;
+const MAX_CARD_W = 2400;
+const MIN_CARD_H = 188;
+const MAX_CARD_H = 1600;
 
 export function clampCardPos(x, y) {
   return {

@@ -15,7 +15,7 @@ export function wantsVideo(query) {
   return /\b(video|videos|watch|youtube|clip|clips|tutorial|trailer|vlog)\b/i.test(String(query || ''));
 }
 
-export function wantsShop(query) {
+function wantsShop(query) {
   return /\b(shop|buy|price|prices|deal|deals|store|shopping|etsy|ebay)\b/i.test(String(query || ''));
 }
 
@@ -319,7 +319,7 @@ export function interleave(groups, limit = 16) {
 }
 
 /** Round-robin media kinds so Wikipedia cannot own the first row of a mix. */
-export const KIND_ORDER = ['video', 'article', 'image', 'shop', 'audio', 'book'];
+const KIND_ORDER = ['video', 'article', 'image', 'shop', 'audio', 'book'];
 
 export function groupsByKind(items) {
   const buckets = Object.fromEntries(KIND_ORDER.map((k) => [k, []]));

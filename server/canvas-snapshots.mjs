@@ -6,7 +6,7 @@ const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCT
 const DATA_DIR = IS_SERVERLESS ? os.tmpdir() : path.resolve(path.dirname(new URL(import.meta.url).pathname), '../data');
 const SNAPSHOT_PATH = path.join(DATA_DIR, 'open-hop-canvas-snapshots.json');
 
-export const ROOM_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+const ROOM_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export function isValidRoomId(roomId) {
   return ROOM_ID_RE.test(String(roomId || ''));

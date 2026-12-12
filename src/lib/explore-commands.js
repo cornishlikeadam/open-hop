@@ -20,7 +20,7 @@ export const SCROLL_TARGETS = {
   rooms: 'explore-group-rooms',
 };
 
-export const COMMAND_HELP = [
+const COMMAND_HELP = [
   { form: 'social <people> [boards each] [boxes each]', what: 'How many boards, boxes and voice connections a hangout makes.' },
   { form: 'scroll together|rooms', what: 'Jump to a section.' },
   { form: 'rooms', what: 'List rooms this browser can reach.' },

@@ -24,9 +24,9 @@ const STATE_PATH = path.join(DATA_DIR, 'open-hop-board-state.json');
 
 export const MAX_COMPUTERS_PER_PAD = 20;
 export const SHARED_MAX_BOARDS = 3;
-export const SHARED_MAX_PANES = 6;
+const SHARED_MAX_PANES = 6;
 
-export function createDefaultSkills(now = Date.now()) {
+function createDefaultSkills(now = Date.now()) {
   return [
     {
       id: 'skill-site-audit',
@@ -92,7 +92,7 @@ function normalizeComputer(t, idx = 0) {
   };
 }
 
-export function createDefaultRoom(now = Date.now()) {
+function createDefaultRoom(now = Date.now()) {
   return {
     id: 'pad-studio-alpha',
     name: 'Open Hop · Group Desk',
