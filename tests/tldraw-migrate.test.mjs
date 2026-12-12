@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boardTypeFor, threadsToBoardShapes, linksToArrows, shapePatch } from '../src/lib/tldraw-migrate.js';
+import { boardTypeFor, threadsToBoardShapes, linksToBoundArrows, shapePatch, shapeIdForThread } from '../src/lib/tldraw-migrate.js';
 import { parseTldrawRoomId } from '../server/tldraw-sync.mjs';
 
 test('specimen boards map to the specified boardTypes', () => {
@@ -29,16 +29,28 @@ test('migration preserves position, size, title and thread link', () => {
   assert.equal(shape.props.meta.youtubeId, 'abc123XYZ_-');
 });
 
-test('links become arrows spanning the two cards', () => {
+test('links become bound arrows anchored on facing edges', () => {
   const threads = [
     { id: 'a', x: 0, y: 0, w: 318, h: 266 },
     { id: 'b', x: 318, y: 0, w: 318, h: 266 },
   ];
-  const [arrow] = linksToArrows(threads, [{ id: 'l1', from: 'a', to: 'b' }]);
+  const { arrows, bindings } = linksToBoundArrows(threads, [{ id: 'l1', from: 'a', to: 'b' }]);
+  assert.equal(arrows.length, 1);
+  const [arrow] = arrows;
   assert.equal(arrow.type, 'arrow');
-  assert.deepEqual(arrow.props.start, { x: 0, y: 0 });
-  assert.deepEqual(arrow.props.end, { x: 318, y: 0 });
-  assert.equal(linksToArrows(threads, [{ id: 'l2', from: 'a', to: 'missing' }]).length, 0);
+  assert.equal(arrow.props.start.type, 'binding');
+  assert.equal(arrow.props.start.boundShapeId, shapeIdForThread('a'));
+  assert.deepEqual(arrow.props.start.normalizedAnchor, { x: 1, y: 0.5 });
+  assert.equal(arrow.props.end.boundShapeId, shapeIdForThread('b'));
+  assert.deepEqual(arrow.props.end.normalizedAnchor, { x: 0, y: 0.5 });
+  assert.equal(bindings.length, 2);
+  assert.equal(bindings[0].props.terminal, 'start');
+  assert.equal(bindings[1].props.terminal, 'end');
+  assert.equal(bindings[1].toId, shapeIdForThread('b'));
+  assert.equal(linksToBoundArrows(threads, [{ id: 'l2', from: 'a', to: 'missing' }]).arrows.length, 0);
+  // Board shapes carry the deterministic ids the bindings point at.
+  const boards = threadsToBoardShapes(threads);
+  assert.equal(boards[0].id, shapeIdForThread('a'));
 });
 
 test('write-back patch only carries changed position/size/title', () => {

@@ -34,11 +34,18 @@ export function boardTypeFor(thread) {
   }
 }
 
+/** Deterministic tldraw shape id per thread, so arrows can bind to boards. */
+export function shapeIdForThread(threadId) {
+  const safe = String(threadId || 'board').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 48);
+  return `shape:board-${safe}`;
+}
+
 export function threadToBoardShape(thread) {
   const size = cardSizeOf(thread);
   const boardType = boardTypeFor(thread);
   const youtubeId = extractYouTubeId(thread.browser?.url || thread.contextUrl || '') || (boardType === 'video' ? '00jbG_cfGuQ' : undefined);
   return {
+    id: shapeIdForThread(thread.id),
     type: 'board',
     x: Number.isFinite(Number(thread.x)) ? Number(thread.x) : 0,
     y: Number.isFinite(Number(thread.y)) ? Number(thread.y) : 0,
@@ -94,30 +101,67 @@ export function shapePatch(before, after) {
   return Object.keys(patch).length ? patch : null;
 }
 
-/** Unbound arrows between card edges (visual parity v1; bindings are wave 2). */
-export function linksToArrows(threads = [], links = []) {
+function anchorFor(fromRect, toRect) {
+  const dx = toRect.cx - fromRect.cx;
+  const dy = toRect.cy - fromRect.cy;
+  if (Math.abs(dx) >= Math.abs(dy) * 0.75) {
+    return dx >= 0
+      ? { start: { x: 1, y: 0.5 }, end: { x: 0, y: 0.5 } }
+      : { start: { x: 0, y: 0.5 }, end: { x: 1, y: 0.5 } };
+  }
+  return dy >= 0
+    ? { start: { x: 0.5, y: 1 }, end: { x: 0.5, y: 0 } }
+    : { start: { x: 0.5, y: 0 }, end: { x: 0.5, y: 1 } };
+}
+
+/**
+ * Bound arrows: terminals attach to board edges via binding records, so
+ * arrows follow boards when they move. Returns { arrows, bindings } for
+ * editor.createShapes(arrows) + editor.createBindings(bindings).
+ */
+export function linksToBoundArrows(threads = [], links = []) {
   const byId = new Map(threads.map((t) => [t.id, t]));
   const arrows = [];
+  const bindings = [];
+  const usedIds = new Set();
+  const rectOfCard = (t) => {
+    const s = cardSizeOf(t);
+    const x = Number(t.x) || 0;
+    const y = Number(t.y) || 0;
+    return { x, y, w: s.w, h: s.h, cx: x + s.w / 2, cy: y + s.h / 2 };
+  };
   for (const link of links || []) {
     const a = byId.get(link.from);
     const b = byId.get(link.to);
     if (!a || !b) continue;
-    const as = cardSizeOf(a);
-    const bs = cardSizeOf(b);
-    const ax = (Number(a.x) || 0) + as.w / 2;
-    const ay = (Number(a.y) || 0) + as.h / 2;
-    const bx = (Number(b.x) || 0) + bs.w / 2;
-    const by = (Number(b.y) || 0) + bs.h / 2;
+    const ra = rectOfCard(a);
+    const rb = rectOfCard(b);
+    const { start, end } = anchorFor(ra, rb);
+    const base = `shape:arrow-${String(link.id || `${link.from}-${link.to}`).replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 48)}`;
+    let arrowId = base;
+    let n = 2;
+    while (usedIds.has(arrowId)) {
+      arrowId = `${base}-${n}`;
+      n += 1;
+    }
+    usedIds.add(arrowId);
+    const fromId = shapeIdForThread(a.id);
+    const toId = shapeIdForThread(b.id);
     arrows.push({
+      id: arrowId,
       type: 'arrow',
-      x: ax,
-      y: ay,
+      x: ra.x + start.x * ra.w,
+      y: ra.y + start.y * ra.h,
       props: {
-        start: { x: 0, y: 0 },
-        end: { x: bx - ax, y: by - ay },
+        start: { type: 'binding', boundShapeId: fromId, normalizedAnchor: start, isExact: false },
+        end: { type: 'binding', boundShapeId: toId, normalizedAnchor: end, isExact: false },
         bend: 0,
       },
     });
+    bindings.push(
+      { type: 'arrow', fromId: arrowId, toId: fromId, props: { terminal: 'start', normalizedAnchor: start, isExact: false } },
+      { type: 'arrow', fromId: arrowId, toId: toId, props: { terminal: 'end', normalizedAnchor: end, isExact: false } },
+    );
   }
-  return arrows;
+  return { arrows, bindings };
 }

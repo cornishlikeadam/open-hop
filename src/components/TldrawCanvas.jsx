@@ -4,7 +4,7 @@ import 'tldraw/tldraw.css';
 import { useSync } from '@tldraw/sync';
 import { BoardShapeUtil } from '../tldraw/BoardShapeUtil.jsx';
 import { RoomShapeUtil } from '../tldraw/RoomShapeUtil.jsx';
-import { threadsToBoardShapes, linksToArrows, shapePatch } from '../lib/tldraw-migrate.js';
+import { threadsToBoardShapes, linksToBoundArrows, shapePatch } from '../lib/tldraw-migrate.js';
 
 const shapeUtils = [BoardShapeUtil, RoomShapeUtil];
 const ENV_SYNC_BASE = (import.meta.env.VITE_TLDRAW_SYNC_URL || '').replace(/\/$/, '');
@@ -154,7 +154,10 @@ export default function TldrawCanvas({ threads = [], links = [], roomId = 'open-
     (ed) => {
       ed.selectAll('page');
       ed.deleteShapes(ed.getSelectedShapeIds());
-      ed.createShapes([...threadsToBoardShapes(threadsRef.current), ...linksToArrows(threadsRef.current, linksRef.current)]);
+      const boards = threadsToBoardShapes(threadsRef.current);
+      const { arrows, bindings } = linksToBoundArrows(threadsRef.current, linksRef.current);
+      ed.createShapes([...boards, ...arrows]);
+      if (bindings.length) ed.createBindings(bindings);
       ed.zoomToFit();
     },
     [],

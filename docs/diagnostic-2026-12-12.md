@@ -135,7 +135,8 @@ Additive per parity rule: classic Pad untouched; new lazy **Canvas** tab
   its bar. Needs a self-hosted TLSync server to enable.
 - Parity deltas (honest): YouTube/terminal are posters inside shapes (live
   playback/interactive xterm stay on the Pad — tldraw gesture ownership makes
-  embedded widgets fight drag); arrows unbound (no bindings yet).
+  embedded widgets fight drag). Arrows migrated bound (deterministic shape
+  ids per thread, edge anchors + binding records) since 2026-12-12 follow-up.
   Retirement of the old Pad awaits the side-by-side parity check.
 
 Follow-up same day (write-back + sync server):
