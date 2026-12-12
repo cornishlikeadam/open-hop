@@ -71,6 +71,29 @@ export function threadsToBoardShapes(threads = []) {
   return threads.filter((t) => t && t.id).map(threadToBoardShape);
 }
 
+/**
+ * Canvas -> Pad write-back patch for one board-shape update, or null when
+ * nothing the server thread cares about changed (position/size/title).
+ */
+export function shapePatch(before, after) {
+  if (!before || !after) return null;
+  const patch = {};
+  const bx = Math.round(Number(before.x) || 0);
+  const by = Math.round(Number(before.y) || 0);
+  const ax = Math.round(Number(after.x) || 0);
+  const ay = Math.round(Number(after.y) || 0);
+  if (ax !== bx) patch.x = ax;
+  if (ay !== by) patch.y = ay;
+  const bw = Math.round(Number(before.props?.w) || 0);
+  const bh = Math.round(Number(before.props?.h) || 0);
+  const aw = Math.round(Number(after.props?.w) || 0);
+  const ah = Math.round(Number(after.props?.h) || 0);
+  if (aw !== bw) patch.w = aw;
+  if (ah !== bh) patch.h = ah;
+  if (after.props?.title && after.props.title !== before.props?.title) patch.title = after.props.title;
+  return Object.keys(patch).length ? patch : null;
+}
+
 /** Unbound arrows between card edges (visual parity v1; bindings are wave 2). */
 export function linksToArrows(threads = [], links = []) {
   const byId = new Map(threads.map((t) => [t.id, t]));

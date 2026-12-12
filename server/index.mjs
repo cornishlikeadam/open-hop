@@ -28,6 +28,7 @@ import { iceServers } from './rtc-ice.mjs';
 import { checkFrame, suggestSplit, paneGroup, panePadPosition, normalizeRole, PANE_ROLES, MAX_PANES_PER_GROUP } from './panes.mjs';
 import { runOrchestratedTask } from './ai-orchestrator.mjs';
 import { StudyRoomManager, executeConfigurableSearch } from './study-rooms.mjs';
+import { attachTldrawSync } from './tldraw-sync.mjs';
 import { getSharedOpenWorkerCoach, shutdownSharedOpenWorkerCoach } from './openworker-coach.mjs';
 import { queryLocalKiwix, LOCAL_LIBRARY_VIDEOS } from './local-library.mjs';
 
@@ -2040,7 +2041,9 @@ async function answerStudyQuestion({ engine, request, byok, roomManager, coach, 
 }
 
 export function createAppServer(opts = {}) {
-  return http.createServer(createRequestHandler(opts));
+  const server = http.createServer(createRequestHandler(opts));
+  attachTldrawSync(server);
+  return server;
 }
 
 // Run standalone if invoked directly

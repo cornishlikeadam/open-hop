@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { boardTypeFor, threadsToBoardShapes, linksToArrows } from '../src/lib/tldraw-migrate.js';
+import { boardTypeFor, threadsToBoardShapes, linksToArrows, shapePatch } from '../src/lib/tldraw-migrate.js';
+import { parseTldrawRoomId } from '../server/tldraw-sync.mjs';
 
 test('specimen boards map to the specified boardTypes', () => {
   assert.equal(boardTypeFor({ specimenId: 'youtube-live' }), 'video');
@@ -38,4 +39,19 @@ test('links become arrows spanning the two cards', () => {
   assert.deepEqual(arrow.props.start, { x: 0, y: 0 });
   assert.deepEqual(arrow.props.end, { x: 318, y: 0 });
   assert.equal(linksToArrows(threads, [{ id: 'l2', from: 'a', to: 'missing' }]).length, 0);
+});
+
+test('write-back patch only carries changed position/size/title', () => {
+  const before = { x: 100, y: 50, props: { w: 318, h: 266, title: 'A' } };
+  assert.equal(shapePatch(before, { ...before }), null);
+  assert.deepEqual(shapePatch(before, { x: 140.4, y: 50, props: { w: 318, h: 266, title: 'A' } }), { x: 140 });
+  assert.deepEqual(shapePatch(before, { x: 100, y: 50, props: { w: 400, h: 266, title: 'B' } }), { w: 400, title: 'B' });
+  assert.equal(shapePatch(null, before), null);
+});
+
+test('sync room ids parse from /tldraw/<room> upgrade paths only', () => {
+  assert.equal(parseTldrawRoomId('/tldraw/open-hop-main'), 'open-hop-main');
+  assert.equal(parseTldrawRoomId('/tldraw/my%20room'), 'my room');
+  assert.equal(parseTldrawRoomId('/api/threads'), null);
+  assert.equal(parseTldrawRoomId('/tldraw/'), null);
 });

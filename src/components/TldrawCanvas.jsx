@@ -4,7 +4,7 @@ import 'tldraw/tldraw.css';
 import { useSync } from '@tldraw/sync';
 import { BoardShapeUtil } from '../tldraw/BoardShapeUtil.jsx';
 import { RoomShapeUtil } from '../tldraw/RoomShapeUtil.jsx';
-import { threadsToBoardShapes, linksToArrows } from '../lib/tldraw-migrate.js';
+import { threadsToBoardShapes, linksToArrows, shapePatch } from '../lib/tldraw-migrate.js';
 
 const shapeUtils = [BoardShapeUtil, RoomShapeUtil];
 const SYNC_BASE = (import.meta.env.VITE_TLDRAW_SYNC_URL || '').replace(/\/$/, '');
@@ -87,9 +87,39 @@ function SyncCanvas({ roomId, onEditor }) {
   return <Tldraw store={store.store} shapeUtils={shapeUtils} onMount={(editor) => onEditor?.(editor)} />;
 }
 
-export default function TldrawCanvas({ threads = [], links = [], roomId = 'open-hop-main' }) {
+export default function TldrawCanvas({ threads = [], links = [], roomId = 'open-hop-main', onSyncThread }) {
   const [editor, setEditor] = useState(null);
   const [notice, setNotice] = useState('');
+
+  // Write-back: local board edits (move/resize/rename) PATCH the server thread,
+  // debounced per thread. Remote sync edits are not echoed back.
+  useEffect(() => {
+    if (!editor || !onSyncThread) return undefined;
+    const timers = new Map();
+    const unlisten = editor.store.listen(
+      ({ changes }) => {
+        for (const [before, after] of Object.entries(changes.updated)) {
+          void before;
+          const rec = after?.[1];
+          if (!rec || rec.typeName !== 'shape' || rec.type !== 'board') continue;
+          const threadId = rec.props?.meta?.threadId;
+          if (!threadId) continue;
+          const patch = shapePatch(after[0], rec);
+          if (!patch) continue;
+          clearTimeout(timers.get(threadId));
+          timers.set(
+            threadId,
+            setTimeout(() => onSyncThread(threadId, patch), 800),
+          );
+        }
+      },
+      { source: 'user', scope: 'document' },
+    );
+    return () => {
+      for (const t of timers.values()) clearTimeout(t);
+      unlisten();
+    };
+  }, [editor, onSyncThread]);
 
   const resetToPad = () => {
     if (!editor) return;

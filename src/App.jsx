@@ -2020,7 +2020,7 @@ export default function App() {
         {/* TAB 1B: PUBLIC SELF-GUIDED SHARED STUDY ROOM WORKSPACE */}
         {activeTab === 'canvas' && (
           <Suspense fallback={<div className="tldraw-canvas__state">Loading canvas…</div>}>
-            <TldrawCanvas threads={board.threads} links={board.links} roomId={board.room?.id || 'open-hop-main'} />
+            <TldrawCanvas threads={board.threads} links={board.links} roomId={board.room?.id || 'open-hop-main'} onSyncThread={handleUpdateThread} />
           </Suspense>
         )}
         {activeTab === 'study' && (

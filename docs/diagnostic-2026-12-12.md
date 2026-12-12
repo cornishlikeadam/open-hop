@@ -135,9 +135,20 @@ Additive per parity rule: classic Pad untouched; new lazy **Canvas** tab
   its bar. Needs a self-hosted TLSync server to enable.
 - Parity deltas (honest): YouTube/terminal are posters inside shapes (live
   playback/interactive xterm stay on the Pad — tldraw gesture ownership makes
-  embedded widgets fight drag); arrows unbound (no bindings yet); shape edits
-  do not write back to server threads (one-way seed + snapshot export).
+  embedded widgets fight drag); arrows unbound (no bindings yet).
   Retirement of the old Pad awaits the side-by-side parity check.
+
+Follow-up same day (write-back + sync server):
+- Canvas→Pad write-back: local board edits (move/resize/rename on shapes with
+  `meta.threadId`) debounce-PATCH the server thread (`shapePatch`, tested);
+  remote sync edits are not echoed. Deletes in Canvas do not delete threads.
+- `server/tldraw-sync.mjs`: `TLSocketRoom` per roomId over `ws` upgrade on the
+  standalone server (`/tldraw/<roomId>`), schema includes board+room shapes.
+  Protocol handshake smoke-tested against `createAppServer` (connect reply,
+  protocol v8). Rooms are in-memory; Vercel serverless cannot host websockets,
+  so prod sync needs this server deployed somewhere long-lived (VPS/Fly/CF
+  Durable Objects port) + `VITE_TLDRAW_SYNC_URL` set there. Until then prod
+  Canvas is local-persistence + write-back only, and says so.
 
 ## Verified
 
