@@ -151,12 +151,6 @@ export async function fetchBoard() {
   return request('/api/board');
 }
 
-export async function createLane(payload) {
-  const data = await request('/api/lanes', { method: 'POST', body: payload });
-  broadcastSync('board');
-  return data;
-}
-
 export async function createThread(payload) {
   if (!cachedCsrf) await fetchSession();
   const data = await request('/api/threads', { method: 'POST', body: payload });
@@ -433,10 +427,6 @@ export async function updateMyActivity({ currentActivity, activityVisibility } =
   }
 }
 
-export async function fetchYouTubeMeta(url) {
-  return request(`/api/youtube/meta?url=${encodeURIComponent(url)}`);
-}
-
 export async function fetchAiEngines() {
   return request('/api/ai/engines');
 }
@@ -662,10 +652,6 @@ export async function searchStudySources(query, { localLibrary = false } = {}) {
   const qs = new URLSearchParams({ q: query || '' });
   if (localLibrary) qs.set('localLibrary', '1');
   return request(`/api/search?${qs.toString()}`);
-}
-
-export async function fetchLocalLibraryStatus() {
-  return request('/api/local-library/status');
 }
 
 export async function fetchLocalKiwix({ query = '', slug = '' } = {}) {
