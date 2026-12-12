@@ -1,0 +1,25 @@
+# Fly.io template for the Open Hop sync server.
+# Usage (after `fly auth login`):
+#   fly apps create open-hop-sync
+#   fly deploy --config deploy/fly.toml
+# Then in Vercel: set VITE_TLDRAW_SYNC_URL=wss://open-hop-sync.fly.dev/tldraw
+# and redeploy. Rooms are in-memory; a restart clears them and clients
+# re-seed from Pad snapshots.
+app = "open-hop-sync"
+primary_region = "iad"
+
+[build]
+  dockerfile = "deploy/Dockerfile"
+
+[env]
+  HOST = "0.0.0.0"
+  PORT = "8789"
+  NODE_ENV = "production"
+
+[[services]]
+  internal_port = 8789
+  force_https = true
+  [services.concurrency]
+    type = "connections"
+    hard_limit = 100
+    soft_limit = 50

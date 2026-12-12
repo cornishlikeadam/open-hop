@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { boardTypeFor, threadsToBoardShapes, linksToBoundArrows, shapePatch, shapeIdForThread } from '../src/lib/tldraw-migrate.js';
 import { parseTldrawRoomId } from '../server/tldraw-sync.mjs';
+import { registerBoardExecHandler, getBoardExecHandler } from '../src/tldraw/boardActions.js';
 
 test('specimen boards map to the specified boardTypes', () => {
   assert.equal(boardTypeFor({ specimenId: 'youtube-live' }), 'video');
@@ -59,6 +60,15 @@ test('write-back patch only carries changed position/size/title', () => {
   assert.deepEqual(shapePatch(before, { x: 140.4, y: 50, props: { w: 318, h: 266, title: 'A' } }), { x: 140 });
   assert.deepEqual(shapePatch(before, { x: 100, y: 50, props: { w: 400, h: 266, title: 'B' } }), { w: 400, title: 'B' });
   assert.equal(shapePatch(null, before), null);
+});
+
+test('board exec handler bridges shapes to App actions', () => {
+  assert.equal(getBoardExecHandler(), null);
+  const fn = () => 'ran';
+  registerBoardExecHandler(fn);
+  assert.equal(getBoardExecHandler(), fn);
+  registerBoardExecHandler(null);
+  assert.equal(getBoardExecHandler(), null);
 });
 
 test('sync room ids parse from /tldraw/<room> upgrade paths only', () => {

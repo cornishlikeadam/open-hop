@@ -5,6 +5,7 @@ import { useSync } from '@tldraw/sync';
 import { BoardShapeUtil } from '../tldraw/BoardShapeUtil.jsx';
 import { RoomShapeUtil } from '../tldraw/RoomShapeUtil.jsx';
 import { threadsToBoardShapes, linksToBoundArrows, shapePatch } from '../lib/tldraw-migrate.js';
+import { registerBoardExecHandler } from '../tldraw/boardActions.js';
 
 const shapeUtils = [BoardShapeUtil, RoomShapeUtil];
 const ENV_SYNC_BASE = (import.meta.env.VITE_TLDRAW_SYNC_URL || '').replace(/\/$/, '');
@@ -102,7 +103,7 @@ function SyncCanvas({ roomId, syncBase, onEditor, onError, onReady }) {
   return <Tldraw store={store.store} shapeUtils={shapeUtils} onMount={(editor) => onEditor?.(editor)} />;
 }
 
-export default function TldrawCanvas({ threads = [], links = [], roomId = 'open-hop-main', onSyncThread }) {
+export default function TldrawCanvas({ threads = [], links = [], roomId = 'open-hop-main', onSyncThread, onComputerAction }) {
   const [editor, setEditor] = useState(null);
   const [seeded, setSeeded] = useState(false);
   const [syncBase, setSyncBase] = useState(null); // null = resolving
@@ -127,6 +128,14 @@ export default function TldrawCanvas({ threads = [], links = [], roomId = 'open-
       alive = false;
     };
   }, []);
+
+  // Live terminal inside board shapes execs through the same App handler as the Pad.
+  useEffect(() => {
+    registerBoardExecHandler(
+      onComputerAction ? (threadId, command) => onComputerAction(threadId, 'exec', { command }, 'owner') : null,
+    );
+    return () => registerBoardExecHandler(null);
+  }, [onComputerAction]);
 
   const useSyncMode = Boolean(syncBase) && !forceLocal && !syncError;
 

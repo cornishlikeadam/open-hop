@@ -2073,9 +2073,10 @@ export function createAppServer(opts = {}) {
 // Run standalone if invoked directly
 if (process.argv[1] && process.argv[1].endsWith('server/index.mjs')) {
   const port = Number(process.env.PORT || 8789);
+  const host = process.env.HOST || '127.0.0.1';
   const server = createAppServer();
-  server.listen(port, '127.0.0.1', () => {
-    console.log(`[open-hop-api] listening on http://127.0.0.1:${port}`);
+  server.listen(port, host, () => {
+    console.log(`[open-hop-api] listening on http://${host}:${port}`);
   });
   let stopping = false;
   const stop = async () => {
