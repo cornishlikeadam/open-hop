@@ -49,6 +49,7 @@ export class BoardShapeUtil extends ShapeUtil {
           background: isTerminal ? 'var(--color-media-black)' : 'var(--color-surface)',
           border: '1px solid var(--color-line-med)',
           borderRadius: 'var(--radius-card)',
+          boxShadow: 'var(--shadow-2)',
           overflow: 'hidden',
           color: isTerminal ? 'var(--color-terminal)' : 'var(--color-ink)',
           fontFamily: 'var(--font-sans)',
@@ -61,9 +62,7 @@ export class BoardShapeUtil extends ShapeUtil {
             display: 'flex',
             alignItems: 'center',
             gap: 8,
-            padding: '8px 12px',
-            borderBottom: '1px solid var(--color-line)',
-            fontSize: 12,
+            padding: '10px 12px 8px',
             flex: 'none',
           }}
         >
@@ -71,11 +70,27 @@ export class BoardShapeUtil extends ShapeUtil {
             aria-hidden="true"
             style={{ width: 8, height: 8, borderRadius: '50%', background: statusColor(meta), flex: 'none' }}
           />
-          <strong style={{ fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</strong>
-          <span style={{ marginLeft: 'auto', fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--color-muted)' }}>
-            {meta?.computerId || TYPE_LABEL[boardType] || boardType}
+          <strong style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.01em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</strong>
+          <span
+            style={{
+              marginLeft: 'auto',
+              flex: 'none',
+              padding: '2px 8px',
+              borderRadius: 'var(--radius-xs)',
+              fontSize: 11,
+              fontWeight: 600,
+              background: 'var(--color-surface-2)',
+              color: 'var(--color-ink-2)',
+            }}
+          >
+            {TYPE_LABEL[boardType] || boardType}
           </span>
         </div>
+        {meta?.computerId && (
+          <div style={{ padding: '0 12px 6px', fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--color-muted)' }}>
+            {meta.computerId}
+          </div>
+        )}
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', position: 'relative' }}>
           {boardType === 'video' && meta?.youtubeId ? (
             <>

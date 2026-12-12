@@ -868,6 +868,65 @@ select {
   color: var(--color-ink-2);
   font-size: var(--fs-sm);
 }
+.tldraw-canvas__title {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.tldraw-canvas__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--color-ink-2);
+}
+.tldraw-canvas__status i {
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: var(--radius-round);
+  background: var(--color-muted);
+  flex: none;
+}
+.tldraw-canvas__status.is-live i {
+  background: var(--color-sage);
+}
+.tldraw-canvas__confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--fs-sm);
+  color: var(--color-ink-2);
+  flex-wrap: wrap;
+}
+.tldraw-canvas__notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-cobalt-soft);
+  border-bottom: 1px solid var(--color-line);
+  font-size: var(--fs-sm);
+  flex-wrap: wrap;
+}
+.tldraw-canvas__empty {
+  position: absolute;
+  left: 50%;
+  top: 45%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  text-align: center;
+  color: var(--color-muted);
+  pointer-events: none;
+  max-width: 320px;
+}
+.tldraw-canvas__empty strong {
+  color: var(--color-ink-2);
+  font-size: var(--fs-md);
+}
 
 .pad-lasso {
   position: absolute;

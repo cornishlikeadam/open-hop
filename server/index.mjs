@@ -29,6 +29,7 @@ import { checkFrame, suggestSplit, paneGroup, panePadPosition, normalizeRole, PA
 import { runOrchestratedTask } from './ai-orchestrator.mjs';
 import { StudyRoomManager, executeConfigurableSearch } from './study-rooms.mjs';
 import { attachTldrawSync } from './tldraw-sync.mjs';
+import { CanvasSnapshotStore, isValidRoomId } from './canvas-snapshots.mjs';
 import { getSharedOpenWorkerCoach, shutdownSharedOpenWorkerCoach } from './openworker-coach.mjs';
 import { queryLocalKiwix, LOCAL_LIBRARY_VIDEOS } from './local-library.mjs';
 
@@ -294,6 +295,8 @@ export function createRequestHandler({
   // The OpenWorker study coach (server/openworker-coach.mjs). Tests pass one in;
   // otherwise the shared one is built the first time a room asks for it.
   openWorkerCoach = null,
+  tldrawSyncEnabled = false,
+  canvasSnapshots = new CanvasSnapshotStore(),
   secret = process.env.OPENLANE_SECRET || process.env.OPENHOP_SECRET || 'dev-lamp-bunny-openlane-secret-change-in-prod',
   fetchImpl = fetch,
 } = {}) {
@@ -579,6 +582,7 @@ export function createRequestHandler({
           aiProvider: cfg ? { provider: cfg.provider, model: cfg.model } : null,
           orchestratorEngines: listOrchestratorEngines(process.env),
           supabaseConfigured: Boolean(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL),
+          tldrawSync: Boolean(tldrawSyncEnabled),
           upstreamComputerSupervisor: Boolean(
             process.env.COMPUTER_SUPERVISOR_URL || process.env.OPENBOT_URL || process.env.OPEN_HOP_VM_SUPERVISOR_URL
           ),
@@ -738,6 +742,26 @@ export function createRequestHandler({
         const thread = store.updateThread(decodeURIComponent(threadMatch[1]), patch);
         if (!thread) return send(res, 404, { error: 'Thread not found.' });
         return send(res, 200, { thread, board: store.getBoard() });
+      }
+
+      // GET/PUT /api/canvas/:roomId/snapshot -> durable tldraw canvas per pad room
+      const canvasMatch = pathname.match(/^\/api\/canvas\/([^/]+)\/snapshot$/);
+      if (canvasMatch && (method === 'GET' || method === 'PUT')) {
+        const roomId = decodeURIComponent(canvasMatch[1]);
+        if (!isValidRoomId(roomId)) return send(res, 400, { error: 'Invalid canvas room.' });
+        if (method === 'GET') {
+          const entry = canvasSnapshots.get(roomId);
+          if (!entry) return send(res, 404, { error: 'No canvas saved for this room yet.' });
+          return send(res, 200, { roomId, snapshot: entry.snapshot, savedAt: entry.savedAt });
+        }
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return send(res, guard.status, { error: guard.error });
+        const body = await readJson(req, 4 * 1024 * 1024);
+        if (!body?.snapshot || typeof body.snapshot !== 'object') {
+          return send(res, 400, { error: 'A canvas snapshot object is required.' });
+        }
+        const entry = canvasSnapshots.put(roomId, body.snapshot);
+        return send(res, 200, { ok: true, roomId, savedAt: entry.savedAt });
       }
 
       // POST /api/threads/:id/messages -> post a reply (works for guests & signed-in users)
@@ -2041,7 +2065,7 @@ async function answerStudyQuestion({ engine, request, byok, roomManager, coach, 
 }
 
 export function createAppServer(opts = {}) {
-  const server = http.createServer(createRequestHandler(opts));
+  const server = http.createServer(createRequestHandler({ ...opts, tldrawSyncEnabled: true }));
   attachTldrawSync(server);
   return server;
 }
