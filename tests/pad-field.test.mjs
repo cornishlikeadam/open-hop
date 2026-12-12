@@ -15,6 +15,12 @@ import {
   cardBounds,
   clampCardPos,
   clampCardSize,
+  visibleWorldRect,
+  rectVisible,
+  rectsIntersect,
+  rectOf,
+  pinchZoom,
+  VIEW_CULL_MARGIN,
 } from '../src/lib/pad-field.js';
 import { sanitizeLooks, withLook, normalizeLook } from '../src/lib/board-looks.js';
 
@@ -83,6 +89,33 @@ test('a card can be pulled into the empty paper and stretched', () => {
   assert.equal(tiny.h, 188);
   assert.equal(CARD_W, 318);
   assert.equal(CARD_H, 266);
+});
+
+test('viewport culling keeps a halo and drops far cards', () => {
+  assert.equal(VIEW_CULL_MARGIN, 700);
+  assert.equal(visibleWorldRect(0, 0, 0, 0, 1), null);
+  const rect = visibleWorldRect(PAN_MARGIN_X, PAN_MARGIN_Y, 400, 300, 1, 100);
+  assert.deepEqual(rect, { minX: -100, minY: -100, maxX: 500, maxY: 400 });
+  assert.ok(rectVisible(rect, 0, 0, 318, 266));
+  assert.ok(!rectVisible(rect, 5000, 5000, 318, 266));
+  assert.ok(rectVisible(rect, -350, 0, 318, 266)); // overlaps via width
+  assert.ok(rectVisible(null, 99999, 99999, 10, 10)); // unmeasured stage renders all
+});
+
+test('lasso rects intersect cards honestly', () => {
+  const lasso = rectOf(100, 100, 200, 150);
+  assert.ok(rectsIntersect(lasso, rectOf(250, 200, 318, 266)));
+  assert.ok(!rectsIntersect(lasso, rectOf(301, 100, 10, 10)));
+  assert.ok(rectsIntersect(rectOf(0, 0, 50, 50), rectOf(50, 50, 50, 50))); // touching counts
+  assert.ok(!rectsIntersect(null, lasso));
+});
+
+test('pinch zoom scales from the gesture start and clamps', () => {
+  assert.equal(pinchZoom(1, 100, 150), 1.5);
+  assert.equal(pinchZoom(1, 100, 50), 0.5);
+  assert.equal(pinchZoom(1, 100, 500), 1.5); // MAX_ZOOM clamp
+  assert.equal(pinchZoom(0.4, 100, 10), 0.32); // MIN_ZOOM clamp
+  assert.equal(pinchZoom(0.8, 0, 100), 0.8); // degenerate distance keeps zoom
 });
 
 test('a poster is stored per board and unknown looks fall back to desk', () => {

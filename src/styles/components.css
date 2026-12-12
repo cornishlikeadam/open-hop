@@ -330,7 +330,7 @@ dialog[open]::backdrop { animation: oh-fade-in var(--dur-base) var(--ease-out); 
   .approvals-chip, .bunny-chip, .pad-handle-pill, .privacy-choice-btn, .hop-nav__tab) {
   position: relative;
 }
-:is(.pad-edge-pill__x, .pin-dot, .pad-card__icon-btn, .pad-icon-close, .panel-ctrl-btn, .segmented-mini__btn,
+:is(.pad-edge-pill__x, .pad-card__resize, .pin-dot, .pad-card__icon-btn, .pad-icon-close, .panel-ctrl-btn, .segmented-mini__btn,
   .btn-sm, .chip, .demo-menu__toggle, .top-mode-pill, .theme-chip, .overlay-fab__btn, .participant-chip,
   .approvals-chip, .bunny-chip, .pad-handle-pill, .privacy-choice-btn, .hop-nav__tab)::after {
   content: "";
@@ -352,6 +352,8 @@ dialog[open]::backdrop { animation: oh-fade-in var(--dur-base) var(--ease-out); 
     min-height: var(--tap);
   }
   .pad-omnibar__input { min-height: var(--tap); }
+  /* 16px stops iOS Safari focus auto-zoom shifting the pad chrome. */
+  :is(.field-input, .field-textarea, .pad-omnibar__input, .prompt-map__seed input) { font-size: var(--fs-md); }
   .pad-brand { min-height: var(--tap); }
   input[type='checkbox'], input[type='radio'] { width: 24px; height: 24px; }
 }
@@ -383,4 +385,38 @@ dialog[open]::backdrop { animation: oh-fade-in var(--dur-base) var(--ease-out); 
   .pad-welcome h1 { font-size: var(--fs-xl); }
   .pad-welcome__actions { flex-wrap: nowrap; }
   .pad-welcome__actions .btn { flex: 1 1 0; min-width: 0; }
+}
+
+/* Pad personality: tactile lift, sticker chips, tape on posters.
+   Existing tokens only; transform/opacity motion; CSS reduced-motion kill applies. */
+.pad-card {
+  border: var(--stroke-pop) solid color-mix(in oklab, var(--color-ink) 55%, transparent);
+  box-shadow: var(--shadow-tactile), var(--shadow-2);
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pad-card:hover {
+    transform: translate(calc(var(--shadow-offset) * -1), calc(var(--shadow-offset) * -1));
+    box-shadow: var(--shadow-tactile), var(--shadow-3);
+  }
+  .pad-card--dragging { transform: none; }
+}
+
+.pad-card__live-chip { transform: rotate(-2deg); }
+.pad-vm-badge { transform: rotate(-1.5deg); }
+.pad-card__state-chip--warn { transform: rotate(1.5deg); }
+
+.pad-card[class*='pad-card--poster-']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-2deg);
+  width: var(--space-9);
+  height: var(--space-3);
+  background: color-mix(in oklab, var(--color-accent) 20%, transparent);
+  border-radius: var(--radius-xs);
+  pointer-events: none;
+  z-index: 5;
 }

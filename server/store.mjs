@@ -684,6 +684,8 @@ export class BoardStore {
       if (idx >= 0) thread.starredBy.splice(idx, 1);
       else thread.starredBy.push(patch.toggleStarBy);
     }
+    thread.v = (Number(thread.v) || 0) + 1;
+    thread.updatedAt = new Date().toISOString();
     this.save();
     return thread;
   }

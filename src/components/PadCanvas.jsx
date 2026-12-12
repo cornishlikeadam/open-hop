@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import RichText from './RichText';
 import PromptEngineer from './PromptEngineer';
+import RealTerminal from './RealTerminal';
 import { pickLiveEmbeds } from '../lib/live-embeds';
 import { normalizeLook } from '../lib/board-looks';
 import {
@@ -60,6 +61,11 @@ import {
   clampCardPos,
   clampCardSize,
   cardSizeOf,
+  visibleWorldRect,
+  rectVisible,
+  rectsIntersect,
+  rectOf,
+  pinchZoom,
 } from '../lib/pad-field';
 
 function cleanHost(url) {
@@ -77,7 +83,7 @@ function isYoutubeThread(thread) {
   return Boolean(extractYouTubeId(thread.browser?.url || thread.contextUrl || '') || thread.specimenId === 'youtube-live');
 }
 
-function MiniBrowserPreview({ thread, onSelectHandle, embed = false, promptExpanded, promptNodes, promptActiveId, promptFamilyCount, onPromptStretch, onPromptShrink, onPromptDoc, onPromptSeed, onPromptFamilyCount }) {
+function MiniBrowserPreview({ thread, onSelectHandle, embed = false, liveTerminal = false, onExecFallback, promptExpanded, promptNodes, promptActiveId, promptFamilyCount, onPromptStretch, onPromptShrink, onPromptDoc, onPromptSeed, onPromptFamilyCount }) {
   const browser = thread.browser;
   const activeUrl = browser?.url || thread.contextUrl || '';
   const ytId = extractYouTubeId(activeUrl);
@@ -164,12 +170,22 @@ function MiniBrowserPreview({ thread, onSelectHandle, embed = false, promptExpan
   }
 
   if (thread.specimenId === 'terminal-tab') {
+    if (liveTerminal) {
+      return (
+        <div className="mini-page mini-page--terminal mini-page--terminal-live">
+          <div className="real-term-inline" onPointerDown={(e) => e.stopPropagation()}>
+            <RealTerminal thread={thread} onExecFallback={onExecFallback} />
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="mini-page mini-page--terminal">
         <div className="mini-term-head">
           <Terminal size={11} /> <span>jsh · live browser shell</span>
         </div>
         <pre className="mini-term-code">{`$ ls\nREADME.md  notes.md\n$ echo "Open Hop ready"\nOpen Hop ready_`}</pre>
+        <span className="mini-yt-badge">Tap to run the shell here</span>
       </div>
     );
   }
@@ -401,6 +417,7 @@ export default function PadCanvas({
   boardLooks = {},
   onSpawnPromptDoc,
   onUpdateThread,
+  onComputerAction,
 }) {
   const stageRef = useRef(null);
   const [zoom, setZoom] = useState(1);
@@ -440,11 +457,22 @@ export default function PadCanvas({
 
   const dragRef = useRef(null);
   const panRef = useRef(null);
+  // Two-finger gestures: every live pointer on the stage, keyed by pointerId.
+  const pointersRef = useRef(new Map());
+  const pinchRef = useRef(null);
+  // Touch on a card: pending until long-press (drag) or 10px swipe (pan).
+  const pendingDragRef = useRef(null);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [lasso, setLasso] = useState(null);
+  const lassoRef = useRef(null);
+  const searchFlyRef = useRef('');
   const flingRef = useRef(0);
   const placedRef = useRef(false);
   const lastBroadcastRef = useRef(0);
   const lastTapRef = useRef({ id: null, at: 0 });
   const [pinnedLive, setPinnedLive] = useState([]);
+  // One live shell at a time on the paper; tap the terminal card to toggle it.
+  const [liveTermId, setLiveTermId] = useState(null);
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
 
   const openPopoverAnchored = (popoverEl, sourceEl) => {
@@ -605,6 +633,47 @@ export default function PadCanvas({
     setZoom(clamped);
   };
 
+  // Register pointers in capture phase, before card handlers, so a second
+  // finger can claim the gesture before either finger starts a card drag.
+  const handleStagePointerDownCapture = (e) => {
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointersRef.current.size === 2 && !pinchRef.current) {
+      const [a, b] = [...pointersRef.current.values()];
+      pinchRef.current = {
+        d0: Math.hypot(a.x - b.x, a.y - b.y),
+        zoom0: zoom,
+        midX: (a.x + b.x) / 2,
+        midY: (a.y + b.y) / 2,
+      };
+      // Pinch wins: an in-flight drag/resize is committed once, never resumed.
+      if (pendingDragRef.current) {
+        clearTimeout(pendingDragRef.current.timer);
+        pendingDragRef.current = null;
+      }
+      const inFlight = dragRef.current;
+      if (inFlight?.moved && inFlight.kind !== 'family') {
+        if (inFlight.group?.length > 1) {
+          for (const g of inFlight.group) {
+            if (Number.isFinite(g.x) && Number.isFinite(g.y)) onMoveThreadPos(g.id, g.x, g.y);
+          }
+        } else if (Number.isFinite(inFlight.x) && Number.isFinite(inFlight.y)) {
+          onMoveThreadPos(inFlight.id, inFlight.x, inFlight.y);
+        }
+      }
+      if (sizeDragRef.current?.next) onUpdateThread?.(sizeDragRef.current.id, sizeDragRef.current.next);
+      dragRef.current = null;
+      panRef.current = null;
+      sizeDragRef.current = null;
+      setDraggingId(null);
+      stopFling();
+    }
+  };
+
+  const endPointer = (e) => {
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
+  };
+
   const isInteractiveOverlayTarget = (target) =>
     Boolean(
       target?.closest?.(
@@ -658,20 +727,93 @@ export default function PadCanvas({
       if (isYoutubeThread(thread)) {
         setPinnedLive((prev) => (prev.includes(thread.id) ? prev.filter((id) => id !== thread.id) : [...prev, thread.id].slice(-6)));
       }
+      if (thread.specimenId === 'terminal-tab') {
+        setLiveTermId((prev) => (prev === thread.id ? null : thread.id));
+      }
     }
   };
 
   const handleStagePointerDown = (e) => {
     if (isInteractiveOverlayTarget(e.target)) return;
+    if (pointersRef.current.size >= 2) return;
     if (connectFromId) {
       setConnectFromId(null);
       setCursorWorld(null);
+      return;
+    }
+    if (e.shiftKey) {
+      stopFling();
+      const start = toWorld(e.clientX, e.clientY);
+      lassoRef.current = { startX: start.x, startY: start.y };
+      setLasso({ minX: start.x, minY: start.y, maxX: start.x, maxY: start.y });
       return;
     }
     beginViewPan(e, null);
   };
 
   const handleStagePointerMove = (e) => {
+    if (pointersRef.current.has(e.pointerId)) {
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (pinchRef.current && pointersRef.current.size >= 2) {
+      const el = stageRef.current;
+      const [a, b] = [...pointersRef.current.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      const midX = (a.x + b.x) / 2;
+      const midY = (a.y + b.y) / 2;
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        zoomAround(pinchZoom(pinchRef.current.zoom0, pinchRef.current.d0, dist), {
+          x: midX - rect.left,
+          y: midY - rect.top,
+        });
+        el.scrollLeft -= midX - pinchRef.current.midX;
+        el.scrollTop -= midY - pinchRef.current.midY;
+      }
+      pinchRef.current.midX = midX;
+      pinchRef.current.midY = midY;
+      return;
+    }
+    if (lassoRef.current) {
+      const cur = toWorld(e.clientX, e.clientY);
+      const s = lassoRef.current;
+      setLasso({
+        minX: Math.min(s.startX, cur.x),
+        minY: Math.min(s.startY, cur.y),
+        maxX: Math.max(s.startX, cur.x),
+        maxY: Math.max(s.startY, cur.y),
+      });
+      return;
+    }
+    const pending = pendingDragRef.current;
+    if (pending && pending.pointerId === e.pointerId) {
+      pending.curX = e.clientX;
+      pending.curY = e.clientY;
+      if (Math.hypot(e.clientX - pending.startX, e.clientY - pending.startY) > 10) {
+        // Swipe won: hand off to pan, anchored at the original touch point.
+        clearTimeout(pending.timer);
+        pendingDragRef.current = null;
+        const el = stageRef.current;
+        if (el) {
+          panRef.current = {
+            cardId: null,
+            startX: pending.startX,
+            startY: pending.startY,
+            left: el.scrollLeft,
+            top: el.scrollTop,
+            moved: true,
+            lastX: e.clientX,
+            lastY: e.clientY,
+            lastT: performance.now(),
+            vx: 0,
+            vy: 0,
+          };
+        }
+        // fall through: the pan branch below handles this same move
+      } else {
+        return;
+      }
+    }
     if (dragRef.current) {
       const d = dragRef.current;
       const dx = (e.clientX - d.startX) / zoom;
@@ -683,6 +825,17 @@ export default function PadCanvas({
       if (d.kind === 'family') {
         const seed = peSeed;
         setPeNodes((prev) => prev.map((n) => (n.id === d.id && seed ? applyFamilyWorld(n, next.x, next.y, seed) : n)));
+      } else if (d.group?.length > 1) {
+        setLocalPos((prev) => {
+          const merged = { ...prev };
+          for (const g of d.group) {
+            const gp = clampCardPos(g.origX + dx, g.origY + dy);
+            g.x = gp.x;
+            g.y = gp.y;
+            merged[g.id] = { ...merged[g.id], ...gp };
+          }
+          return merged;
+        });
       } else {
         setLocalPos((prev) => ({
           ...prev,
@@ -722,6 +875,7 @@ export default function PadCanvas({
   };
 
   const releaseFling = (vx, vy) => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     let x = vx * 16;
     let y = vy * 16;
     const step = () => {
@@ -738,12 +892,69 @@ export default function PadCanvas({
   };
 
   const handleStagePointerUp = (e) => {
+    const wasPinching = Boolean(pinchRef.current);
+    endPointer(e);
+    if (lassoRef.current) {
+      const rect = lasso;
+      lassoRef.current = null;
+      setLasso(null);
+      if (rect) {
+        setSelectedIds(
+          positionedThreads
+            .filter((t) => !t.isStrangerCard && rectsIntersect(rect, rectOf(t.x, t.y, cardSizeOf(t).w, cardSizeOf(t).h)))
+            .map((t) => t.id),
+        );
+      }
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+      return;
+    }
+    if (wasPinching) {
+      dragRef.current = null;
+      panRef.current = null;
+      setDraggingId(null);
+      // The finger still down becomes a pan, re-anchored here: no jump, no fling, no tap.
+      if (pointersRef.current.size === 1) {
+        const rem = [...pointersRef.current.values()][0];
+        const el = stageRef.current;
+        if (el && rem) {
+          panRef.current = {
+            cardId: null,
+            startX: rem.x,
+            startY: rem.y,
+            left: el.scrollLeft,
+            top: el.scrollTop,
+            moved: true,
+            lastX: rem.x,
+            lastY: rem.y,
+            lastT: performance.now(),
+            vx: 0,
+            vy: 0,
+          };
+        }
+      }
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+      return;
+    }
+    const pendingUp = pendingDragRef.current;
+    if (pendingUp && pendingUp.pointerId === e.pointerId) {
+      clearTimeout(pendingUp.timer);
+      pendingDragRef.current = null;
+      if (Math.hypot(e.clientX - pendingUp.startX, e.clientY - pendingUp.startY) <= 10) {
+        noteCardTap(threadById[pendingUp.id]);
+      }
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+      return;
+    }
     if (dragRef.current) {
       const d = dragRef.current;
       dragRef.current = null;
       setDraggingId(null);
       if (d.kind === 'family') {
         if (!d.moved) setPeActiveId(d.id);
+      } else if (d.moved && d.group?.length > 1) {
+        for (const g of d.group) {
+          if (Number.isFinite(g.x) && Number.isFinite(g.y)) onMoveThreadPos(g.id, g.x, g.y);
+        }
       } else if (d.moved) {
         if (d.moved && Number.isFinite(d.x) && Number.isFinite(d.y)) {
           onMoveThreadPos(d.id, d.x, d.y);
@@ -760,6 +971,46 @@ export default function PadCanvas({
     e.currentTarget.releasePointerCapture?.(e.pointerId);
     if (!p.moved && p.cardId) noteCardTap(threadById[p.cardId]);
     else if (p.moved && Math.hypot(p.vx, p.vy) > 0.35) releaseFling(p.vx, p.vy);
+  };
+
+  // OS-cancelled gestures (palm rejection, incoming call): commit what moved,
+  // never tap, never fling, never leave a stuck drag.
+  const handleStagePointerCancel = (e) => {
+    endPointer(e);
+    const pending = pendingDragRef.current;
+    if (pending?.pointerId === e.pointerId) {
+      clearTimeout(pending.timer);
+      pendingDragRef.current = null;
+    }
+    lassoRef.current = null;
+    setLasso(null);
+    const d = dragRef.current;
+    if (d?.moved && d.kind !== 'family') {
+      if (d.group?.length > 1) {
+        for (const g of d.group) {
+          if (Number.isFinite(g.x) && Number.isFinite(g.y)) onMoveThreadPos(g.id, g.x, g.y);
+        }
+      } else if (Number.isFinite(d.x) && Number.isFinite(d.y)) {
+        onMoveThreadPos(d.id, d.x, d.y);
+      }
+    }
+    if (sizeDragRef.current?.next) onUpdateThread?.(sizeDragRef.current.id, sizeDragRef.current.next);
+    dragRef.current = null;
+    panRef.current = null;
+    sizeDragRef.current = null;
+    setDraggingId(null);
+    e.currentTarget.releasePointerCapture?.(e.pointerId);
+  };
+
+  // One view-origin commit per frame, not one full-tree render per scroll tick.
+  const scrollRafRef = useRef(0);
+  const handleStageScroll = (e) => {
+    const el = e.currentTarget;
+    if (scrollRafRef.current) return;
+    scrollRafRef.current = requestAnimationFrame(() => {
+      scrollRafRef.current = 0;
+      setViewOrigin({ x: el.scrollLeft, y: el.scrollTop });
+    });
   };
 
   const handleStageWheel = (e) => {
@@ -804,6 +1055,8 @@ export default function PadCanvas({
     } else if (e.key === 'Escape' && connectFromId) {
       setConnectFromId(null);
       setCursorWorld(null);
+    } else if (e.key === 'Escape' && selectedIds.length) {
+      setSelectedIds([]);
     }
   };
 
@@ -826,6 +1079,26 @@ export default function PadCanvas({
     // zoom intentionally omitted: only a new ping should move the view
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pingFocus?.nonce]);
+
+  // Search flies the paper to the first match (bar itself is untouched, per
+  // DESIGN.md). Refires only when the first-match board changes.
+  useEffect(() => {
+    if (!normalizedQuery) {
+      searchFlyRef.current = '';
+      return;
+    }
+    const match = positionedThreads.find((t) =>
+      `${t.title || ''} ${t.browser?.url || ''} ${t.contextUrl || ''} ${t.summary || ''}`.toLowerCase().includes(normalizedQuery),
+    );
+    if (!match) return;
+    const key = `${normalizedQuery}:${match.id}`;
+    if (searchFlyRef.current === key) return;
+    searchFlyRef.current = key;
+    const size = cardSizeOf(match);
+    const targetZoom = Math.min(1.05, Math.max(zoom, 0.7));
+    scrollToWorld(match.x + size.w / 2, match.y + size.h / 2, targetZoom);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [normalizedQuery, threadSignature]);
 
   const handleSubmitQuickPost = async (e) => {
     e.preventDefault();
@@ -857,7 +1130,13 @@ export default function PadCanvas({
   };
 
   const startCardDrag = (e, thread) => {
-    if (e.target.closest('button, a, input, textarea, select, .pad-card__resize, .prompt-map')) return;
+    if (pointersRef.current.size >= 2) return;
+    if (e.target.closest('button, a, input, textarea, select, .pad-card__resize, .prompt-map, .real-term-inline, .xterm, .real-term-wrap')) return;
+    if (e.shiftKey && !thread.isStrangerCard) {
+      e.stopPropagation();
+      setSelectedIds((prev) => (prev.includes(thread.id) ? prev.filter((id) => id !== thread.id) : [...prev, thread.id]));
+      return;
+    }
     if (connectFromId && !thread.isStrangerCard) {
       e.stopPropagation();
       if (connectFromId !== thread.id) {
@@ -868,22 +1147,62 @@ export default function PadCanvas({
       return;
     }
     if (!thread.isStrangerCard) {
+      const beginCardDrag = (clientX, clientY) => {
+        setDraggingId(thread.id);
+        const group =
+          selectedIds.includes(thread.id) && selectedIds.length > 1
+            ? selectedIds
+                .map((id) => positionedThreads.find((t) => t.id === id && !t.isStrangerCard))
+                .filter(Boolean)
+                .map((t) => ({ id: t.id, origX: t.x, origY: t.y, x: t.x, y: t.y }))
+            : null;
+        dragRef.current = {
+          id: thread.id,
+          group,
+          startX: clientX,
+          startY: clientY,
+          origX: thread.x,
+          origY: thread.y,
+          moved: false,
+        };
+        try {
+          stageRef.current?.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Pointer capture is optional. The move still tracks while the finger stays down.
+        }
+      };
       stopFling();
       e.stopPropagation();
-      setDraggingId(thread.id);
-      dragRef.current = {
-        id: thread.id,
-        startX: e.clientX,
-        startY: e.clientY,
-        origX: thread.x,
-        origY: thread.y,
-        moved: false,
-      };
-      try {
-        stageRef.current?.setPointerCapture?.(e.pointerId);
-      } catch {
-        // Pointer capture is optional. The move still tracks while the finger stays down.
+      if (e.pointerType === 'touch') {
+        // Long-press wins the card; a swipe starting on the card pans instead.
+        const pending = {
+          id: thread.id,
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          curX: e.clientX,
+          curY: e.clientY,
+          timer: null,
+        };
+        pending.timer = setTimeout(() => {
+          if (pendingDragRef.current !== pending) return;
+          pendingDragRef.current = null;
+          try {
+            navigator.vibrate?.(10);
+          } catch {
+            // Haptics are a nicety, never a blocker.
+          }
+          beginCardDrag(pending.curX, pending.curY);
+        }, 380);
+        pendingDragRef.current = pending;
+        try {
+          stageRef.current?.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Pointer capture is optional. The move still tracks while the finger stays down.
+        }
+        return;
       }
+      beginCardDrag(e.clientX, e.clientY);
       return;
     }
     beginViewPan(e, thread.isStrangerCard ? null : thread.id);
@@ -1072,6 +1391,7 @@ export default function PadCanvas({
   }, [threadSignature, stageSize.w]);
 
   const beginCardResize = (e, thread) => {
+    if (pointersRef.current.size >= 2) return;
     e.stopPropagation();
     e.preventDefault();
     const current = promptRoom?.id === thread.id ? { w: promptRoom.w, h: promptRoom.h } : cardSizeOf(thread);
@@ -1126,6 +1446,10 @@ export default function PadCanvas({
 
   const connectSource = connectFromId ? threadById[connectFromId] : null;
   const extent = scrollSize(worldSize.w, worldSize.h, zoom);
+  const visibleRect = useMemo(
+    () => visibleWorldRect(viewOrigin.x, viewOrigin.y, stageSize.w, stageSize.h, zoom),
+    [viewOrigin, stageSize, zoom],
+  );
   const paperShift = useMemo(() => {
     const bounds = cardBounds(positionedThreads, CARD_W, CARD_H);
     const center = viewCenterWorld(viewOrigin.x, viewOrigin.y, stageSize.w, stageSize.h, zoom);
@@ -1142,10 +1466,12 @@ export default function PadCanvas({
         role="region"
         className={`pad-scroller${paperShift > 0.08 ? ' pad-scroller--shifted' : ''}`}
         style={{ '--pad-shift': paperShift.toFixed(3) }}
+        onPointerDownCapture={handleStagePointerDownCapture}
         onPointerDown={handleStagePointerDown}
         onPointerMove={handleStagePointerMove}
         onPointerUp={handleStagePointerUp}
-        onScroll={(e) => setViewOrigin({ x: e.currentTarget.scrollLeft, y: e.currentTarget.scrollTop })}
+        onPointerCancel={handleStagePointerCancel}
+        onScroll={handleStageScroll}
         onDoubleClick={handleStageDoubleClick}
         onKeyDown={handleStageKeyDown}
         aria-label="Visual Mind-Map Browser Pad. Grab a board anywhere and pull it across the empty paper. Stretch it from the bottom-right corner. Arrow keys scroll, plus or minus zoom, 0 fits. Tap a video to keep it playing here. Double-tap or Open for the full view."
@@ -1228,7 +1554,7 @@ export default function PadCanvas({
               {user && (
                 <button
                   type="button"
-                  className="pad-edge-pill__del"
+                  className="pad-edge-pill__x"
                   title="Unlink computers"
                   aria-label={`Remove link ${link.label}`}
                   onClick={(ev) => {
@@ -1281,6 +1607,27 @@ export default function PadCanvas({
           const size = cardSizeOf(t);
           const isPrompt = t.specimenId === 'prompt-engineer';
           const isPromptRoom = isPrompt && peSpread;
+          const isGrouped = selectedIds.includes(t.id);
+          // Off-screen boards unmount (halo in pad-field). Dragging, selected,
+          // grouped, linking-source and search-match boards always stay.
+          const culled =
+            !rectVisible(visibleRect, t.x, t.y, size.w, size.h) &&
+            draggingId !== t.id &&
+            !isSelected &&
+            !isGrouped &&
+            connectFromId !== t.id &&
+            liveTermId !== t.id &&
+            !searchMatch;
+          if (culled) {
+            return (
+              <article
+                key={t.id}
+                aria-hidden="true"
+                className="pad-card pad-card--culled"
+                style={{ left: t.x, top: t.y, width: size.w, height: size.h }}
+              />
+            );
+          }
           const dotClass = isStopped
             ? 'pad-vm-dot--stopped'
             : waitingCount > 0 || isHumanWheel
@@ -1294,7 +1641,7 @@ export default function PadCanvas({
               key={t.id}
               data-inspect={`pad-card-${t.specimenId || 'tab'}`}
               data-poster={poster}
-              className={`pad-card ${poster !== 'desk' ? `pad-card--poster-${poster}` : ''} ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''} ${searchDimmed ? 'pad-card--dimmed' : ''} ${searchMatch ? 'pad-card--match' : ''} ${t.isStrangerCard ? 'pad-card--stranger' : ''} ${landedThreadId === t.id ? 'pad-card--landed' : ''} ${watching ? 'pad-card--watching' : ''} ${isPrompt ? 'pad-card--prompt-seed' : ''}`}
+              className={`pad-card ${poster !== 'desk' ? `pad-card--poster-${poster}` : ''} ${isGrouped ? 'pad-card--grouped' : ''} ${draggingId === t.id ? 'pad-card--dragging' : ''} ${isSelected ? 'pad-card--selected' : ''} ${isConnectSource ? 'pad-card--connecting' : ''} ${waitingCount > 0 ? 'pad-card--attention' : ''} ${searchDimmed ? 'pad-card--dimmed' : ''} ${searchMatch ? 'pad-card--match' : ''} ${t.isStrangerCard ? 'pad-card--stranger' : ''} ${landedThreadId === t.id ? 'pad-card--landed' : ''} ${watching ? 'pad-card--watching' : ''} ${isPrompt ? 'pad-card--prompt-seed' : ''}`}
               style={{
                 left: t.x,
                 top: t.y,
@@ -1358,6 +1705,8 @@ export default function PadCanvas({
                   thread={t}
                   onSelectHandle={onSelectHandle}
                   embed={watching}
+                  liveTerminal={liveTermId === t.id}
+                  onExecFallback={onComputerAction ? (cmd) => onComputerAction(t.id, 'exec', { command: cmd }, 'owner') : undefined}
                   promptExpanded={peSpread}
                   promptNodes={peNodes}
                   promptActiveId={peActiveId}
@@ -1460,6 +1809,7 @@ export default function PadCanvas({
             if (!Number.isFinite(n.wx) || !Number.isFinite(n.wy)) return null;
             const cap = familyCaption(n);
             const dragging = draggingId === `pe-family-${n.id}`;
+            if (!dragging && peActiveId !== n.id && !rectVisible(visibleRect, n.wx, n.wy, FAMILY_BOARD_W, FAMILY_BOARD_H)) return null;
             return (
               <article
                 key={`pe-family-${n.id}`}
@@ -1524,6 +1874,20 @@ export default function PadCanvas({
               @{room.activeBeacon.by}: {room.activeBeacon.note}
             </span>
           </button>
+        )}
+
+        {/* Shift-drag lasso in world coords */}
+        {lasso && (
+          <div
+            className="pad-lasso"
+            aria-hidden="true"
+            style={{
+              left: lasso.minX,
+              top: lasso.minY,
+              width: Math.max(1, lasso.maxX - lasso.minX),
+              height: Math.max(1, lasso.maxY - lasso.minY),
+            }}
+          />
         )}
       </div>
       </div>
@@ -1889,6 +2253,16 @@ export default function PadCanvas({
         <button type="button" className="pad-ctrl-btn pad-ctrl-btn--text" onClick={fitMap} title="Fit all cards in view">
           <Maximize2 size={12} /> Fit
         </button>
+        {selectedIds.length > 0 && (
+          <button
+            type="button"
+            className="pad-ctrl-btn pad-ctrl-btn--text pad-ctrl-btn--active"
+            onClick={() => setSelectedIds([])}
+            title="Boards selected with Shift+click or Shift+drag lasso. Drag any selected board to move the group. Click to clear."
+          >
+            {selectedIds.length} selected
+          </button>
+        )}
         <button
           type="button"
           className={`pad-ctrl-btn pad-ctrl-btn--text ${showOutline ? 'pad-ctrl-btn--active' : ''}`}

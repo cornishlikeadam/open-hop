@@ -84,6 +84,42 @@ export function fieldShift(center, bounds) {
   return (dist - SHIFT_START) / (SHIFT_FULL - SHIFT_START);
 }
 
+/** World-unit halo around the viewport. Cards inside it mount; outside they unmount. */
+export const VIEW_CULL_MARGIN = 700;
+
+/** World rect currently on screen, expanded by margin. Null when stage is unmeasured. */
+export function visibleWorldRect(scrollLeft, scrollTop, stageW, stageH, zoom, margin = VIEW_CULL_MARGIN) {
+  const z = zoom || 1;
+  if (!(stageW > 0) || !(stageH > 0) || !(z > 0)) return null;
+  return {
+    minX: scrollLeft / z - PAN_MARGIN_X - margin,
+    minY: scrollTop / z - PAN_MARGIN_Y - margin,
+    maxX: (scrollLeft + stageW) / z - PAN_MARGIN_X + margin,
+    maxY: (scrollTop + stageH) / z - PAN_MARGIN_Y + margin,
+  };
+}
+
+export function rectVisible(rect, x, y, w, h) {
+  if (!rect) return true;
+  return x + w >= rect.minX && x <= rect.maxX && y + h >= rect.minY && y <= rect.maxY;
+}
+
+/** True when two world rects {minX,minY,maxX,maxY} overlap. Used by the lasso. */
+export function rectsIntersect(a, b) {
+  if (!a || !b) return false;
+  return a.minX <= b.maxX && a.maxX >= b.minX && a.minY <= b.maxY && a.maxY >= b.minY;
+}
+
+export function rectOf(x, y, w, h) {
+  return { minX: x, minY: y, maxX: x + w, maxY: y + h };
+}
+
+/** Two-finger pinch: scale startZoom by dist/startDist, clamped like the wheel. */
+export function pinchZoom(startZoom, startDist, dist) {
+  if (!(startDist > 0) || !(dist > 0) || !(startZoom > 0)) return clampZoom(startZoom);
+  return clampZoom(startZoom * (dist / startDist));
+}
+
 export function cardBounds(threads, cardW, cardH) {
   if (!threads?.length) return null;
   let minX = Infinity;

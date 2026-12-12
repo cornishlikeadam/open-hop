@@ -1026,8 +1026,8 @@ export default function App() {
     });
   };
 
-  const handleQuickPost = async ({ title, body }) => {
-    const hubId = activeThreadId || board.threads[0]?.id;
+  const handleQuickPost = async ({ title, body, x, y, parentId }) => {
+    const hubId = parentId || activeThreadId || board.threads[0]?.id;
     const extraCount = Math.max(0, board.threads.length - 6);
     const res = await createThread({
       laneId: 'lane-open',
@@ -1035,8 +1035,9 @@ export default function App() {
       body: body || `Posted note: ${title}`,
       contextUrl: 'hop://quick-post',
       specimenId: 'custom-note',
-      x: 92 + (extraCount % 3) * 352,
-      y: 650 + Math.floor(extraCount / 3) * 292,
+      // Honor the view-center spot PadCanvas computed; grid slot only as fallback.
+      x: Number.isFinite(Number(x)) ? Math.round(Number(x)) : 92 + (extraCount % 3) * 352,
+      y: Number.isFinite(Number(y)) ? Math.round(Number(y)) : 650 + Math.floor(extraCount / 3) * 292,
       connectToId: hubId,
       linkLabel: 'note',
     });
@@ -1161,18 +1162,36 @@ export default function App() {
     });
   };
 
-  const handleUpdateThread = async (threadId, patch) => {
+  // Per-thread dispatch sequence: a slow earlier PATCH response must never
+  // overwrite a newer optimistic move/resize (snap-back). Failures retry once
+  // and then say so instead of silently diverging.
+  const threadSeqRef = useRef({});
+  const dispatchThreadPatch = async (threadId, patch) => {
+    const seq = (threadSeqRef.current[threadId] = (threadSeqRef.current[threadId] || 0) + 1);
     setBoard((prev) => ({
       ...prev,
       threads: prev.threads.map((t) => (t.id === threadId ? { ...t, ...patch } : t)),
     }));
     try {
       const res = await updateThread(threadId, patch);
-      setBoard(res.board);
+      if (threadSeqRef.current[threadId] === seq) setBoard(res.board);
     } catch {
-      // keep the local seed title so the map still feels live
+      if (threadSeqRef.current[threadId] !== seq) return;
+      setTimeout(async () => {
+        if (threadSeqRef.current[threadId] !== seq) return;
+        try {
+          const res = await updateThread(threadId, patch);
+          if (threadSeqRef.current[threadId] === seq) setBoard(res.board);
+        } catch {
+          if (threadSeqRef.current[threadId] === seq) {
+            setNotice('Could not save that board change — it is kept on this screen for now.');
+          }
+        }
+      }, 2000);
     }
   };
+
+  const handleUpdateThread = (threadId, patch) => dispatchThreadPatch(threadId, patch);
 
   const handleCreateDroppedTab = async (e) => {
     e.preventDefault();
@@ -1207,18 +1226,7 @@ export default function App() {
     }
   };
 
-  const handleMoveThreadPos = async (threadId, x, y) => {
-    setBoard((prev) => ({
-      ...prev,
-      threads: prev.threads.map((t) => (t.id === threadId ? { ...t, x, y } : t)),
-    }));
-    try {
-      const res = await updateThread(threadId, { x, y });
-      setBoard(res.board);
-    } catch {
-      // keep local position smoothly
-    }
-  };
+  const handleMoveThreadPos = (threadId, x, y) => dispatchThreadPatch(threadId, { x, y });
 
   const handleCreateLink = async (from, to) => {
     try {
@@ -1992,6 +2000,7 @@ export default function App() {
             onVotePoll={handleVotePoll}
             onSpawnPromptDoc={handleSpawnPromptDoc}
             onUpdateThread={handleUpdateThread}
+            onComputerAction={handleComputerAction}
             onDoubleClickPaper={(x, y) => {
               if (board.threads.length >= (board.maxComputers || 20)) {
                 setNotice(`This pad is full (${board.maxComputers || 20} live boxes max).`);
