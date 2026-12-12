@@ -50,6 +50,7 @@ import {
   addStudyRoomLink,
   deleteStudyRoomLink,
   askStudyRoomAi,
+  fetchStudyRoomAiEngines,
   postStudyRoomChat,
   updateStudyRoomCall,
   playStudyRoomGame,
@@ -197,6 +198,11 @@ export default function StudyRoomWorkspace({
   const [aiError, setAiError] = useState('');
   const [saveNoteBusy, setSaveNoteBusy] = useState(false);
   const [saveNoteError, setSaveNoteError] = useState('');
+  // Coach engine choice. Shown only when the server says OpenWorker can run.
+  const [aiEngines, setAiEngines] = useState(null);
+  const [aiEngine, setAiEngine] = useState('legacy');
+  const [aiCompare, setAiCompare] = useState(null);
+  const saveNoteTextRef = useRef('');
 
   // Call & Chat tool state (strictly opt-in mic/camera!)
   const [callJoined, setCallJoined] = useState(false);
@@ -312,6 +318,25 @@ export default function StudyRoomWorkspace({
   useEffect(() => {
     onRoomMembersChange?.(room?.members || []);
   }, [room?.members, onRoomMembersChange]);
+
+  // Ask the server once per room which coach engines it can run.
+  useEffect(() => {
+    if (!room?.id) return undefined;
+    let cancelled = false;
+    setAiEngines(null);
+    fetchStudyRoomAiEngines(room.id)
+      .then((res) => {
+        if (!cancelled) setAiEngines(res);
+      })
+      .catch(() => {
+        if (!cancelled) setAiEngines(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [room?.id]);
+  const openWorkerAvailable = Boolean(aiEngines?.openworker?.available);
+  const activeAiEngine = openWorkerAvailable ? aiEngine : 'legacy';
 
   // Keep selectedNodeId & aiSourceNodeId sensibly defaulted
   useEffect(() => {
@@ -808,11 +833,17 @@ export default function StudyRoomWorkspace({
         sourceNodeId: aiSourceNodeId || selectedNodeId,
         question: promptToSend,
         byok,
+        engine: activeAiEngine,
       });
       setAiAnswer(res.answer || '');
       setAiIntegration(res.integration || null);
+      setAiCompare(res.compare || null);
       if (res.rateLimit) setAiRateRemaining(res.rateLimit.remaining);
-      announce('AI study synthesis ready. Save it as a linked note on your mind map.');
+      announce(
+        res.compare
+          ? 'Two answers ready side by side. Save the one you like as a linked note.'
+          : 'AI study synthesis ready. Save it as a linked note on your mind map.'
+      );
     } catch (err) {
       setAiError(err.message || 'AI request failed. Your question draft is preserved so you can retry.');
     } finally {
@@ -821,8 +852,12 @@ export default function StudyRoomWorkspace({
   };
 
   // Save AI's answer as a Linked Note connected to the source node on the Mind Map
-  const handleSaveAiLinkedNote = async () => {
-    if (!room?.id || !aiAnswer.trim()) return;
+  // Saves `text` when given (one side of a comparison); a retry saves the last
+  // text it tried; otherwise the main answer.
+  const handleSaveAiLinkedNote = async (text) => {
+    const noteBody = typeof text === 'string' ? text : saveNoteTextRef.current || aiAnswer;
+    if (!room?.id || !noteBody.trim()) return;
+    saveNoteTextRef.current = noteBody;
     setSaveNoteBusy(true);
     setSaveNoteError('');
     const parentNode =
@@ -833,13 +868,14 @@ export default function StudyRoomWorkspace({
       const res = await addStudyRoomNode(room.id, {
         kind: 'ai-note',
         title: `Study Note: ${(aiQuestion || parentNode?.title || 'AI Synthesis').slice(0, 64)}`,
-        body: aiAnswer,
+        body: noteBody,
         sourceUrl: parentNode?.sourceUrl || null,
         parentNodeId: parentNode?.id || null,
         linkLabel: 'AI linked note',
         x: (parentNode?.x ?? 200) + 356,
         y: (parentNode?.y ?? 140) + 48,
       });
+      saveNoteTextRef.current = '';
       setRoom(res.room);
       setSelectedNodeId(res.node.id);
       rtRef.current?.broadcastRoomSync({ reason: 'ai-note-saved' });
@@ -2014,6 +2050,35 @@ export default function StudyRoomWorkspace({
                 ))}
               </select>
 
+              {openWorkerAvailable && (
+                <div className="study-ai-engine">
+                  <span className="field-label" id="study-ai-engine-label">
+                    Coach engine
+                  </span>
+                  <div className="study-ai-presets" role="group" aria-labelledby="study-ai-engine-label">
+                    {[
+                      { id: 'legacy', label: 'Current' },
+                      { id: 'openworker', label: 'OpenWorker' },
+                      { id: 'compare', label: 'Compare' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        className={`chip ${aiEngine === opt.id ? 'chip--active' : ''}`}
+                        aria-pressed={aiEngine === opt.id}
+                        disabled={aiBusy}
+                        onClick={() => setAiEngine(opt.id)}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                  {aiEngine === 'compare' && (
+                    <p className="study-ai-engine__hint">Compare asks both coaches the same question. It counts as one question.</p>
+                  )}
+                </div>
+              )}
+
               <div className="study-ai-presets" aria-label="Quick study prompts">
                 {[
                   'Summarize the key mechanism in 3 bullets and quiz me.',
@@ -2050,7 +2115,41 @@ export default function StudyRoomWorkspace({
                 </div>
               </form>
 
-              {aiAnswer && (
+              {aiCompare && (
+                <div className="study-ai-compare" role="region" aria-label="Two coach answers side by side">
+                  {[
+                    { key: 'legacy', name: 'Current coach', side: aiCompare.legacy },
+                    { key: 'openworker', name: 'OpenWorker coach', side: aiCompare.openworker },
+                  ].map(({ key, name, side }) => (
+                    <div key={key} className="study-ai-answer">
+                      <div className="study-ai-answer__head">
+                        <strong>{name}</strong>
+                        <span>
+                          {side?.integration?.label || ''}
+                          {typeof side?.ms === 'number' ? ` · ${(side.ms / 1000).toFixed(1)} s` : ''}
+                        </span>
+                      </div>
+                      <div className="study-ai-answer__body">
+                        {side?.answer || side?.error || 'No answer.'}
+                      </div>
+                      {side?.answer && (
+                        <div className="study-ai-answer__foot">
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={saveNoteBusy}
+                            onClick={() => handleSaveAiLinkedNote(side.answer)}
+                          >
+                            <Link2 size={12} /> {saveNoteBusy ? 'Saving…' : 'Save this answer as a note'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {aiAnswer && !aiCompare && (
                 <div className="study-ai-answer" role="region" aria-label="AI Study Answer">
                   <div className="study-ai-answer__body">{aiAnswer}</div>
                   <div className="study-ai-answer__foot">
@@ -2058,7 +2157,7 @@ export default function StudyRoomWorkspace({
                       type="button"
                       className="btn btn-sm"
                       disabled={saveNoteBusy}
-                      onClick={handleSaveAiLinkedNote}
+                      onClick={() => handleSaveAiLinkedNote(aiAnswer)}
                     >
                       <Link2 size={12} />{' '}
                       {saveNoteBusy ? 'Saving…' : 'Save Answer as Linked Note'}

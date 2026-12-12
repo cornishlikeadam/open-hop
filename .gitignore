@@ -8,3 +8,8 @@ preview-*.png
 .vercel/
 .vercel
 .impeccable/
+
+# OpenWorker coach state (sqlite) and scratch runs
+.openworker-state/
+.openworker-state.scratch/
+tmp-ow/

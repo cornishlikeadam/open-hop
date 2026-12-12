@@ -320,9 +320,12 @@ export async function runOrchestratedTask({
       userPrompt: contextLines,
       fetchImpl,
     });
-    const text = liveReply || runBuiltInSkillFallback({ worker, question, thread });
+    const liveEmpty = !String(liveReply || '').trim();
+    const text = liveEmpty ? runBuiltInSkillFallback({ worker, question, thread }) : liveReply;
     return {
       mode: 'live',
+      // True when the provider answered with nothing and `reply` is canned text.
+      liveEmpty,
       provider: cfg.provider,
       model: cfg.model,
       source: cfg.source,

@@ -28,6 +28,7 @@ import { iceServers } from './rtc-ice.mjs';
 import { checkFrame, suggestSplit, paneGroup, panePadPosition, normalizeRole, PANE_ROLES, MAX_PANES_PER_GROUP } from './panes.mjs';
 import { runOrchestratedTask } from './ai-orchestrator.mjs';
 import { StudyRoomManager, executeConfigurableSearch } from './study-rooms.mjs';
+import { getSharedOpenWorkerCoach, shutdownSharedOpenWorkerCoach } from './openworker-coach.mjs';
 import { queryLocalKiwix, LOCAL_LIBRARY_VIDEOS } from './local-library.mjs';
 
 loadLocalEnv();
@@ -289,6 +290,9 @@ export function createRequestHandler({
   // every request shares `store` (tests and single-user setups).
   pads = null,
   roomManager = new StudyRoomManager(),
+  // The OpenWorker study coach (server/openworker-coach.mjs). Tests pass one in;
+  // otherwise the shared one is built the first time a room asks for it.
+  openWorkerCoach = null,
   secret = process.env.OPENLANE_SECRET || process.env.OPENHOP_SECRET || 'dev-lamp-bunny-openlane-secret-change-in-prod',
   fetchImpl = fetch,
 } = {}) {
@@ -1759,36 +1763,55 @@ export function createRequestHandler({
         return sendAfterRoomSync(res, 200, out);
       }
 
-      // POST /api/rooms/:roomId/ai -> Rate-limited server-side AI study synthesis grounded in pinned source
+      // GET /api/rooms/:roomId/ai/engines -> Which coach engines this room can use (members only)
+      const roomAiEnginesMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/ai\/engines$/);
+      if (method === 'GET' && roomAiEnginesMatch) {
+        const roomId = decodeURIComponent(roomAiEnginesMatch[1]);
+        const auth = roomManager.verifyMember(roomId, roomTokenFromReq(roomId));
+        if (!auth.ok) return sendAfterRoomSync(res, auth.status, { error: auth.error, code: auth.code });
+        const { detail: _detail, ...openworker } = (openWorkerCoach || getSharedOpenWorkerCoach()).status();
+        return sendAfterRoomSync(res, 200, { legacy: { available: true }, openworker });
+      }
+
+      // POST /api/rooms/:roomId/ai -> Rate-limited study coach grounded in the pinned source.
+      // engine: 'legacy' (default) | 'openworker' | 'compare'. Every engine goes through
+      // prepareStudyQuestion first: membership, source choice and one rate token.
       const roomAiMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/ai$/);
       if (method === 'POST' && roomAiMatch) {
         const guard = verifyWriteGuard(req);
         if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
         const roomId = decodeURIComponent(roomAiMatch[1]);
         const body = await readJson(req);
-        const out = await roomManager.askSourceAi(roomId, roomTokenFromReq(roomId), {
+        const engine = body.engine === 'openworker' || body.engine === 'compare' ? body.engine : 'legacy';
+        const request = roomManager.prepareStudyQuestion(roomId, roomTokenFromReq(roomId), {
           sourceNodeId: body.sourceNodeId,
           question: body.question,
-          byok: body.byok,
-          env: process.env,
-          fetchImpl,
         });
-        const rateHeaders = out.rateLimit
+        const rate = request.ok ? request.rate : request.rateLimit;
+        const rateHeaders = rate
           ? {
-              'X-RateLimit-Limit': String(out.rateLimit.limit),
-              'X-RateLimit-Remaining': String(out.rateLimit.remaining),
-              ...(out.retryAfterSec ? { 'Retry-After': String(out.retryAfterSec) } : {}),
+              'X-RateLimit-Limit': String(rate.limit),
+              'X-RateLimit-Remaining': String(rate.remaining),
+              ...(request.retryAfterSec ? { 'Retry-After': String(request.retryAfterSec) } : {}),
             }
           : {};
-        if (!out.ok) {
-          return send(
+        if (!request.ok) {
+          return sendAfterRoomSync(
             res,
-            out.status,
-            { error: out.error, code: out.code, retryAfterSec: out.retryAfterSec },
+            request.status,
+            { error: request.error, code: request.code, retryAfterSec: request.retryAfterSec },
             [],
             rateHeaders
           );
         }
+        const out = await answerStudyQuestion({
+          engine,
+          request,
+          byok: body.byok,
+          roomManager,
+          coach: engine === 'legacy' ? null : openWorkerCoach || getSharedOpenWorkerCoach(),
+          fetchImpl,
+        });
         return sendAfterRoomSync(res, 200, out, [], rateHeaders);
       }
 
@@ -1835,6 +1858,90 @@ export function createRequestHandler({
   };
 }
 
+// Why the OpenWorker coach is skipped for this request, or null when it can run.
+function openWorkerSkipReason({ request, byok, coach }) {
+  if (byok?.apiKey) return 'The OpenWorker coach uses only the server key, so it is skipped while you use your own key.';
+  if (request.local) return 'Offline mode is on, so only the local answer runs.';
+  const status = coach.status();
+  return status.available ? null : status.reason;
+}
+
+function withFallbackNote(legacyOut, note) {
+  return {
+    ...legacyOut,
+    integration: {
+      ...legacyOut.integration,
+      fallbackFrom: 'openworker',
+      note,
+      label: `${legacyOut.integration.label} · OpenWorker coach not used`,
+    },
+  };
+}
+
+function openWorkerIntegration(result) {
+  return {
+    status: 'live',
+    engine: 'openworker',
+    provider: result.provider,
+    model: result.model,
+    label: `Live · OpenWorker · ${result.provider}`,
+  };
+}
+
+async function answerStudyQuestion({ engine, request, byok, roomManager, coach, fetchImpl }) {
+  const legacyOpts = { byok, env: process.env, fetchImpl };
+  const runLegacy = async () => {
+    const t0 = Date.now();
+    const out = await roomManager.answerWithLegacyCoach(request, legacyOpts);
+    return { out, ms: Date.now() - t0 };
+  };
+
+  if (engine === 'legacy') return roomManager.answerWithLegacyCoach(request, legacyOpts);
+
+  const skip = openWorkerSkipReason({ request, byok, coach });
+  const askCoach = () => coach.ask({ question: request.cleanQ, source: request.source, roomTitle: request.room.title });
+
+  if (engine === 'openworker') {
+    // A member's own key always goes to the original coach, unchanged.
+    if (byok?.apiKey) return roomManager.answerWithLegacyCoach(request, legacyOpts);
+    if (skip) return withFallbackNote(await roomManager.answerWithLegacyCoach(request, legacyOpts), skip);
+    const result = await askCoach();
+    if (result.ok) {
+      return {
+        ok: true,
+        ...request.meta,
+        answer: result.answer,
+        integration: openWorkerIntegration(result),
+        ...(result.usage ? { usage: result.usage } : {}),
+      };
+    }
+    return withFallbackNote(await roomManager.answerWithLegacyCoach(request, legacyOpts), result.error);
+  }
+
+  // engine === 'compare': both engines on the same question and one rate token.
+  const openworkerSide = async () => {
+    if (skip) return { error: skip, integration: { status: 'off', engine: 'openworker', label: 'OpenWorker coach not used' }, ms: 0 };
+    const result = await askCoach();
+    if (result.ok) {
+      return { answer: result.answer, integration: openWorkerIntegration(result), ms: result.ms, usage: result.usage };
+    }
+    return {
+      error: result.error,
+      integration: { status: 'error', engine: 'openworker', provider: result.provider, model: result.model, label: 'OpenWorker coach did not answer' },
+      ms: result.ms,
+      usage: result.usage,
+    };
+  };
+  const [legacy, openworker] = await Promise.all([runLegacy(), openworkerSide()]);
+  return {
+    ...legacy.out,
+    compare: {
+      legacy: { answer: legacy.out.answer, integration: legacy.out.integration, ms: legacy.ms },
+      openworker,
+    },
+  };
+}
+
 export function createAppServer(opts = {}) {
   return http.createServer(createRequestHandler(opts));
 }
@@ -1846,4 +1953,15 @@ if (process.argv[1] && process.argv[1].endsWith('server/index.mjs')) {
   server.listen(port, '127.0.0.1', () => {
     console.log(`[open-hop-api] listening on http://127.0.0.1:${port}`);
   });
+  let stopping = false;
+  const stop = async () => {
+    if (stopping) return;
+    stopping = true;
+    server.close();
+    // Give the OpenWorker runtime a moment to close cleanly; never hang on it.
+    await Promise.race([shutdownSharedOpenWorkerCoach().catch(() => {}), new Promise((r) => setTimeout(r, 10_000))]);
+    process.exit(0);
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
 }

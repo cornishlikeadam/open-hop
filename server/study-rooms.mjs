@@ -953,7 +953,9 @@ export class StudyRoomManager {
     return { ok: false, status: 400, error: 'Unsupported game action.' };
   }
 
-  async askSourceAi(roomId, memberToken, { sourceNodeId, question, byok, env = process.env, fetchImpl = fetch } = {}) {
+  // Every coach engine starts here, so all of them share one membership check,
+  // one source choice and one rate-limit token per question.
+  prepareStudyQuestion(roomId, memberToken, { sourceNodeId, question } = {}) {
     const auth = this.verifyMember(roomId, memberToken);
     if (!auth.ok) return auth;
     const { room, member } = auth;
@@ -961,6 +963,16 @@ export class StudyRoomManager {
     const cleanQ = String(question || '').trim().slice(0, 1200);
     if (!cleanQ) {
       return { ok: false, status: 400, error: 'Enter a question about your study source or video.' };
+    }
+
+    const sourceNode =
+      room.nodes.find((n) => n.id === sourceNodeId) ||
+      room.nodes.find((n) => n.kind === 'source') ||
+      room.nodes[0] ||
+      null;
+    // Check the source before taking a rate token, so a stale pick costs nothing.
+    if (sourceNodeId && sourceNode?.id !== sourceNodeId) {
+      return { ok: false, status: 404, code: 'SOURCE_NOT_FOUND', error: 'Select a source that is still on this map.' };
     }
 
     const rate = this.checkAiRateLimit(`${roomId}:${member.id}`);
@@ -975,102 +987,103 @@ export class StudyRoomManager {
       };
     }
 
-    const sourceNode =
-      room.nodes.find((n) => n.id === sourceNodeId) ||
-      room.nodes.find((n) => n.kind === 'source') ||
-      room.nodes[0] ||
-      null;
-
-    // If local library offline mode is enabled on the room, synthesize deterministically from local room sources without upstream internet!
-    if (room.localLibraryEnabled) {
-      const answer = buildGroundedStudyAnswer({ question: cleanQ, sourceNode, activeVideo: room.activeVideo, mode: 'local-library' });
-      return {
-        ok: true,
-        answer,
-        sourceNodeId: sourceNode?.id || null,
-        sourceTitle: sourceNode?.title || room.title,
-        rateLimit: rate,
-        integration: {
-          status: 'live',
-          provider: 'lamp-bunny-local-synthesizer',
-          label: 'LIVE · Local Study Synthesizer (Offline Safe)',
-        },
-      };
+    const source = {
+      title: sourceNode?.title || room.title,
+      url: sourceNode?.sourceUrl || '',
+      body: sourceNode?.body || '',
+    };
+    if (sourceNode?.kind === 'video' && source.url === room.activeVideo?.url && Array.isArray(room.activeVideo.transcript)) {
+      source.captions = room.activeVideo.transcript.slice(0, 40)
+        .map((cue) => String(cue?.text || '').slice(0, 500)).join('\n').slice(0, 4000);
     }
+    const meta = { sourceNodeId: sourceNode?.id || null, sourceTitle: source.title, rateLimit: rate };
+    const local = Boolean(room.localLibraryEnabled);
+    const fallback = () => ({
+      ok: true,
+      ...meta,
+      answer: buildGroundedStudyAnswer({
+        question: cleanQ, sourceNode, activeVideo: room.activeVideo, mode: local ? 'local-library' : 'fallback',
+      }),
+      integration: local
+        ? { status: 'live', provider: 'lamp-bunny-local-synthesizer', label: 'Local study answer · Offline' }
+        : { status: 'sample', provider: 'grounded-source-study-coach', label: 'Sample answer from your source' },
+    });
+    return {
+      ok: true,
+      room,
+      member,
+      memberId: member.id,
+      sourceNode,
+      question: cleanQ,
+      cleanQ,
+      rate,
+      source,
+      meta,
+      local,
+      fallback,
+    };
+  }
 
-    const fakeThreadContext = {
+  async askSourceAi(roomId, memberToken, { sourceNodeId, question, byok, env = process.env, fetchImpl = fetch } = {}) {
+    const request = this.prepareStudyQuestion(roomId, memberToken, { sourceNodeId, question });
+    if (!request.ok) return request;
+    return this.answerWithLegacyCoach(request, { byok, env, fetchImpl });
+  }
+
+  // The original coach: one call to the configured provider (or the member's own
+  // key), with a grounded sample answer whenever that call gives nothing usable.
+  async answerWithLegacyCoach(request, { byok, env = process.env, fetchImpl = fetch } = {}) {
+    if (request.local) return request.fallback();
+    const { room, sourceNode, source, meta, cleanQ } = request;
+    const pageUrl = source.url || room.activeVideo?.url || '';
+    const thread = {
       id: sourceNode?.id || room.id,
       computerId: 'STUDY-AI',
-      title: sourceNode?.title || room.title,
-      contextUrl: sourceNode?.sourceUrl || room.activeVideo?.url || '',
-      summary: sourceNode?.body || '',
+      title: source.title,
+      contextUrl: pageUrl,
+      summary: source.body,
       browser: {
-        url: sourceNode?.sourceUrl || room.activeVideo?.url || '',
-        title: sourceNode?.title || room.title,
-        description: sourceNode?.body || '',
-        textPreview: [
-          sourceNode?.body || '',
-          ...(room.activeVideo?.transcript || []).map((t) => `[${t.label || t.start}] ${t.text}`),
-        ]
-          .filter(Boolean)
-          .join('\n'),
+        url: pageUrl,
+        title: source.title,
+        description: source.body,
+        textPreview: [source.body, source.captions].filter(Boolean).join('\n'),
       },
     };
+    const prompt = [
+      `Study Room Source: "${source.title}" (${source.url || 'no url'}).`,
+      `Source Snippet: ${source.body || 'N/A'}`,
+      source.captions ? `Video Captions:\n${source.captions}` : null,
+      '',
+      `Student Question: ${cleanQ}`,
+      '',
+      'Provide a concise, accurate, student-friendly study answer with 2-3 bullet points and 1 self-test check question.',
+    ].filter((line) => line !== null).join('\n');
 
     try {
       const orchestrated = await runOrchestratedTask({
-        thread: fakeThreadContext,
-        question: `Study Room Source: "${sourceNode?.title || room.title}" (${sourceNode?.sourceUrl || 'no url'}).\nSource Snippet: ${sourceNode?.body || 'N/A'}\n\nStudent Question: ${cleanQ}\n\nProvide a concise, accurate, student-friendly study answer with 2-3 bullet points and 1 self-test check question.`,
+        thread,
+        question: prompt,
         byok: byok?.apiKey ? byok : null,
         env,
         fetchImpl,
       });
-
-      // LIVE only when a configured provider actually answered; the local skill and
-      // provider errors are SAMPLE, so the badge matches what really happened.
-      const usedLiveCloudOrOllama = orchestrated?.mode === 'live' && Boolean(orchestrated?.reply);
-
-      const groundedFallback = buildGroundedStudyAnswer({
-        question: cleanQ,
-        sourceNode,
-        activeVideo: room.activeVideo,
-        mode: 'fallback',
-      });
-
-      const finalAnswer = usedLiveCloudOrOllama ? orchestrated.reply : groundedFallback;
-
+      // Live only when a provider really answered. An empty reply, the local
+      // skill, or a provider error all get the grounded sample instead.
+      const live = orchestrated?.mode === 'live' && !orchestrated.liveEmpty && Boolean(String(orchestrated.reply || '').trim());
+      if (!live) return request.fallback();
       return {
         ok: true,
-        answer: finalAnswer,
-        sourceNodeId: sourceNode?.id || null,
-        sourceTitle: sourceNode?.title || room.title,
-        rateLimit: rate,
-        integration: usedLiveCloudOrOllama
-          ? {
-              status: 'live',
-              provider: orchestrated.provider,
-              model: orchestrated.model,
-              label: `LIVE · ${orchestrated.provider}`,
-            }
-          : {
-              status: 'sample',
-              provider: 'grounded-source-study-coach',
-              label: 'SAMPLE · Grounded Study Coach (Configure GROQ/GEMINI/OPENAI key for live LLM)',
-            },
-      };
-    } catch {
-      return {
-        ok: true,
-        answer: buildGroundedStudyAnswer({ question: cleanQ, sourceNode, activeVideo: room.activeVideo, mode: 'fallback' }),
-        sourceNodeId: sourceNode?.id || null,
-        sourceTitle: sourceNode?.title || room.title,
-        rateLimit: rate,
+        ...meta,
+        answer: orchestrated.reply,
         integration: {
-          status: 'sample',
-          provider: 'grounded-source-study-coach',
-          label: 'SAMPLE · Grounded Offline Recovery Coach',
+          status: 'live',
+          provider: orchestrated.provider,
+          model: orchestrated.model,
+          label: `Live · ${orchestrated.provider}`,
         },
       };
+    } catch {
+      return request.fallback();
     }
   }
 

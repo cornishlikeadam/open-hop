@@ -132,6 +132,48 @@ test('Room AI is labelled sample when no provider key is configured', async () =
   assert.equal(out.integration.status, 'sample');
 });
 
+test('Room AI treats an empty live reply as a sample, and labels live answers plainly', async () => {
+  const mgr = new StudyRoomManager({ filePath: tmpFile('ai-live.json'), docStore: null });
+  const created = mgr.createRoom({ guestName: 'host' });
+  const env = { GROQ_API_KEY: 'gsk-test-key-1234' };
+  const replyWith = (content) => async () => ({ ok: true, json: async () => ({ choices: [{ message: { content } }] }) });
+
+  const empty = await mgr.askSourceAi(created.room.id, created.memberToken, { question: 'What is this about?', env, fetchImpl: replyWith('   ') });
+  assert.equal(empty.integration.status, 'sample');
+  assert.equal(empty.integration.label, 'Sample answer from your source');
+
+  const live = await mgr.askSourceAi(created.room.id, created.memberToken, { question: 'What is this about?', env, fetchImpl: replyWith('- A real answer.') });
+  assert.equal(live.integration.status, 'live');
+  assert.equal(live.integration.label, 'Live · groq');
+  assert.equal(live.answer, '- A real answer.');
+  assert.deepEqual(Object.keys(live).sort(), ['answer', 'integration', 'ok', 'rateLimit', 'sourceNodeId', 'sourceTitle']);
+});
+
+test('Room AI sends video captions and does not spend a rate token on a missing source', async () => {
+  const mgr = new StudyRoomManager({ filePath: tmpFile('ai-captions.json'), docStore: null });
+  const created = mgr.createRoom({ guestName: 'host' });
+  const room = mgr.rooms.get(created.room.id);
+  const video = room.nodes.find((n) => n.kind === 'video' && n.sourceUrl === room.activeVideo?.url);
+  const missing = await mgr.askSourceAi(created.room.id, created.memberToken, { sourceNodeId: 'gone', question: 'q', env: {} });
+  assert.equal(missing.status, 404);
+  const prepared = mgr.prepareStudyQuestion(created.room.id, created.memberToken, { question: 'q' });
+  assert.equal(prepared.rate.remaining, prepared.rate.limit - 1, 'the 404 cost nothing');
+  if (video) {
+    let sent = '';
+    await mgr.askSourceAi(created.room.id, created.memberToken, {
+      sourceNodeId: video.id,
+      question: 'What makes ATP?',
+      env: { GROQ_API_KEY: 'gsk-test-key-1234' },
+      fetchImpl: async (_url, init) => {
+        sent = JSON.parse(init.body).messages.map((m) => m.content).join('\n');
+        return { ok: true, json: async () => ({ choices: [{ message: { content: '- ok' } }] }) };
+      },
+    });
+    assert.match(sent, /Video Captions:/);
+    assert.ok(sent.includes(room.activeVideo.transcript[0].text));
+  }
+});
+
 test('Without a service key the manager has no shared store and keeps its local file', () => {
   const mgr = new StudyRoomManager({ filePath: tmpFile('local.json') });
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) assert.equal(mgr.docStore, null);

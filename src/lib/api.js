@@ -604,12 +604,20 @@ export async function deleteStudyRoomLink(roomId, linkId) {
   });
 }
 
-export async function askStudyRoomAi(roomId, { sourceNodeId, question, byok = null }) {
+// engine: 'legacy' (default), 'openworker' or 'compare'. See GET .../ai/engines.
+export async function askStudyRoomAi(roomId, { sourceNodeId, question, byok = null, engine = 'legacy' }) {
   if (!cachedCsrf) await fetchSession();
   return request(`/api/rooms/${encodeURIComponent(roomId)}/ai`, {
     method: 'POST',
     headers: roomHeaders(roomId),
-    body: { sourceNodeId, question, byok },
+    body: { sourceNodeId, question, byok, ...(engine && engine !== 'legacy' ? { engine } : {}) },
+  });
+}
+
+// Which coach engines this room can use: { legacy: {available}, openworker: {available, reason?} }.
+export async function fetchStudyRoomAiEngines(roomId) {
+  return request(`/api/rooms/${encodeURIComponent(roomId)}/ai/engines`, {
+    headers: roomHeaders(roomId),
   });
 }
 
