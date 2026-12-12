@@ -114,6 +114,31 @@ Studied this pass (evidence above); wave-2 execution owners:
    per-side relative geometry, live move updates); persist demo state via
    `thread.specimenState`; unify AI callers (delete duplicated `callRealLlm`).
 
+## Addendum — tldraw integration (same day, after restoration)
+
+Additive per parity rule: classic Pad untouched; new lazy **Canvas** tab
+(`src/components/TldrawCanvas.jsx`, 1.93 MB chunk loaded on tab open only).
+
+- `src/tldraw/BoardShapeUtil.jsx` / `RoomShapeUtil.jsx`: spec-exact fields and
+  validators (`src/tldraw/types.js`), rendered in Open Hop tokens (status dot
+  mirrors Pad: running sage / co-pilot accent / human-wheel amber / stopped
+  muted; video = poster + chip; terminal = dark poster). Room status colors
+  map to focus/sage/error/amber/muted tokens.
+- Migration (`src/lib/tldraw-migrate.js`, tested): threads → board shapes
+  (specimen→boardType, x/y/w/h/title preserved, `meta.threadId` link back to
+  the server board), links → unbound arrows. First load migrates; later loads
+  restore the localStorage snapshot (`openhop_tldraw_<roomId>`, debounced
+  `store.listen`). No pad data is mutated by Canvas.
+- Collaboration: `@tldraw/sync` `useSync` (`loading/error/synced-remote` →
+  `store.store`), one room per pad (`<VITE_TLDRAW_SYNC_URL>/<roomId>`).
+  Env-gated: unset in prod today, so Canvas runs local-only and says so in
+  its bar. Needs a self-hosted TLSync server to enable.
+- Parity deltas (honest): YouTube/terminal are posters inside shapes (live
+  playback/interactive xterm stay on the Pad — tldraw gesture ownership makes
+  embedded widgets fight drag); arrows unbound (no bindings yet); shape edits
+  do not write back to server threads (one-way seed + snapshot export).
+  Retirement of the old Pad awaits the side-by-side parity check.
+
 ## Verified
 
 - `npm test` 107/107 pass (3 new pad-field suites: culling halo, lasso intersect,

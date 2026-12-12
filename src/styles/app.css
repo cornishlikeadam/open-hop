@@ -837,6 +837,38 @@ select {
   outline-offset: 2px;
 }
 
+/* tldraw parity canvas shell */
+.tldraw-canvas {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - var(--space-header));
+  background: var(--color-bg);
+}
+.tldraw-canvas__bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-line);
+  flex-wrap: wrap;
+}
+.tldraw-canvas__mode {
+  font-size: var(--fs-xs);
+  color: var(--color-muted);
+  font-family: var(--font-mono);
+}
+.tldraw-canvas__spacer { flex: 1; }
+.tldraw-canvas__stage {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.tldraw-canvas__state {
+  padding: var(--space-8);
+  color: var(--color-ink-2);
+  font-size: var(--fs-sm);
+}
+
 .pad-lasso {
   position: absolute;
   border: 1px solid var(--color-accent);

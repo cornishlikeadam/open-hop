@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig, motion } from 'framer-motion';
 import {
   Globe,
@@ -27,7 +27,11 @@ import {
   FolderOpen,
   PenLine,
   ListTree,
+  Layers,
 } from 'lucide-react';
+
+// tldraw is heavy: load it only when the Canvas tab opens.
+const TldrawCanvas = lazy(() => import('./components/TldrawCanvas'));
 import {
   fetchSession,
   signInHandle,
@@ -108,6 +112,7 @@ function nextMobileSlot(threads) {
 
 const SITE_TABS = [
   { id: 'pad', label: 'Pad', icon: Compass },
+  { id: 'canvas', label: 'Canvas', icon: Layers },
   { id: 'study', label: 'Study Room', icon: BookOpen },
   { id: 'profiles', label: 'Profiles', icon: Users },
   { id: 'lab', label: 'Hop Lab', icon: Sparkles },
@@ -730,6 +735,7 @@ export default function App() {
   useEffect(() => {
     const titles = {
       pad: 'Open Hop · Study together on a shared map',
+      canvas: 'Canvas · Open Hop',
       study: 'Study Room · Open Hop',
       profiles: user?.handle ? `@${user.handle} · Open Hop` : 'Profiles · Open Hop',
       lab: 'Hop Lab · Open Hop',
@@ -2012,6 +2018,11 @@ export default function App() {
         )}
 
         {/* TAB 1B: PUBLIC SELF-GUIDED SHARED STUDY ROOM WORKSPACE */}
+        {activeTab === 'canvas' && (
+          <Suspense fallback={<div className="tldraw-canvas__state">Loading canvas…</div>}>
+            <TldrawCanvas threads={board.threads} links={board.links} roomId={board.room?.id || 'open-hop-main'} />
+          </Suspense>
+        )}
         {activeTab === 'study' && (
           <StudyRoomWorkspace
             initialRoomId={studyRoomParams.roomId}
