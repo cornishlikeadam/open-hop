@@ -592,11 +592,32 @@ export class StudyRoomManager {
     };
   }
 
+  memberById(roomId, memberId) {
+    const room = this.rooms.get(roomId);
+    if (!room) return { ok: false, status: 404, code: 'ROOM_NOT_FOUND', error: 'Study room not found.' };
+    const member = room.members.find((m) => m.id === memberId);
+    if (!member) {
+      return { ok: false, status: 403, code: 'ROOM_FORBIDDEN', error: 'That person is no longer in this room.' };
+    }
+    member.lastSeenAt = Date.now();
+    return { ok: true, room, member };
+  }
+
   addNode(roomId, memberToken, payload = {}) {
     const auth = this.verifyMember(roomId, memberToken);
     if (!auth.ok) return auth;
-    const { room, member } = auth;
+    return this.#placeNode(auth.room, auth.member, payload);
+  }
 
+  // Same as addNode, but the caller already checked the member and only has their id.
+  // Coach tools use this so a member token is not kept for the life of the run.
+  addNodeForMember(roomId, memberId, payload = {}) {
+    const auth = this.memberById(roomId, memberId);
+    if (!auth.ok) return auth;
+    return this.#placeNode(auth.room, auth.member, payload);
+  }
+
+  #placeNode(room, member, payload = {}) {
     const title = String(payload.title || '').trim().slice(0, 120);
     if (!title) {
       return { ok: false, status: 400, error: 'Node title is required.' };

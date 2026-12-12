@@ -604,7 +604,7 @@ export async function deleteStudyRoomLink(roomId, linkId) {
   });
 }
 
-// engine: 'legacy' (default), 'openworker' or 'compare'. See GET .../ai/engines.
+// engine: 'legacy' (default), 'openworker', 'compare' or 'openworker-tools'. See GET .../ai/engines.
 export async function askStudyRoomAi(roomId, { sourceNodeId, question, byok = null, engine = 'legacy' }) {
   if (!cachedCsrf) await fetchSession();
   return request(`/api/rooms/${encodeURIComponent(roomId)}/ai`, {
@@ -618,6 +618,16 @@ export async function askStudyRoomAi(roomId, { sourceNodeId, question, byok = nu
 export async function fetchStudyRoomAiEngines(roomId) {
   return request(`/api/rooms/${encodeURIComponent(roomId)}/ai/engines`, {
     headers: roomHeaders(roomId),
+  });
+}
+
+// decision: 'allow' or 'deny'. Allow runs the pin or the note once.
+export async function decideStudyRoomAiApproval(roomId, approvalId, decision) {
+  if (!cachedCsrf) await fetchSession();
+  return request(`/api/rooms/${encodeURIComponent(roomId)}/ai/approvals/${encodeURIComponent(approvalId)}`, {
+    method: 'POST',
+    headers: roomHeaders(roomId),
+    body: { decision },
   });
 }
 

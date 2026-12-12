@@ -1769,20 +1769,80 @@ export function createRequestHandler({
         const roomId = decodeURIComponent(roomAiEnginesMatch[1]);
         const auth = roomManager.verifyMember(roomId, roomTokenFromReq(roomId));
         if (!auth.ok) return sendAfterRoomSync(res, auth.status, { error: auth.error, code: auth.code });
-        const { detail: _detail, ...openworker } = (openWorkerCoach || getSharedOpenWorkerCoach()).status();
+        const { detail: _detail, ...openworker } = (openWorkerCoach || getSharedOpenWorkerCoach({ roomManager, fetchImpl })).status();
         return sendAfterRoomSync(res, 200, { legacy: { available: true }, openworker });
       }
 
+      // POST /api/rooms/:roomId/ai/approvals/:id/cancel -> Stop a coach request that is waiting.
+      const roomAiApprovalCancel = pathname.match(/^\/api\/rooms\/([^/]+)\/ai\/approvals\/([^/]+)\/cancel$/);
+      if (method === 'POST' && roomAiApprovalCancel) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
+        const roomId = decodeURIComponent(roomAiApprovalCancel[1]);
+        const approvalId = decodeURIComponent(roomAiApprovalCancel[2]);
+        const auth = roomManager.verifyMember(roomId, roomTokenFromReq(roomId));
+        if (!auth.ok) return sendAfterRoomSync(res, auth.status, { error: auth.error, code: auth.code });
+        const coach = openWorkerCoach || getSharedOpenWorkerCoach({ roomManager, fetchImpl });
+        const out = await coach.cancelApproval({
+          id: approvalId,
+          roomId,
+          memberId: auth.member.id,
+          isHost: auth.member.role === 'host',
+        });
+        if (!out.ok) return sendAfterRoomSync(res, out.httpStatus || 400, { error: out.error });
+        return sendAfterRoomSync(res, 200, { ok: true, status: 'cancelled', room: roomManager.projectRoom(auth.room, auth.member) });
+      }
+
+      // POST /api/rooms/:roomId/ai/approvals/:id -> Allow once or deny a pin or a note.
+      const roomAiApproval = pathname.match(/^\/api\/rooms\/([^/]+)\/ai\/approvals\/([^/]+)$/);
+      if (method === 'POST' && roomAiApproval) {
+        const guard = verifyWriteGuard(req);
+        if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
+        const roomId = decodeURIComponent(roomAiApproval[1]);
+        const approvalId = decodeURIComponent(roomAiApproval[2]);
+        const auth = roomManager.verifyMember(roomId, roomTokenFromReq(roomId));
+        if (!auth.ok) return sendAfterRoomSync(res, auth.status, { error: auth.error, code: auth.code });
+        const body = await readJson(req);
+        const coach = openWorkerCoach || getSharedOpenWorkerCoach({ roomManager, fetchImpl });
+        const out = await coach.decideApproval({
+          id: approvalId,
+          roomId,
+          decision: body.decision,
+          memberId: auth.member.id,
+          isHost: auth.member.role === 'host',
+        });
+        if (!out.ok) return sendAfterRoomSync(res, out.httpStatus || 400, { error: out.error });
+        return sendAfterRoomSync(res, 200, {
+          ok: true,
+          status: out.status,
+          ...(out.approval ? { approval: out.approval } : {}),
+          ...(out.answer ? { answer: out.answer } : {}),
+          actions: out.actions || [],
+          ...(out.status === 'completed'
+            ? {
+                integration: {
+                  status: 'live',
+                  engine: 'openworker-tools',
+                  provider: out.provider,
+                  model: out.model,
+                  label: `Live · OpenWorker · ${out.provider}`,
+                },
+              }
+            : {}),
+          room: roomManager.projectRoom(auth.room, auth.member),
+        });
+      }
+
       // POST /api/rooms/:roomId/ai -> Rate-limited study coach grounded in the pinned source.
-      // engine: 'legacy' (default) | 'openworker' | 'compare'. Every engine goes through
-      // prepareStudyQuestion first: membership, source choice and one rate token.
+      // engine: 'legacy' (default) | 'openworker' | 'compare' | 'openworker-tools'.
+      // Every engine goes through prepareStudyQuestion first: membership, source choice and one rate token.
       const roomAiMatch = pathname.match(/^\/api\/rooms\/([^/]+)\/ai$/);
       if (method === 'POST' && roomAiMatch) {
         const guard = verifyWriteGuard(req);
         if (!guard.ok) return sendAfterRoomSync(res, guard.status, { error: guard.error });
         const roomId = decodeURIComponent(roomAiMatch[1]);
         const body = await readJson(req);
-        const engine = body.engine === 'openworker' || body.engine === 'compare' ? body.engine : 'legacy';
+        const engine = ['openworker', 'compare', 'openworker-tools'].includes(body.engine) ? body.engine : 'legacy';
         const request = roomManager.prepareStudyQuestion(roomId, roomTokenFromReq(roomId), {
           sourceNodeId: body.sourceNodeId,
           question: body.question,
@@ -1809,7 +1869,7 @@ export function createRequestHandler({
           request,
           byok: body.byok,
           roomManager,
-          coach: engine === 'legacy' ? null : openWorkerCoach || getSharedOpenWorkerCoach(),
+          coach: engine === 'legacy' ? null : openWorkerCoach || getSharedOpenWorkerCoach({ roomManager, fetchImpl }),
           fetchImpl,
         });
         return sendAfterRoomSync(res, 200, out, [], rateHeaders);
@@ -1900,6 +1960,43 @@ async function answerStudyQuestion({ engine, request, byok, roomManager, coach, 
 
   const skip = openWorkerSkipReason({ request, byok, coach });
   const askCoach = () => coach.ask({ question: request.cleanQ, source: request.source, roomTitle: request.room.title });
+
+  if (engine === 'openworker-tools') {
+    if (byok?.apiKey) return roomManager.answerWithLegacyCoach(request, legacyOpts);
+    if (skip) return withFallbackNote(await roomManager.answerWithLegacyCoach(request, legacyOpts), skip);
+    const result = await coach.askWithTools({
+      question: request.cleanQ,
+      source: request.source,
+      roomTitle: request.room.title,
+      roomId: request.room.id,
+      memberId: request.memberId,
+      sourceNodeId: request.sourceNode?.id || null,
+    });
+    const roomView = () => roomManager.projectRoom(request.room, request.member);
+    if (result.status === 'waiting' && result.approval) {
+      return { ok: true, status: 'waiting', approval: result.approval, ...request.meta };
+    }
+    if (result.ok) {
+      return {
+        ok: true,
+        ...request.meta,
+        answer: result.answer,
+        actions: result.actions || [],
+        integration: {
+          status: 'live',
+          engine: 'openworker-tools',
+          provider: result.provider,
+          model: result.model,
+          label: `Live · OpenWorker · ${result.provider}`,
+        },
+        room: roomView(),
+      };
+    }
+    if (result.actions?.length) {
+      return { ok: false, error: result.error, actions: result.actions, ...request.meta, room: roomView() };
+    }
+    return withFallbackNote(await roomManager.answerWithLegacyCoach(request, legacyOpts), result.error);
+  }
 
   if (engine === 'openworker') {
     // A member's own key always goes to the original coach, unchanged.

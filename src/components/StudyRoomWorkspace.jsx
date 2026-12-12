@@ -51,6 +51,7 @@ import {
   deleteStudyRoomLink,
   askStudyRoomAi,
   fetchStudyRoomAiEngines,
+  decideStudyRoomAiApproval,
   postStudyRoomChat,
   updateStudyRoomCall,
   playStudyRoomGame,
@@ -202,6 +203,9 @@ export default function StudyRoomWorkspace({
   const [aiEngines, setAiEngines] = useState(null);
   const [aiEngine, setAiEngine] = useState('legacy');
   const [aiCompare, setAiCompare] = useState(null);
+  const [aiApproval, setAiApproval] = useState(null);
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [approvalError, setApprovalError] = useState('');
   const saveNoteTextRef = useRef('');
 
   // Call & Chat tool state (strictly opt-in mic/camera!)
@@ -835,9 +839,19 @@ export default function StudyRoomWorkspace({
         byok,
         engine: activeAiEngine,
       });
+      if (res.status === 'waiting' && res.approval) {
+        setAiApproval(res.approval);
+        setApprovalError('');
+        setAiAnswer('');
+        setAiCompare(null);
+        announce(res.approval.label || 'The coach wants to change the map.');
+        return;
+      }
+      setAiApproval(null);
       setAiAnswer(res.answer || '');
       setAiIntegration(res.integration || null);
       setAiCompare(res.compare || null);
+      if (res.room) setRoom(res.room);
       if (res.rateLimit) setAiRateRemaining(res.rateLimit.remaining);
       announce(
         res.compare
@@ -848,6 +862,30 @@ export default function StudyRoomWorkspace({
       setAiError(err.message || 'AI request failed. Your question draft is preserved so you can retry.');
     } finally {
       setAiBusy(false);
+    }
+  };
+
+  const handleApproval = async (decision) => {
+    if (!room?.id || !aiApproval?.id) return;
+    setApprovalBusy(true);
+    setApprovalError('');
+    try {
+      const res = await decideStudyRoomAiApproval(room.id, aiApproval.id, decision);
+      if (res.status === 'waiting' && res.approval) {
+        setAiApproval(res.approval);
+        announce(res.approval.label || 'The coach wants to change the map.');
+        return;
+      }
+      setAiApproval(null);
+      if (res.room) setRoom(res.room);
+      setAiAnswer(res.answer || '');
+      setAiIntegration(res.integration || null);
+      setAiCompare(null);
+      announce(decision === 'allow' ? 'Allowed. The coach finished.' : 'Denied. The map was not changed.');
+    } catch (err) {
+      setApprovalError(err.message || 'Could not send that answer.');
+    } finally {
+      setApprovalBusy(false);
     }
   };
 
@@ -2060,6 +2098,7 @@ export default function StudyRoomWorkspace({
                       { id: 'legacy', label: 'Current' },
                       { id: 'openworker', label: 'OpenWorker' },
                       { id: 'compare', label: 'Compare' },
+                      { id: 'openworker-tools', label: 'Tools' },
                     ].map((opt) => (
                       <button
                         key={opt.id}
@@ -2075,6 +2114,9 @@ export default function StudyRoomWorkspace({
                   </div>
                   {aiEngine === 'compare' && (
                     <p className="study-ai-engine__hint">Compare asks both coaches the same question. It counts as one question.</p>
+                  )}
+                  {aiEngine === 'openworker-tools' && (
+                    <p className="study-ai-engine__hint">This coach can look at the map and search. Pinning a source or adding a note asks you first.</p>
                   )}
                 </div>
               )}
@@ -2109,11 +2151,54 @@ export default function StudyRoomWorkspace({
                   onChange={(e) => setAiQuestion(e.target.value)}
                 />
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <button type="submit" className="btn btn-sm" disabled={aiBusy || !aiQuestion.trim()}>
+                  <button type="submit" className="btn btn-sm" disabled={aiBusy || approvalBusy || Boolean(aiApproval) || !aiQuestion.trim()}>
                     <Sparkles size={13} /> {aiBusy ? 'Thinking…' : 'Ask Study AI'}
                   </button>
                 </div>
               </form>
+
+              {aiApproval && (
+                <div className="study-ai-approval" role="region" aria-label="Coach wants to change the map">
+                  <p className="study-ai-approval__label">{aiApproval.label}</p>
+                  <dl className="study-ai-approval__preview">
+                    {aiApproval.preview?.title ? (
+                      <>
+                        <dt>Title</dt>
+                        <dd>{aiApproval.preview.title}</dd>
+                      </>
+                    ) : null}
+                    {aiApproval.preview?.url ? (
+                      <>
+                        <dt>Address</dt>
+                        <dd>{aiApproval.preview.url}</dd>
+                      </>
+                    ) : null}
+                    {aiApproval.preview?.note ? (
+                      <>
+                        <dt>Note</dt>
+                        <dd>{aiApproval.preview.note}</dd>
+                      </>
+                    ) : null}
+                    {aiApproval.preview?.body ? (
+                      <>
+                        <dt>Text</dt>
+                        <dd>{aiApproval.preview.body}</dd>
+                      </>
+                    ) : null}
+                  </dl>
+                  {approvalError ? (
+                    <p className="study-ai-approval__error" role="alert">{approvalError}</p>
+                  ) : null}
+                  <div className="study-ai-approval__actions">
+                    <button type="button" className="btn btn-sm" disabled={approvalBusy} onClick={() => handleApproval('allow')}>
+                      {approvalBusy ? 'Sending…' : 'Allow once'}
+                    </button>
+                    <button type="button" className="btn btn-sm" disabled={approvalBusy} onClick={() => handleApproval('deny')}>
+                      Deny
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {aiCompare && (
                 <div className="study-ai-compare" role="region" aria-label="Two coach answers side by side">
