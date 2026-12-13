@@ -383,8 +383,15 @@ dialog[open]::backdrop { animation: oh-fade-in var(--dur-base) var(--ease-out); 
   }
   .pad-welcome p { display: none; }
   .pad-welcome h1 { font-size: var(--fs-xl); }
-  .pad-welcome__actions { flex-wrap: nowrap; }
-  .pad-welcome__actions .btn { flex: 1 1 0; min-width: 0; }
+  .pad-welcome__actions { flex-wrap: wrap; }
+  .pad-welcome__actions .btn {
+    flex: 1 1 calc(50% - var(--space-2));
+    min-width: 0;
+    white-space: normal;
+    padding-inline: var(--space-4);
+    line-height: 1.15;
+    text-align: center;
+  }
 }
 
 /* Pad personality: tactile lift, sticker chips, tape on posters.
