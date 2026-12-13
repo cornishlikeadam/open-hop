@@ -36,9 +36,18 @@ one-way doors stop at the bottom of this file.
    view, on-device pinch/long-press, iOS Safari, prod COEP WebContainer boot,
    100-board load. (In-app browser tool still unattached in this session;
    headless Chrome CDP used instead.)
-2. **Code-split the main chunk.** Lazy-load views; fix the `api.js`
-   dynamic+static import warning in `room-directory.js`. Then re-evaluate
-   raising the 20-board pad cap (culling/memo landed 2026-12-12).
+2. **Code-split the main chunk.** Progress 2026-12-13: StudyRoomWorkspace,
+   HopLabView, AboutView, and ExploreView are now `React.lazy` (like Canvas);
+   main chunk 1,393 KB → 1,257 KB, with lazy chunks StudyRoom 69 KB,
+   About 28 KB, Explore 21 KB, HopLab 18 KB. The `api.js` dynamic+static
+   import warning is fixed: `room-directory.js` no longer dynamic-imports the
+   API client — ExploreView injects `{fetchStudyRoom, askStudyRoomAi}` as its
+   transport. Runtime-smoke-verified in headless Chrome (About and Study tabs
+   load and render). Remaining: main chunk still >500 KB and TldrawCanvas
+   1.93 MB (already lazy) — next slice is gating the always-mounted modal
+   usages (`ProfileModal`, `ThreadSplitModal`, `MultiPaneBoard`) so they can
+   lazy-load too, then re-evaluate raising the 20-board cap
+   (culling/memo landed 2026-12-12).
 3. **Panels editable/clickable from the Pad without a modal** (HANDOFF #4).
    Extract `PaneAiBar` from `ThreadSplitModal` so AI chat lives inside
    expanded cards; hangout card shows real voice roster/join.
