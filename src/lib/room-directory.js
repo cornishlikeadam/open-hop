@@ -4,8 +4,10 @@
  * expression. No fake presence: every row is verified against the live server,
  * and every agent run uses the room's real study-coach runtime.
  *
- * The network layer is imported lazily so the pure helpers stay testable in
- * plain Node without booting the app's realtime channel.
+ * The network layer is injected by the caller (see the `transport`
+ * parameter) so the pure helpers stay testable in plain Node without
+ * booting the app's realtime channel, and no dynamic import of the API
+ * client is needed in the bundle.
  */
 
 import { isStarterNode } from './first-win.js';
@@ -71,8 +73,11 @@ export function findRoomMatch(rooms, query) {
 
 /** Live-verified list of rooms this browser can reach. */
 export async function listCreatedRooms(storage = globalThis.localStorage, transport = null) {
-  const api = transport || (await import('./api.js'));
   const recent = readRecentRoomIds(storage);
+  if (!transport) {
+    return recent.map(({ roomId }) => ({ id: roomId, title: roomId, pinned: 0, notes: 0, members: 0, lastActivity: null, link: `/?room=${roomId}`, ok: false, error: 'App connection unavailable.' }));
+  }
+  const api = transport;
   const out = await Promise.all(
     recent.map(async ({ roomId }) => {
       try {
@@ -94,11 +99,12 @@ export async function listCreatedRooms(storage = globalThis.localStorage, transp
  * the room's study-coach runtime.
  */
 export async function releaseAgentToRoom({ roomQuery, activity, storage = globalThis.localStorage, transport = null } = {}) {
-  const api = transport || (await import('./api.js'));
   const cleanQuery = String(roomQuery || '').trim();
   const cleanActivity = String(activity || '').trim();
   if (!cleanQuery) return { ok: false, error: 'Say which room.', hint: 'Try `release <room> to <activity>`.' };
   if (!cleanActivity) return { ok: false, error: 'Say what the agent should do.', hint: 'Try `release <room> to <activity>`.' };
+  if (!transport) return { ok: false, error: 'App connection unavailable.', hint: 'Open the room from the Study Room tab.' };
+  const api = transport;
 
   const rooms = await listCreatedRooms(storage, api);
   const verified = rooms.filter((r) => r.ok);

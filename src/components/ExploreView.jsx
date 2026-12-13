@@ -5,6 +5,9 @@ import { hangoutCapacity, meshConnections } from '../lib/explore-math';
 import { getIceStatus } from '../lib/voiceRtc';
 import { runExploreCommand } from '../lib/explore-commands';
 import { listCreatedRooms, releaseAgentToRoom } from '../lib/room-directory';
+import { askStudyRoomAi, fetchStudyRoom } from '../lib/api';
+
+const roomTransport = { fetchStudyRoom, askStudyRoomAi };
 
 const EASE_OUT = [0.22, 1, 0.36, 1];
 
@@ -251,7 +254,7 @@ function RoomsCard() {
     setBusy(true);
     setError('');
     try {
-      setRooms(await listCreatedRooms());
+      setRooms(await listCreatedRooms(globalThis.localStorage, roomTransport));
     } catch (err) {
       setError(err.message || 'Could not list rooms.');
     } finally {
@@ -375,7 +378,7 @@ export default function ExploreView({
     if (result.kind === 'rooms') {
       let rooms = [];
       try {
-        rooms = await listCreatedRooms();
+        rooms = await listCreatedRooms(globalThis.localStorage, roomTransport);
       } catch (err) {
         setCommandOut({ kind: 'error', error: err.message || 'Could not list rooms.', hint: 'Retry when connected.' });
         return;
@@ -386,7 +389,7 @@ export default function ExploreView({
     if (result.kind === 'release') {
       let out;
       try {
-        out = await releaseAgentToRoom(result.params);
+        out = await releaseAgentToRoom({ ...result.params, transport: roomTransport });
       } catch (err) {
         out = { ok: false, error: err.message || 'The room agent could not run.', hint: 'Retry when ready.' };
       }

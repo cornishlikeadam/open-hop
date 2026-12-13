@@ -30,8 +30,21 @@ import {
   Layers,
 } from 'lucide-react';
 
-// tldraw is heavy: load it only when the Canvas tab opens.
+// Heavy tab-only views load on demand, not in the initial Pad chunk.
 const TldrawCanvas = lazy(() => import('./components/TldrawCanvas'));
+const StudyRoomWorkspace = lazy(() => import('./components/StudyRoomWorkspace'));
+const HopLabView = lazy(() => import('./components/HopLabView'));
+const AboutView = lazy(() => import('./components/AboutView'));
+const ExploreView = lazy(() => import('./components/ExploreView'));
+
+const tabLoadingFallback = (
+  <div className="app-state-card app-state-card--loading" role="status" aria-busy="true">
+    <div className="app-state-card__inner">
+      <h2>Loading…</h2>
+      <p>Opening this view.</p>
+    </div>
+  </div>
+);
 import {
   fetchSession,
   signInHandle,
@@ -75,16 +88,12 @@ import { joinRoomRealtime } from './lib/supabase';
 import { normalizeWebAddress } from './lib/web-address.js';
 import { createVoiceMesh } from './lib/voiceRtc';
 import PadCanvas from './components/PadCanvas';
-import HopLabView from './components/HopLabView';
-import AboutView from './components/AboutView';
 import ThreadSplitModal from './components/ThreadSplitModal';
 import MultiPaneBoard from './components/MultiPaneBoard';
 import ProfileModal from './components/ProfileModal';
 import TaskRunsPanel from './components/TaskRunsPanel';
 import StrangerModePanel from './components/StrangerModePanel';
-import StudyRoomWorkspace from './components/StudyRoomWorkspace';
 import DesignOverlay, { clearTokensFromRoot } from './components/DesignOverlay';
-import ExploreView from './components/ExploreView';
 import { loadBoardLooks, saveBoardLooks, withLook } from './lib/board-looks';
 import NativeDialog from './components/NativeDialog';
 import NavDrawer from './components/NavDrawer';
@@ -2024,6 +2033,7 @@ export default function App() {
           </Suspense>
         )}
         {activeTab === 'study' && (
+          <Suspense fallback={tabLoadingFallback}>
           <StudyRoomWorkspace
             initialRoomId={studyRoomParams.roomId}
             initialInviteToken={studyRoomParams.inviteToken}
@@ -2041,6 +2051,7 @@ export default function App() {
               }
             }}
           />
+          </Suspense>
         )}
 
         {/* TAB 2: PROFILES (DEDICATED TABBED PROFILE STUDIO — IMPOSSIBLE TO MISS ON DESKTOP & MOBILE) */}
@@ -2079,6 +2090,7 @@ export default function App() {
 
         {/* TAB 3: HOP LAB (20-SLOT COMPUTE RACK, APPROVALS, SKILLS, PHASE 2 PORTALS, LAMP BUNNY MINI BRIDGE) */}
         {activeTab === 'lab' && (
+          <Suspense fallback={tabLoadingFallback}>
           <HopLabView
             computerCount={board.threads.length}
             maxComputers={board.maxComputers || 20}
@@ -2102,10 +2114,12 @@ export default function App() {
             }}
             onGoPad={() => setActiveTab('pad')}
           />
+          </Suspense>
         )}
 
         {/* TAB 4: ABOUT (ROBOTIC DISCIPLINE · SCROLL-LINKED FRAMER MOTION & 3D SHOWCASE) */}
         {activeTab === 'about' && (
+          <Suspense fallback={tabLoadingFallback}>
           <AboutView
             onGoPad={() => setActiveTab('pad')}
             onTryStudyRoom={() => handleOpenTryStudyRoom()}
@@ -2113,6 +2127,7 @@ export default function App() {
             bunnyMode={bunnyEffects.glow2700k}
             onToggleBunnyMode={toggleAllBunnyMode}
           />
+          </Suspense>
         )}
 
         {/* Side-by-Side Split Sheet (Interactive Demos + YouTube + Real Terminal + Open-Source AI Crew + Group Thread) */}
@@ -2392,6 +2407,7 @@ export default function App() {
 
         {/* Explore: data browser over the pad, full screen, global tab bar hidden */}
         {exploreOpen && (
+          <Suspense fallback={tabLoadingFallback}>
           <ExploreView
             onClose={closeExplore}
             board={board}
@@ -2402,6 +2418,7 @@ export default function App() {
             strangerPeer={strangerPeer}
             strangerMyIds={strangerMyIds}
           />
+          </Suspense>
         )}
       </div>
     </MotionConfig>
