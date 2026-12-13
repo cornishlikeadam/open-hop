@@ -25,8 +25,17 @@ one-way doors stop at the bottom of this file.
    Study Room; plus on-device pinch/long-press feel, iOS Safari, WebContainer
    boot under prod COOP/COEP headers, 100-board synthetic load.
    (docs/checkpoint-current.md, docs/diagnostic-2026-12-12.md "Verified")
-   Blocked: agent browser is not attached in headless sessions
-   (`browser.not_attached`, 2026-12-13) — needs the desktop app session open.
+   Progress 2026-12-13: Pad home measured headlessly via CDP device emulation
+   (`Emulation.setDeviceMetricsOverride`, settled widths) at 375/1280/1440/1920
+   plus 320 — `innerWidth` exact and zero horizontal overflow at every width.
+   One defect found and fixed: welcome-card buttons clipped at 375
+   (`components.css` nowrap row) — labels now wrap inside the pills.
+   Study Room deep link renders the private-room gate (no member token in this
+   session), so the member view still needs a token/session. Remaining:
+   split-pane interaction, frame fallback, voice status, Study Room member
+   view, on-device pinch/long-press, iOS Safari, prod COEP WebContainer boot,
+   100-board load. (In-app browser tool still unattached in this session;
+   headless Chrome CDP used instead.)
 2. **Code-split the main chunk.** Lazy-load views; fix the `api.js`
    dynamic+static import warning in `room-directory.js`. Then re-evaluate
    raising the 20-board pad cap (culling/memo landed 2026-12-12).
