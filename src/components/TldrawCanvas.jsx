@@ -8,6 +8,24 @@ import { threadsToBoardShapes, linksToBoundArrows, shapePatch } from '../lib/tld
 import { registerBoardExecHandler } from '../tldraw/boardActions.js';
 
 const shapeUtils = [BoardShapeUtil, RoomShapeUtil];
+
+/**
+ * Plain-language Canvas error state (state layer): no raw stack, and no
+ * destructive hard reset — saved boards are untouched by a reload.
+ */
+function CanvasErrorFallback() {
+  return (
+    <div className="tldraw-canvas__state" role="alert">
+      <h2>Canvas hit a snag</h2>
+      <p>Your saved boards are safe. Reload the canvas to try again.</p>
+      <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
+        Reload canvas
+      </button>
+    </div>
+  );
+}
+
+const canvasComponents = { ErrorFallback: CanvasErrorFallback };
 const ENV_SYNC_BASE = (import.meta.env.VITE_TLDRAW_SYNC_URL || '').replace(/\/$/, '');
 
 function storageKey(roomId) {
@@ -100,7 +118,7 @@ function SyncCanvas({ roomId, syncBase, onEditor, onError, onReady }) {
   }, [store.status, store.error, onError, onReady]);
   if (store.status === 'loading') return <div className="tldraw-canvas__state">Connecting to the canvas room…</div>;
   if (store.status === 'error') return null;
-  return <Tldraw store={store.store} shapeUtils={shapeUtils} onMount={(editor) => onEditor?.(editor)} />;
+  return <Tldraw store={store.store} shapeUtils={shapeUtils} components={canvasComponents} onMount={(editor) => onEditor?.(editor)} />;
 }
 
 export default function TldrawCanvas({ threads = [], links = [], roomId = 'open-hop-main', onSyncThread, onComputerAction }) {
@@ -333,7 +351,7 @@ export default function TldrawCanvas({ threads = [], links = [], roomId = 'open-
 
       {syncError && !forceLocal && (
         <div className="tldraw-canvas__notice" role="alert">
-          <span>Live sync couldn't connect ({syncError}). Your saved canvas still loads locally.</span>
+          <span>Live sync couldn't connect. Your saved canvas still loads locally.</span>
           <button
             type="button"
             className="btn btn-sm"
@@ -363,7 +381,7 @@ export default function TldrawCanvas({ threads = [], links = [], roomId = 'open-
             onReady={() => {}}
           />
         ) : (
-          <Tldraw shapeUtils={shapeUtils} onMount={handleLocalMount} />
+          <Tldraw shapeUtils={shapeUtils} components={canvasComponents} onMount={(ed) => void handleLocalMount(ed)} />
         )}
         {seeded && shapeCount === 0 && (
           <div className="tldraw-canvas__empty">

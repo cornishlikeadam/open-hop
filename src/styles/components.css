@@ -309,6 +309,9 @@ button:disabled,
 /* Phone header icons (Runs, Explore, Menu) are square tap targets. */
 @media (max-width: 780px) and (pointer: coarse) {
   .top-mode-pill { min-width: var(--tap); }
+  /* tldraw ships 40px buttons; phone Canvas controls meet the 44px tap target. */
+  .tldraw-canvas .tlui-button { min-width: var(--tap); height: var(--tap); }
+  .tldraw-canvas .tlui-people-menu__avatars-button { min-width: var(--tap); min-height: var(--tap); height: var(--tap); }
 }
 
 /* Mobile navigation drawer: a native modal <dialog>, so focus, Escape and the inert
