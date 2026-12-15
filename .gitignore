@@ -13,3 +13,4 @@ preview-*.png
 .openworker-state/
 .openworker-state.scratch/
 tmp-ow/
+.ui-shots/

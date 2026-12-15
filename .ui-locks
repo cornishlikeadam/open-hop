@@ -1,0 +1,13 @@
+# .ui-locks — read by tools/lock-guard.sh
+# LOGIC <glob>: behaviour files. UI passes may not change them.
+LOGIC server/*
+LOGIC api/*
+LOGIC supabase/*
+LOGIC src/lib/*
+LOGIC src/tldraw/*
+LOGIC tests/*
+LOGIC package.json
+LOGIC vercel.json
+# LOCK <layer> <glob>: added by the agent when you type [LOCK <layer>]. Removed on [UNLOCK <layer>].
+# (none yet)
+MAXLINES 300
