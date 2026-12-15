@@ -1929,16 +1929,18 @@ export default function App() {
               </button>
               <button
                 type="button"
-                className="btn"
+                className="pad-welcome__link"
                 onClick={() => {
                   dismissPadIntro();
                   openExplore();
                 }}
               >
-                <Compass size={15} /> Explore the Pad
+                Explore the Pad
               </button>
             </div>
-            <p className="pad-welcome__note">No account needed.</p>
+            <button type="button" className="pad-icon-close pad-welcome__dismiss" aria-label="Dismiss welcome" onClick={dismissPadIntro}>
+              <X size={15} aria-hidden="true" />
+            </button>
           </section>
         )}
 

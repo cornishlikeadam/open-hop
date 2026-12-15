@@ -48,25 +48,47 @@ h1 em, h2 em, h3 em { font-style: normal; font-family: inherit; }
 /* ---------------------------------------------------------------------------
  * Pad front door
  * ------------------------------------------------------------------------- */
+/* Bottom-left beside the add bar, so it no longer covers the Start Here box (D1, OH-09). */
 .pad-welcome {
   position: fixed;
-  top: 5.2rem;
+  bottom: 4.4rem;
   left: 1.15rem;
   z-index: 46;
   width: min(380px, calc(100% - 2.3rem));
   display: grid;
-  gap: var(--space-sm);
-  padding: var(--space-lg);
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "title dismiss" "text text" "actions actions";
+  gap: var(--space-xs);
+  padding: var(--space-md);
   border: 1.5px solid var(--color-ink);
   border-radius: var(--radius-card);
   background: var(--color-surface);
   box-shadow: var(--shadow-tactile), var(--shadow-2);
 }
+.pad-welcome h1 { grid-area: title; }
 .pad-welcome h2 { margin: 0; font-size: var(--text-2xl); font-weight: 700; line-height: 1.1; letter-spacing: var(--tracking-display); text-wrap: balance; }
-.pad-welcome p { margin: 0; color: var(--color-ink-2); line-height: 1.5; }
-.pad-welcome__actions { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.pad-welcome p { grid-area: text; margin: 0; color: var(--color-ink-2); font-size: var(--text-sm); line-height: 1.5; }
+.pad-welcome__actions { grid-area: actions; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
 .pad-welcome__actions .btn { min-height: 44px; padding-inline: var(--space-md); font-size: var(--text-md); }
-.pad-welcome__note { font-size: var(--text-sm); color: var(--color-muted); }
+/* "Explore the Pad" is the quiet second choice: a text link, not a second pill. */
+.pad-welcome__link {
+  min-height: var(--control-md);
+  padding: 0 var(--space-xs);
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .pad-welcome__link:hover { color: var(--color-ink-2); }
+}
+/* The dismiss sits in the top-right corner, partly in the padding, so the headline keeps one line. */
+.pad-welcome__dismiss { grid-area: dismiss; align-self: start; margin: calc(-1 * var(--space-xs)) calc(-1 * var(--space-xs)) 0 0; }
 
 /* Header: Try a Study Room is the one filled action; the rest are quiet pills. */
 .top-study-cta {
