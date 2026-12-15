@@ -275,6 +275,8 @@ button:disabled,
   .prompt-map__count button,
   .prompt-map__seed input,
   .lab-page :is(input, select) { min-height: var(--tap); }
+  .explore-shell .field-input,
+  .explore-command__input { min-height: var(--tap); }
   .prompt-map__count button { min-width: var(--tap); }
 
   .about-page > .phone-disclosure { margin: var(--space-3) var(--space-5); }
