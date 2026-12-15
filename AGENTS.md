@@ -107,3 +107,4 @@ Roles: **1 Lead Coordinator** (scope and token guard; owns tokens; enforces [LOC
 - The mobile Menu drawer pattern stays. The Study Room phone bottom tab bar (Map/Watch/Search/AI/Call/Play) is good: keep it.
 - Copy: the judge is Jev by TypeSafe. The header wordmark is 'Open Hop' with 'by Robotic Discipline'; the phone header currently drops the second line. Ask the owner before changing either way.
 - Do not touch Supabase keys or env. (A masked `sb_secret_…` value was seen in a browser request; the owner must check it in Vercel. Not a UI task.)
+- Decision D1 (2026-12-15): welcome card on phones = a short banner directly under the top bar (not floating), at most 96 px, one headline line, ONE primary button 'Try a Study Room', 'Explore the Pad' as a text link, 44x44 dismiss; it scrolls away and never overlaps the dock; on desktop it must no longer cover the 'Start Here' box (OH-09). (Playbook default, applied by the agent; owner to confirm.)
