@@ -1,15 +1,18 @@
 import React, { useState } from 'react';
 import { Video, Users, Home, Share2, Phone, PhoneOff, X } from 'lucide-react';
 import PaneVideoChat from './PaneVideoChat';
+import NativeDialog from './NativeDialog';
 
 /**
  * Bottom-right dock: friends online, incoming invites, Video match, the live
  * call, and which board you are on (home or a shared board).
  */
-export default function CallDock({ lobby, user, sharedBoard, sharedBoards = [], onShareBoard, onAcceptInvite, onOpenShared, onGoHome, onSignIn }) {
+export default function CallDock({ lobby, user, sharedBoard, sharedBoards = [], onShareBoard, onAcceptInvite, onOpenShared, onGoHome, onSignIn, phoneLayout }) {
   const [open, setOpen] = useState(false);
   const inv = lobby.incoming;
   const live = Boolean(lobby.call);
+  const useSheet = phoneLayout && !live;
+  const FriendsPanel = useSheet ? NativeDialog : 'div';
   return (
     <div className={`call-dock ${open || live || inv ? 'call-dock--open' : ''}`}>
       {sharedBoard && (
@@ -28,13 +31,16 @@ export default function CallDock({ lobby, user, sharedBoard, sharedBoards = [], 
         </div>
       )}
       {(open || live) && (
-        <div className="call-dock__panel">
+        <FriendsPanel className="call-dock__panel" {...(useSheet ? { label: 'Friends online', onClose: () => setOpen(false) } : {})}>
           <div className="call-dock__head">
             <strong><Users size={13} /> Friends online</strong>
             {!live && <button type="button" className="call-dock__x" aria-label="Close" onClick={() => setOpen(false)}><X size={13} /></button>}
           </div>
           {!user ? (
-            <button type="button" className="btn btn-sm" onClick={onSignIn}>Claim your @handle to call friends</button>
+            <button type="button" className="btn btn-sm" onClick={() => {
+              if (useSheet) setOpen(false);
+              onSignIn();
+            }}>Claim your @handle to call friends</button>
           ) : lobby.friendsOnline.length ? (
             <ul className="call-dock__friends">
               {lobby.friendsOnline.map((f) => (
@@ -61,7 +67,7 @@ export default function CallDock({ lobby, user, sharedBoard, sharedBoards = [], 
             </div>
           )}
           <PaneVideoChat lobby={lobby} signedIn={Boolean(user)} compact />
-        </div>
+        </FriendsPanel>
       )}
       <button type="button" className={`call-dock__fab ${live ? 'call-dock__fab--live' : ''}`} onClick={() => setOpen((o) => !o)} aria-expanded={open || live}>
         <Video size={15} /> {live ? 'In call' : lobby.matchOn ? 'Matching' : 'Calls'}

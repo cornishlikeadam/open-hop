@@ -378,6 +378,7 @@ function buildCurve(a, b) {
 }
 
 export default function PadCanvas({
+  phoneLayout = false,
   threads,
   lanes,
   links,
@@ -1455,6 +1456,7 @@ export default function PadCanvas({
     const center = viewCenterWorld(viewOrigin.x, viewOrigin.y, stageSize.w, stageSize.h, zoom);
     return fieldShift(center, bounds);
   }, [positionedThreads, viewOrigin, stageSize, zoom]);
+  const hasMoreSheet = phoneLayout && !embeddedMode;
 
   return (
     <div
@@ -2253,11 +2255,27 @@ export default function PadCanvas({
         <button type="button" className="pad-ctrl-btn pad-ctrl-btn--text" onClick={fitMap} title="Fit all cards in view">
           <Maximize2 size={12} /> Fit
         </button>
+        {hasMoreSheet && (
+          <button type="button" className="pad-ctrl-btn pad-more__mobile" popoverTarget="pad-more" aria-haspopup="dialog">
+            More
+          </button>
+        )}
+        <div className="pad-more" id={hasMoreSheet ? 'pad-more' : undefined} popover={hasMoreSheet ? 'auto' : undefined} role={hasMoreSheet ? 'dialog' : undefined} aria-label={hasMoreSheet ? 'Pad tools' : undefined}>
+        {hasMoreSheet && (
+          <div className="pad-more__mobile pad-more__heading">
+            <strong>Pad tools</strong>
+            <button type="button" className="pad-icon-close" aria-label="Close Pad tools" popoverTarget="pad-more" popoverTargetAction="hide">
+              <X size={15} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         {selectedIds.length > 0 && (
           <button
             type="button"
             className="pad-ctrl-btn pad-ctrl-btn--text pad-ctrl-btn--active"
             onClick={() => setSelectedIds([])}
+            popoverTarget={hasMoreSheet ? 'pad-more' : undefined}
+            popoverTargetAction="hide"
             title="Boards selected with Shift+click or Shift+drag lasso. Drag any selected board to move the group. Click to clear."
           >
             {selectedIds.length} selected
@@ -2269,12 +2287,19 @@ export default function PadCanvas({
           aria-expanded={showOutline}
           ref={outlineBtnRef}
           onClick={() => setShowOutline((v) => !v)}
+          popoverTarget={hasMoreSheet ? 'pad-more' : undefined}
+          popoverTargetAction="hide"
           title="Open keyboard-accessible Mind-Map Outline"
         >
           <ListTree size={12} /> Outline
         </button>
         {!embeddedMode && (
           <>
+            {hasMoreSheet && (
+              <button type="button" className="pad-ctrl-btn pad-more__mobile" popoverTarget="demo-menu-list">
+                <Plus size={12} /> Add a demo box
+              </button>
+            )}
             <span className="pad-ctrl-sep" aria-hidden="true" />
             <span
               className="pad-vm-meter"
@@ -2287,6 +2312,8 @@ export default function PadCanvas({
               type="button"
               className="pad-ctrl-btn pad-ctrl-btn--text"
               title="Ping everyone in this group pad to hop to your center view"
+              popoverTarget={hasMoreSheet ? 'pad-more' : undefined}
+              popoverTargetAction="hide"
               onClick={() => {
                 const rect = stageRef.current?.getBoundingClientRect();
                 const center = rect
@@ -2323,7 +2350,8 @@ export default function PadCanvas({
               ref={voiceBtnRef}
               type="button"
               className={`pad-ctrl-btn pad-ctrl-btn--text ${voiceOn ? 'pad-ctrl-btn--voice' : ''}`}
-              popoverTarget={voiceOn ? undefined : 'pad-voice-popover'}
+              popoverTarget={voiceOn ? (hasMoreSheet ? 'pad-more' : undefined) : 'pad-voice-popover'}
+              popoverTargetAction={voiceOn && hasMoreSheet ? 'hide' : undefined}
               title="Free live WebRTC spatial voice"
               onClick={voiceOn ? () => onToggleVoice?.() : undefined}
             >
@@ -2335,11 +2363,14 @@ export default function PadCanvas({
               className={`pad-ctrl-btn pad-ctrl-btn--text ${strangerActive ? 'pad-ctrl-btn--active' : ''}`}
               title="Stranger Mode: match with another pad (max 3+3 boards)"
               onClick={() => onToggleStranger?.()}
+              popoverTarget={hasMoreSheet ? 'pad-more' : undefined}
+              popoverTargetAction="hide"
             >
               <Shuffle size={12} /> Stranger
             </button>
           </>
         )}
+        </div>
       </div>
     </div>
   );

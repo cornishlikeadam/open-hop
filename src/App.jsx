@@ -290,6 +290,15 @@ export default function App() {
   const [bootState, setBootState] = useState('loading');
   const [bootError, setBootError] = useState('');
   const [navOpen, setNavOpen] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(false);
+  const [phoneLayout, setPhoneLayout] = useState(() => window.matchMedia('(max-width: 780px)').matches);
+  useEffect(() => {
+    const phone = window.matchMedia('(max-width: 780px)');
+    const syncLayout = () => setPhoneLayout(phone.matches);
+    phone.addEventListener('change', syncLayout);
+    syncLayout();
+    return () => phone.removeEventListener('change', syncLayout);
+  }, []);
   const [omniBusy, setOmniBusy] = useState(false);
   const [dropBusy, setDropBusy] = useState(false);
   const [dropError, setDropError] = useState('');
@@ -1759,6 +1768,7 @@ export default function App() {
               }
             }}
             onTryStudyRoom={() => handleOpenTryStudyRoom()}
+            onOpenStudio={() => setStudioOpen(true)}
             user={user}
             onOpenProfile={() => {
               if (!user) setProfileModal({ mode: 'onboarding', handle: null });
@@ -1982,6 +1992,7 @@ export default function App() {
         {/* TAB 1: FULL-BLEED MULTIPLAYER AGENTIC COMPUTER PAD */}
         {activeTab === 'pad' && (
           <PadCanvas
+            phoneLayout={phoneLayout}
             threads={board.threads}
             lanes={board.lanes}
             links={board.links}
@@ -2276,6 +2287,7 @@ export default function App() {
         )}
 
         <CallDock
+          phoneLayout={phoneLayout}
           lobby={lobby}
           user={user}
           sharedBoard={sharedBoard}
@@ -2400,6 +2412,9 @@ export default function App() {
 
         {/* Floating AI Design Overlay (bottom-right, Cmd/Ctrl + .) */}
         <DesignOverlay
+          open={studioOpen}
+          setOpen={setStudioOpen}
+          phoneLayout={phoneLayout}
           user={user}
           threads={board.threads}
           boardLooks={boardLooks}

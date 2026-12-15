@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, FolderOpen, Mic, Moon, Shuffle, Sun, X } from 'lucide-react';
+import { BookOpen, FolderOpen, Mic, Moon, Shuffle, Sun, Wand2, X } from 'lucide-react';
 import NativeDialog from './NativeDialog';
 
 /**
@@ -12,6 +12,7 @@ export default function NavDrawer({
   onSelectTab,
   onClose,
   onTryStudyRoom,
+  onOpenStudio,
   user,
   onOpenProfile,
   voiceOn,
@@ -63,6 +64,16 @@ export default function NavDrawer({
           <li>
             <button type="button" className="nav-drawer__item" aria-pressed={strangerActive} onClick={run(onToggleStranger)}>
               <Shuffle size={18} aria-hidden="true" /> {strangerActive ? 'Leave Stranger 3+3' : 'Stranger 3+3'}
+            </button>
+          </li>
+        </ul>
+      </div>
+      <div>
+        <p className="nav-drawer__section">Tools</p>
+        <ul className="nav-drawer__list">
+          <li>
+            <button type="button" className="nav-drawer__item" onClick={run(onOpenStudio)}>
+              <Wand2 size={18} aria-hidden="true" /> Studio
             </button>
           </li>
         </ul>

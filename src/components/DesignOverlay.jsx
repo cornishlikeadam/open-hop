@@ -3,6 +3,7 @@ import { Wand2, Crosshair, Sliders, Copy, RotateCcw, Check, X, Share2, Sparkles,
 import { fetchOverlayStatus, generateVariants } from '../lib/api';
 import { POSTERS, normalizeLook } from '../lib/board-looks';
 import RichText from './RichText';
+import NativeDialog from './NativeDialog';
 
 const DEFAULT_TOKENS = {
   '--color-bg': '#f5efe2',
@@ -53,8 +54,7 @@ function describeElement(el) {
   };
 }
 
-export default function DesignOverlay({ user, onPostVariantThread, threads = [], boardLooks = {}, onChangeBoardLook }) {
-  const [open, setOpen] = useState(false);
+export default function DesignOverlay({ user, onPostVariantThread, threads = [], boardLooks = {}, onChangeBoardLook, open, setOpen, phoneLayout }) {
   const [tab, setTab] = useState('variants'); // 'inspect' | 'tokens' | 'variants'
   const [inspecting, setInspecting] = useState(false);
   const [hovered, setHovered] = useState(null);
@@ -83,7 +83,7 @@ export default function DesignOverlay({ user, onPostVariantThread, threads = [],
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [setOpen]);
 
   // Live DOM inspection loop (ignores anything inside data-overlay-ui="true")
   useEffect(() => {
@@ -160,6 +160,12 @@ export default function DesignOverlay({ user, onPostVariantThread, threads = [],
     'Calm sage consent notebook',
     'Bold risograph warm terracotta',
   ];
+  const closeStudio = () => {
+    setInspecting(false);
+    setOpen(false);
+  };
+  const inSheet = phoneLayout && !inspecting;
+  const StudioPanel = inSheet ? NativeDialog : 'aside';
 
   return (
     <>
@@ -181,8 +187,11 @@ export default function DesignOverlay({ user, onPostVariantThread, threads = [],
       )}
 
       {open && (
-        <aside className="overlay-dock" data-overlay-ui="true" aria-label="AI Design Overlay">
-          <div className="overlay-dock__head">
+        <StudioPanel
+          className="overlay-dock"
+          {...(inSheet ? { label: 'AI Design Overlay', onClose: closeStudio } : { 'aria-label': 'AI Design Overlay', 'data-overlay-ui': 'true' })}
+        >
+          <div className="overlay-dock__head" data-overlay-ui="true">
             <div>
               <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--fs-xs)', letterSpacing: '0.1em' }}>
                 {overlayStatus.configured
@@ -193,12 +202,8 @@ export default function DesignOverlay({ user, onPostVariantThread, threads = [],
             </div>
             <button
               type="button"
-              className="btn btn-sm"
-              style={{ minHeight: '32px', padding: 'var(--space-2) var(--space-4)' }}
-              onClick={() => {
-                setInspecting(false);
-                setOpen(false);
-              }}
+              className="btn btn-sm overlay-dock__close"
+              onClick={closeStudio}
               aria-label="Close Design Overlay"
             >
               <X size={15} />
@@ -464,7 +469,7 @@ export default function DesignOverlay({ user, onPostVariantThread, threads = [],
               </>
             )}
           </div>
-        </aside>
+        </StudioPanel>
       )}
 
       <div className="overlay-fab" data-overlay-ui="true">
