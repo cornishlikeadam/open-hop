@@ -1283,6 +1283,7 @@ export default function StudyRoomWorkspace({
   // Desktop and phone both show one tool at a time beside the map. Other open tools
   // stay mounted (video, call and drafts keep running) and switch from the dock.
   const activeTool = isMobileViewport ? mobileView : focusedPanel;
+  const FirstWinPanel = isMobileViewport ? 'details' : 'aside';
   const closedTools = TOOL_DEFS.filter((t) => !openPanels[t.id]);
   const activeYtVideo = room.activeVideo || room.starterVideos?.[0];
   const localVideo = room.localVideos?.[0] || {
@@ -1443,9 +1444,10 @@ export default function StudyRoomWorkspace({
           aria-label="Shared Study Mind Map and Synchronized Outline"
         >
           {firstWin && (
-            <aside className="first-win" aria-labelledby="first-win-title">
+            <FirstWinPanel className="first-win" aria-labelledby="first-win-title">
+              {isMobileViewport && <summary className="first-win__summary" id="first-win-title">{firstWin.headline}</summary>}
               <div className="first-win__copy">
-                <h2 id="first-win-title" className="first-win__title">{firstWin.headline}</h2>
+                {!isMobileViewport && <h2 id="first-win-title" className="first-win__title">{firstWin.headline}</h2>}
                 <p className="first-win__body">{firstWin.body}</p>
                 {firstWinError && (
                   <p className="first-win__error" role="alert">{firstWinError}</p>
@@ -1462,7 +1464,7 @@ export default function StudyRoomWorkspace({
                 <Pin size={13} />
                 <span>{firstWinBusy ? 'Pinning the top result…' : firstWin.actionLabel}</span>
               </button>
-            </aside>
+            </FirstWinPanel>
           )}
           <div className="study-map-canvas-wrap">
             <PadCanvas

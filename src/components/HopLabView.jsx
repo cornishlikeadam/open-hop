@@ -22,6 +22,7 @@ import {
   Wrench,
   Lock,
 } from 'lucide-react';
+import PhoneDisclosure from './PhoneDisclosure';
 
 const TEMPLATES = [
   {
@@ -61,6 +62,7 @@ const TOKEN_PAIRS = [
 ];
 
 export default function HopLabView({
+  phoneLayout,
   computerCount = 4,
   maxComputers = 20,
   threads = [],
@@ -256,6 +258,7 @@ export default function HopLabView({
         </motion.section>
 
         {/* SECTION 2: OPENBOT GOVERNANCE — PENDING APPROVALS INBOX & TEACH-A-BOT SKILLS */}
+        <PhoneDisclosure phoneLayout={phoneLayout} label="Approvals and skills">
         <motion.section
           className="lab-section"
           initial={{ opacity: 0, y: 14 }}
@@ -440,7 +443,10 @@ export default function HopLabView({
           </div>
         </motion.section>
 
+        </PhoneDisclosure>
+
         {/* SECTION 3: LAMP BUNNY MINI EXTRA EFFECTS BRIDGE */}
+        <PhoneDisclosure phoneLayout={phoneLayout} label="Lamp Bunny Mini effects">
         <motion.section
           className="lab-section"
           initial={{ opacity: 0, y: 14 }}
@@ -509,7 +515,10 @@ export default function HopLabView({
           </div>
         </motion.section>
 
+        </PhoneDisclosure>
+
         {/* SECTION 4: ONE-CLICK STARTER GROUP PAD TEMPLATES */}
+        <PhoneDisclosure phoneLayout={phoneLayout} label="Starter templates">
         <motion.section
           className="lab-section"
           initial={{ opacity: 0, y: 14 }}
@@ -552,8 +561,11 @@ export default function HopLabView({
           </div>
         </motion.section>
 
+        </PhoneDisclosure>
+
         {/* SECTION 5: APPEND-ONLY AUDIT LOG */}
         {audit.length > 0 && (
+          <PhoneDisclosure phoneLayout={phoneLayout} label="Pad audit stream">
           <motion.section
             className="lab-section"
             initial={{ opacity: 0, y: 14 }}
@@ -582,9 +594,11 @@ export default function HopLabView({
               ))}
             </div>
           </motion.section>
+          </PhoneDisclosure>
         )}
 
         {/* SECTION 5B: PHASE 2 ROADMAP PORTALS (HONEST PREVIEW — ZERO FAKE BUTTONS) */}
+        <PhoneDisclosure phoneLayout={phoneLayout} label="Upcoming portals and offline packs">
         <motion.section
           className="lab-section"
           initial={{ opacity: 0, y: 14 }}
@@ -638,7 +652,10 @@ export default function HopLabView({
           </div>
         </motion.section>
 
+        </PhoneDisclosure>
+
         {/* SECTION 6: WCAG 2.1 AA TOKEN AUDIT & EXPORTER */}
+        <PhoneDisclosure phoneLayout={phoneLayout} label="Design tokens">
         <motion.section
           className="lab-section"
           initial={{ opacity: 0, y: 14 }}
@@ -679,6 +696,7 @@ export default function HopLabView({
             ))}
           </div>
         </motion.section>
+        </PhoneDisclosure>
       </div>
     </div>
   );

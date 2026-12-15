@@ -2105,6 +2105,7 @@ export default function App() {
         {activeTab === 'lab' && (
           <Suspense fallback={tabLoadingFallback}>
           <HopLabView
+            phoneLayout={phoneLayout}
             computerCount={board.threads.length}
             maxComputers={board.maxComputers || 20}
             threads={board.threads}
@@ -2134,6 +2135,7 @@ export default function App() {
         {activeTab === 'about' && (
           <Suspense fallback={tabLoadingFallback}>
           <AboutView
+            phoneLayout={phoneLayout}
             onGoPad={() => setActiveTab('pad')}
             onTryStudyRoom={() => handleOpenTryStudyRoom()}
             onGoLab={() => setActiveTab('lab')}

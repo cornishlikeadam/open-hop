@@ -17,6 +17,7 @@ import {
   MapPin,
   Cpu,
 } from 'lucide-react';
+import PhoneDisclosure from './PhoneDisclosure';
 
 /**
  * GPU-composited clip-path + opacity text reveal (60fps, transform/clip-path only).
@@ -257,6 +258,7 @@ function StickyChapterText({ index, scrollYProgress, onSelect }) {
 }
 
 export default function AboutView({
+  phoneLayout,
   onGoPad,
   onTryStudyRoom,
   onGoLab,
@@ -412,6 +414,7 @@ export default function AboutView({
       {/* ================================================================
           SECTION 2: SCROLL-LINKED 3D PRODUCT ROTATION
          ================================================================ */}
+      <PhoneDisclosure phoneLayout={phoneLayout} label="Product showcase">
       <section ref={rotRef} className="about-3d-track" aria-label="3D Product Rotation Showcase">
         <div className="about-3d-sticky">
           <div className="about-3d-header">
@@ -542,9 +545,11 @@ export default function AboutView({
         </div>
       </section>
 
+      </PhoneDisclosure>
       {/* ================================================================
           SECTION 3: STICKY SECTIONS WITH SMOOTH CONTENT TRANSITIONS
          ================================================================ */}
+      <PhoneDisclosure phoneLayout={phoneLayout} label="Studio principles">
       <section ref={stickyRef} className="about-sticky-track" aria-label="Our Business & Studio Principles">
         <div className="about-sticky-stage">
           <div className="about-sticky-grid">
@@ -577,9 +582,11 @@ export default function AboutView({
         </div>
       </section>
 
+      </PhoneDisclosure>
       {/* ================================================================
           SECTION 4: ROBOTIC DISCIPLINE FOOTER CTA
          ================================================================ */}
+      <PhoneDisclosure phoneLayout={phoneLayout} label="Get started">
       <section className="about-footer-cta">
         <ClipReveal>
           <div className="about-cta-card">
@@ -601,6 +608,7 @@ export default function AboutView({
           </div>
         </ClipReveal>
       </section>
+      </PhoneDisclosure>
     </div>
   );
 }

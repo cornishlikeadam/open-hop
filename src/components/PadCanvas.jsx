@@ -83,7 +83,7 @@ function isYoutubeThread(thread) {
   return Boolean(extractYouTubeId(thread.browser?.url || thread.contextUrl || '') || thread.specimenId === 'youtube-live');
 }
 
-function MiniBrowserPreview({ thread, onSelectHandle, embed = false, liveTerminal = false, onExecFallback, promptExpanded, promptNodes, promptActiveId, promptFamilyCount, onPromptStretch, onPromptShrink, onPromptDoc, onPromptSeed, onPromptFamilyCount }) {
+function MiniBrowserPreview({ thread, onSelectHandle, embed = false, liveTerminal = false, onExecFallback, promptExpanded, promptNodes, promptActiveId, promptFamilyCount, onPromptStretch, onPromptShrink, onPromptDoc, onPromptSeed, onPromptFamilyCount, phoneLayout }) {
   const browser = thread.browser;
   const activeUrl = browser?.url || thread.contextUrl || '';
   const ytId = extractYouTubeId(activeUrl);
@@ -92,6 +92,7 @@ function MiniBrowserPreview({ thread, onSelectHandle, embed = false, liveTermina
     return (
       <PromptEngineer
         thread={thread}
+        phoneLayout={phoneLayout}
         expanded={promptExpanded}
         nodes={promptNodes}
         activeId={promptActiveId}
@@ -1467,7 +1468,7 @@ export default function PadCanvas({
         tabIndex={0}
         role="region"
         className={`pad-scroller${paperShift > 0.08 ? ' pad-scroller--shifted' : ''}`}
-        style={{ '--pad-shift': paperShift.toFixed(3) }}
+        style={{ '--pad-shift': paperShift.toFixed(3), '--pad-zoom': zoom }}
         onPointerDownCapture={handleStagePointerDownCapture}
         onPointerDown={handleStagePointerDown}
         onPointerMove={handleStagePointerMove}
@@ -1705,6 +1706,7 @@ export default function PadCanvas({
               <div className="pad-card__viewport">
                 <MiniBrowserPreview
                   thread={t}
+                  phoneLayout={phoneLayout}
                   onSelectHandle={onSelectHandle}
                   embed={watching}
                   liveTerminal={liveTermId === t.id}

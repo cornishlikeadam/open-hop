@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Copy, Check, FileText, Maximize2, Minimize2 } from 'lucide-react';
+import { Copy, Check, FileText, Maximize2, Minimize2, X } from 'lucide-react';
 import {
   FAMILIES,
   composePrompt,
@@ -18,6 +18,7 @@ export default function PromptEngineer({
   onOpenDoc,
   onSeedChange,
   onFamilyCount,
+  phoneLayout,
 }) {
   const initial = promptQueryOf(thread) || 'love';
   const [seed, setSeed] = useState(initial);
@@ -34,6 +35,14 @@ export default function PromptEngineer({
   );
   const fam = FAMILIES.find((f) => f.id === active?.family);
   const blend = active ? nearestBlend(active, nodes) : null;
+  const promptPanelId = phoneLayout ? `prompt-preview-${thread.id}` : undefined;
+  const hint = (
+    <p className="prompt-map__hint prompt-map__hint--seed">
+      {expanded
+        ? 'Family boards are spread over the paper. Pull Tone, Audience, Format anywhere you can see. Shrink gathers them.'
+        : 'Family boards sit on the Pad around this seed. Pull them across the paper. Stretch grows the map over VIDEO and FOOD.'}
+    </p>
+  );
 
   const copy = async () => {
     try {
@@ -92,13 +101,24 @@ export default function PromptEngineer({
         )}
       </div>
 
-      <p className="prompt-map__hint prompt-map__hint--seed">
-        {expanded
-          ? 'Family boards are spread over the paper. Pull Tone, Audience, Format anywhere you can see. Shrink gathers them.'
-          : 'Family boards sit on the Pad around this seed. Pull them across the paper. Stretch grows the map over VIDEO and FOOD.'}
-      </p>
+      {phoneLayout ? (
+        <button type="button" className="btn btn-sm prompt-map__preview" popoverTarget={promptPanelId}>
+          Read prompt
+        </button>
+      ) : hint}
 
-      <div className="prompt-map__read">
+      <div className="prompt-map__read" id={promptPanelId} popover={phoneLayout ? 'auto' : undefined} aria-label={phoneLayout ? 'Prompt preview' : undefined}>
+        {phoneLayout && (
+          <>
+            <div className="group-pulse__head">
+              <strong>Prompt preview</strong>
+              <button type="button" className="pad-icon-close" aria-label="Close prompt preview" popoverTarget={promptPanelId} popoverTargetAction="hide">
+                <X size={15} aria-hidden="true" />
+              </button>
+            </div>
+            {hint}
+          </>
+        )}
         <p className="prompt-map__meta">
           {fam?.label || 'Tone'} · heat {Math.round((active?.radius || 0) * 100)}
           {blend ? ` · blending ${blend.other.family} ${(blend.amount * 100).toFixed(0)}%` : ''}
@@ -108,7 +128,7 @@ export default function PromptEngineer({
           <button type="button" className="btn btn-sm" onClick={copy}>
             {copied ? <Check size={12} /> : <Copy size={12} />} {copied ? 'Copied' : 'Copy'}
           </button>
-          <button type="button" className="btn btn-sm" onClick={() => onOpenDoc?.(thread, seed, prompt)}>
+          <button type="button" className="btn btn-sm" popoverTarget={promptPanelId} popoverTargetAction="hide" onClick={() => onOpenDoc?.(thread, seed, prompt)}>
             <FileText size={12} /> Open as doc
           </button>
         </div>

@@ -241,6 +241,7 @@ button:disabled,
   .pad-more[popover],
   .demo-menu__list[popover],
   .group-pulse-popover[popover],
+  .prompt-map__read[popover],
   .overlay-dock {
     position: fixed;
     inset: auto var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
@@ -260,12 +261,35 @@ button:disabled,
   .pad-more::backdrop,
   .demo-menu__list::backdrop,
   .group-pulse-popover::backdrop,
+  .prompt-map__read::backdrop,
   .call-dock__panel::backdrop,
   .overlay-dock::backdrop {
     background: var(--color-overlay);
     pointer-events: auto;
   }
   .overlay-dock .overlay-body { overscroll-behavior: contain; }
+
+  .prompt-map__read[popover]:not(:popover-open) { display: none; }
+  .prompt-map .prompt-map__read[popover] pre { max-height: none; overflow: visible; overflow-wrap: anywhere; }
+  .prompt-map__preview { align-self: flex-start; }
+  .prompt-map__count button,
+  .prompt-map__seed input,
+  .lab-page :is(input, select) { min-height: var(--tap); }
+  .prompt-map__count button { min-width: var(--tap); }
+
+  .about-page > .phone-disclosure { margin: var(--space-3) var(--space-5); }
+  .phone-disclosure > summary {
+    align-content: center;
+    min-height: var(--tap);
+    padding: var(--space-2) var(--space-5);
+    border: 1px solid var(--color-line-med);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .phone-disclosure[open] > summary { margin-bottom: var(--space-4); }
 }
 
 .pad-welcome { z-index: 43; max-height: calc(100dvh - 12rem); overflow: auto; overscroll-behavior: contain; }
@@ -431,6 +455,26 @@ dialog[open]::backdrop { animation: oh-fade-in var(--dur-base) var(--ease-out); 
   :is(.pad-ctrl-btn, .panel-ctrl-btn, .pad-icon-close, .pad-card__icon-btn, .nav-menu-btn, .pad-card__connect-handle) {
     min-width: var(--tap);
     min-height: var(--tap);
+  }
+  .pad-card:has(> .pad-card__resize) {
+    --pad-resize-hit: clamp(var(--tap), calc(var(--tap) / var(--pad-zoom, 1)), var(--space-10));
+  }
+  .pad-card__resize {
+    width: var(--pad-resize-hit);
+    height: var(--pad-resize-hit);
+    border: 0;
+  }
+  .pad-card__resize::after {
+    inset: auto 0 0 auto;
+    width: 22px;
+    height: 22px;
+    border-right: 3px solid var(--color-ink);
+    border-bottom: 3px solid var(--color-ink);
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  .pad-card:has(> .pad-card__resize) .pad-card__meta {
+    padding-inline-end: var(--pad-resize-hit);
   }
   .pad-omnibar__input { min-height: var(--tap); }
   /* 16px stops iOS Safari focus auto-zoom shifting the pad chrome. */
